@@ -166,17 +166,108 @@ export function isConsultationEvaluated(consultation) {
 }
 
 /**
+ * Mengembalikan kelas badge Tailwind sesuai capaian jumlah bimbingan terhadap target per pembimbing.
+ *
+ * @param {number} count
+ * @param {number} minTarget
+ * @returns {string}
+ */
+export function getAdvisorCountBadgeClass(count = 0, minTarget = DEFAULT_MIN_SESSIONS_PER_ADVISOR) {
+  if (Number(count) >= Number(minTarget)) {
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  }
+  if (Number(count) > 0) {
+    return 'bg-blue-50 text-blue-700 border-blue-200';
+  }
+  return 'bg-slate-50 text-slate-600 border-slate-200';
+}
+
+const stripNameTitles = (value = '') =>
+  String(value || '')
+    .split(',')[0]
+    .replace(/\b(prof|dr|ir|h|hj)\b\.?/gi, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .trim();
+
+/**
+ * Menentukan slot pembimbing (1 atau 2) untuk satu sesi bimbingan.
+ * Memprioritaskan field `pembimbing`, lalu mencocokkan NIP / nama dosen dengan data pembimbing mahasiswa.
+ *
+ * @param {Object} consultation
+ * @param {Object|null} [studentAdvisor]
+ * @param {Object|null} [thesisTitle]
+ * @returns {1|2|null}
+ */
+export function resolveConsultationAdvisorSlot(consultation, studentAdvisor = null, thesisTitle = null) {
+  if (!consultation) return null;
+
+  const rawPemb = String(consultation.pembimbing || '').toLowerCase().trim();
+  if (rawPemb.includes('2')) return 2;
+  if (rawPemb.includes('1')) return 1;
+
+  if (!studentAdvisor && !thesisTitle) {
+    return null;
+  }
+
+  const consNip = String(consultation.dosen_nip || consultation.id_dosen || '').trim();
+  const consNama = stripNameTitles(consultation.dosen_nama);
+
+  const d2Nip = String(studentAdvisor?.dospem2_nip || thesisTitle?.pembimbing_2_nip || '').trim();
+  const d1Nip = String(studentAdvisor?.dospem1_nip || thesisTitle?.pembimbing_1_nip || '').trim();
+  const d2Nama = stripNameTitles(studentAdvisor?.dospem2_nama || thesisTitle?.pembimbing_2_nama || thesisTitle?.pembimbing_2);
+  const d1Nama = stripNameTitles(studentAdvisor?.dospem1_nama || thesisTitle?.pembimbing_1_nama || thesisTitle?.pembimbing_1);
+
+  if (d2Nip && consNip && consNip === d2Nip) return 2;
+  if (d1Nip && consNip && consNip === d1Nip) return 1;
+  if (d2Nama && consNama && (d2Nama.includes(consNama) || consNama.includes(d2Nama))) return 2;
+  if (d1Nama && consNama && (d1Nama.includes(consNama) || consNama.includes(d1Nama))) return 1;
+
+  return 1;
+}
+
+/**
+ * Menentukan posisi peran dosen yang sedang login (1 = Pembimbing 1, 2 = Pembimbing 2) terhadap mahasiswa tertentu.
+ *
+ * @param {Object|null} studentAdvisor
+ * @param {Object|null} thesisTitle
+ * @param {Object|null} currentUser
+ * @returns {1|2|null}
+ */
+export function getDosenRoleForStudent(studentAdvisor = null, thesisTitle = null, currentUser = null) {
+  if (!currentUser) return null;
+
+  const cleanNip = String(currentUser.nip || currentUser.nim || '').trim();
+  const cleanNama = stripNameTitles(currentUser.nama);
+
+  const d1Nip = String(studentAdvisor?.dospem1_nip || thesisTitle?.pembimbing_1_nip || '').trim();
+  const d2Nip = String(studentAdvisor?.dospem2_nip || thesisTitle?.pembimbing_2_nip || '').trim();
+  const d1Nama = stripNameTitles(studentAdvisor?.dospem1_nama || thesisTitle?.pembimbing_1_nama || thesisTitle?.pembimbing_1);
+  const d2Nama = stripNameTitles(studentAdvisor?.dospem2_nama || thesisTitle?.pembimbing_2_nama || thesisTitle?.pembimbing_2);
+
+  if ((cleanNip && d1Nip === cleanNip) || (cleanNama && d1Nama && (d1Nama.includes(cleanNama) || cleanNama.includes(d1Nama)))) {
+    return 1;
+  }
+  if ((cleanNip && d2Nip === cleanNip) || (cleanNama && d2Nama && (d2Nama.includes(cleanNama) || cleanNama.includes(d2Nama)))) {
+    return 2;
+  }
+  return null;
+}
+
+/**
  * Menghitung rekapitulasi progres bimbingan mahasiswa terhadap syarat kelayakan sidang (dinamis: default 24 sesi, 12x per pembimbing)
  * @param {Array} consultations - Seluruh daftar bimbingan atau bimbingan mahasiswa bersangkutan
  * @param {string} studentNim - NIM mahasiswa (opsional jika array sudah difilter)
  * @param {Object} [options] - Opsi konfigurasi syarat bimbingan dinamis
  * @param {number} [options.minPerAdvisor] - Minimal sesi per pembimbing
  * @param {number} [options.minTotal] - Total minimal sesi kelayakan sidang
+ * @param {Object|null} [options.studentAdvisor] - Data alokasi pembimbing mahasiswa (opsional)
+ * @param {Object|null} [options.thesisTitle] - Data judul TA mahasiswa (opsional)
  */
 export function calculateBimbinganEligibility(consultations = [], studentNim = '', options = {}) {
   let list = consultations || [];
   if (studentNim) {
-    list = list.filter(c => String(c.mhs_nim || '').trim() === String(studentNim).trim());
+    list = list.filter(c => String(c.mhs_nim || c.nim || '').trim() === String(studentNim).trim());
   }
 
   const minPerPembimbing = Number(options?.minPerAdvisor) > 0 
@@ -186,21 +277,22 @@ export function calculateBimbinganEligibility(consultations = [], studentNim = '
     ? Number(options.minTotal) 
     : (Number(options?.minPerAdvisor) > 0 ? Number(options.minPerAdvisor) * 2 : getMinTotalSessionsDefense());
 
+  const studentAdvisor = options?.studentAdvisor || null;
+  const thesisTitle = options?.thesisTitle || null;
+
+  const isPemb1 = (c) => resolveConsultationAdvisorSlot(c, studentAdvisor, thesisTitle) === 1;
+  const isPemb2 = (c) => resolveConsultationAdvisorSlot(c, studentAdvisor, thesisTitle) === 2;
+
   // Sesi yang terhitung (status sudah dievaluasi: Mayor, Minor, Diterima)
   const evaluatedSessions = list.filter(isConsultationEvaluated);
-
-  const isPemb1 = (c) => {
-    const p = String(c.pembimbing || '').toLowerCase().trim();
-    return p === 'pembimbing 1' || p === 'pembimbing_1' || p === '1';
-  };
-
-  const isPemb2 = (c) => {
-    const p = String(c.pembimbing || '').toLowerCase().trim();
-    return p === 'pembimbing 2' || p === 'pembimbing_2' || p === '2';
-  };
+  const pendingSessions = list.filter(
+    (c) => !isConsultationEvaluated(c) && String(c?.status || '').toLowerCase().trim() !== 'ditolak'
+  );
 
   const countPemb1 = evaluatedSessions.filter(isPemb1).length;
   const countPemb2 = evaluatedSessions.filter(isPemb2).length;
+  const pendingPemb1 = pendingSessions.filter(isPemb1).length;
+  const pendingPemb2 = pendingSessions.filter(isPemb2).length;
   const totalEvaluated = countPemb1 + countPemb2;
 
   const approvedPemb1 = Math.min(countPemb1, minPerPembimbing);
@@ -216,6 +308,8 @@ export function calculateBimbinganEligibility(consultations = [], studentNim = '
   return {
     countPemb1,
     countPemb2,
+    pendingPemb1,
+    pendingPemb2,
     totalEvaluated,
     totalConsultations: list.length,
     minPerPembimbing,

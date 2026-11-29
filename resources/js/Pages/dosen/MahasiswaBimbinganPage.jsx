@@ -3,7 +3,13 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { Link } from '@inertiajs/react';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
-import { isConsultationEvaluated, getMinTotalSessionsDefense } from '../../lib/consultationUtils.js';
+import {
+  calculateBimbinganEligibility,
+  getAdvisorCountBadgeClass,
+  getDosenRoleForStudent,
+  getMinSessionsPerAdvisor,
+  getMinTotalSessionsDefense
+} from '../../lib/consultationUtils.js';
 import { 
   Users, 
   Search, 
@@ -13,6 +19,7 @@ import {
 
 export default function MahasiswaBimbinganPage() {
   const { currentUser, studentAdvisors, thesisTitles, consultations, minSessionsRequirement } = useAuth();
+  const minPerAdvisor = minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor();
   const targetTotal = minSessionsRequirement?.minTotal || getMinTotalSessionsDefense();
 
   const userNip = currentUser?.nip || currentUser?.nim || '';
@@ -139,31 +146,37 @@ export default function MahasiswaBimbinganPage() {
     );
   };
 
-  // 2. Data mahasiswa diperkaya dengan info bimbingan real-time
+  // 2. Data mahasiswa diperkaya dengan info bimbingan real-time (dipecah per Pembimbing 1 & Pembimbing 2)
   const enrichedStudents = useMemo(() => {
     return assignedStudents.map(student => {
-      const title = thesisTitles.find(t => String(t.mhs_nim || '').trim() === String(student.student_nim || '').trim());
+      const studentNim = String(student.student_nim || '').trim();
+      const title = thesisTitles.find(t => String(t.mhs_nim || '').trim() === studentNim);
 
       // Konsultasi milik mahasiswa ini
-      const mhsConsultations = consultations.filter(c => String(c.mhs_nim || c.nim).trim() === String(student.student_nim).trim());
-      const approvedConsultations = mhsConsultations.filter(c => isConsultationEvaluated(c));
-      
+      const mhsConsultations = consultations.filter(c => String(c.mhs_nim || c.nim || '').trim() === studentNim);
+      const stats = calculateBimbinganEligibility(mhsConsultations, studentNim, {
+        minPerAdvisor,
+        minTotal: targetTotal,
+        studentAdvisor: student,
+        thesisTitle: title
+      });
+      const selfAdvisorRole = getDosenRoleForStudent(student, title, currentUser);
+
       // Pengajuan bimbingan baru yang belum diperiksa (status menunggu tanggapan)
-      const pendingConsultations = mhsConsultations.filter(c => 
-        !c.status || 
-        c.status === 'menunggu' || 
-        c.status === 'menunggu_tanggapan' || 
-        c.status === 'menunggu_validasi' || 
-        c.status === 'pending' || 
+      const pendingConsultations = mhsConsultations.filter(c =>
+        !c.status ||
+        c.status === 'menunggu' ||
+        c.status === 'menunggu_tanggapan' ||
+        c.status === 'menunggu_validasi' ||
+        c.status === 'pending' ||
         c.jenis_revisi === 'Menunggu'
       );
-      
+
       const totalCount = mhsConsultations.length;
-      const progressPercent = Math.min(100, Math.round((totalCount / targetTotal) * 100));
+      const progressPercent = stats.progressPercent;
       const pendingCount = pendingConsultations.length;
 
       // Mahasiswa hanya memiliki indikator titik merah jika ada pengajuan bimbingan yang belum pernah dilihat/dibuka dosen
-      const studentNim = String(student.student_nim || '').trim();
       const lastSeenTime = seenStudentMap[studentNim] ? Number(seenStudentMap[studentNim]) : 0;
       
       const unviewedPendingConsultations = pendingConsultations.filter(c => {
@@ -202,7 +215,12 @@ export default function MahasiswaBimbinganPage() {
         ...student,
         thesisTitle: title?.judul || (!isDummyTitle(student.judul_ta) ? student.judul_ta : '-'),
         totalConsultations: totalCount,
-        approvedConsultations: approvedConsultations.length,
+        approvedConsultations: stats.totalEvaluated,
+        countPemb1: stats.countPemb1,
+        countPemb2: stats.countPemb2,
+        selfAdvisorRole,
+        dospem1Nama: student.dospem1_nama || title?.pembimbing_1_nama || title?.pembimbing_1 || '',
+        dospem2Nama: student.dospem2_nama || title?.pembimbing_2_nama || title?.pembimbing_2 || '',
         pendingCount,
         pendingConsultationsList: pendingConsultations,
         hasNewSubmission,
@@ -210,10 +228,10 @@ export default function MahasiswaBimbinganPage() {
         progressPercent,
         daysInactive,
         isInactive,
-        isReadyForDefense: totalCount >= 24
+        isReadyForDefense: stats.isEligibleForDefense
       };
     });
-  }, [assignedStudents, thesisTitles, consultations, seenStudentMap, seenConsultationIds]);
+  }, [assignedStudents, thesisTitles, consultations, seenStudentMap, seenConsultationIds, currentUser, minPerAdvisor, targetTotal]);
 
   // 3. Filter dan Pengurutan Otomatis:
   // Data mahasiswa yang memiliki pengajuan baru (hasNewSubmission) diprioritaskan di urutan paling atas!
@@ -358,10 +376,10 @@ export default function MahasiswaBimbinganPage() {
                   </p>
                 </div>
 
-                {/* Kolom Kanan: Progres Bimbingan di ATAS Tombol Buka Log Bimbingan */}
-                <div className="w-full md:w-64 shrink-0 space-y-2">
+                {/* Kolom Kanan: Progres Bimbingan (P1 & P2 terpisah) di ATAS Tombol Buka Log Bimbingan */}
+                <div className="w-full md:w-72 shrink-0 space-y-2">
                   {/* Progres Bimbingan Sederhana & Bersih */}
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="flex justify-between items-center text-[11px] font-medium">
                       <span className="text-slate-500">Progres Bimbingan</span>
                       <span className={`font-mono font-semibold ${student.isReadyForDefense ? 'text-emerald-600' : 'text-indigo-600'}`}>
@@ -375,6 +393,22 @@ export default function MahasiswaBimbinganPage() {
                         }`}
                         style={{ width: `${student.progressPercent > 0 ? Math.max(student.progressPercent, 4) : 0}%` }}
                       />
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                      <span
+                        title={student.dospem1Nama ? `Pembimbing 1: ${student.dospem1Nama}` : 'Pembimbing 1'}
+                        className={`inline-flex items-center justify-between px-2 py-0.5 rounded-md border text-[10px] font-semibold ${getAdvisorCountBadgeClass(student.countPemb1, minPerAdvisor)} ${student.selfAdvisorRole === 1 ? 'ring-1 ring-blue-300' : ''}`}
+                      >
+                        <span>{student.selfAdvisorRole === 1 ? 'D1 (Anda)' : 'Dosen 1'}</span>
+                        <span className="font-mono">{student.countPemb1}/{minPerAdvisor}</span>
+                      </span>
+                      <span
+                        title={student.dospem2Nama ? `Pembimbing 2: ${student.dospem2Nama}` : 'Pembimbing 2'}
+                        className={`inline-flex items-center justify-between px-2 py-0.5 rounded-md border text-[10px] font-semibold ${getAdvisorCountBadgeClass(student.countPemb2, minPerAdvisor)} ${student.selfAdvisorRole === 2 ? 'ring-1 ring-blue-300' : ''}`}
+                      >
+                        <span>{student.selfAdvisorRole === 2 ? 'D2 (Anda)' : 'Dosen 2'}</span>
+                        <span className="font-mono">{student.countPemb2}/{minPerAdvisor}</span>
+                      </span>
                     </div>
                   </div>
 

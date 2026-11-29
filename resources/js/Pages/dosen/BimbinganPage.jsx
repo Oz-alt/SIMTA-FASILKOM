@@ -3,7 +3,13 @@ import { usePage, router } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
-import { sortConsultationsChronologically, getMinSessionsPerAdvisor } from '../../lib/consultationUtils.js';
+import {
+  calculateBimbinganEligibility,
+  getAdvisorCountBadgeClass,
+  getDosenRoleForStudent,
+  sortConsultationsChronologically,
+  getMinSessionsPerAdvisor
+} from '../../lib/consultationUtils.js';
 
 export default function BimbinganPage() {
   const { currentUser, studentAdvisors, consultations, thesisTitles, reviewConsultation, notifications, markNotificationAsRead, minSessionsRequirement } = useAuth();
@@ -226,6 +232,19 @@ export default function BimbinganPage() {
     [studentConsultations, currentStudent?.dospem2_nip, currentStudent?.dospem2_nama]
   );
   const getAdvisorSessionCount = (cons) => (resolveAdvisorRole(cons) === 'Pembimbing 2' ? countPemb2 : countPemb1);
+
+  const evaluatedBreakdown = useMemo(
+    () => calculateBimbinganEligibility(studentConsultations, selectedNim, {
+      minPerAdvisor: TARGET_TERVALIDASI,
+      minTotal: TARGET_TERVALIDASI * 2,
+      studentAdvisor: currentStudent
+    }),
+    [studentConsultations, selectedNim, TARGET_TERVALIDASI, currentStudent]
+  );
+  const selfAdvisorRole = useMemo(
+    () => getDosenRoleForStudent(currentStudent, null, currentUser),
+    [currentStudent, currentUser]
+  );
 
   // Dapatkan data terkini dari sesi yang sedang dibuka di modal detail
   const activeDetailCons = useMemo(() => {
@@ -556,6 +575,25 @@ export default function BimbinganPage() {
               </div>
             </div>
           </div>
+
+          {currentStudent && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <span
+                title={currentStudent.dospem1_nama ? `Pembimbing 1: ${currentStudent.dospem1_nama}` : 'Pembimbing 1'}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${getAdvisorCountBadgeClass(evaluatedBreakdown.countPemb1, TARGET_TERVALIDASI)} ${selfAdvisorRole === 1 ? 'ring-1 ring-blue-300' : ''}`}
+              >
+                <span>{selfAdvisorRole === 1 ? 'Dosen 1 (Anda):' : 'Dosen 1:'}</span>
+                <span className="font-mono">{evaluatedBreakdown.countPemb1}/{TARGET_TERVALIDASI}</span>
+              </span>
+              <span
+                title={currentStudent.dospem2_nama ? `Pembimbing 2: ${currentStudent.dospem2_nama}` : 'Pembimbing 2'}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${getAdvisorCountBadgeClass(evaluatedBreakdown.countPemb2, TARGET_TERVALIDASI)} ${selfAdvisorRole === 2 ? 'ring-1 ring-blue-300' : ''}`}
+              >
+                <span>{selfAdvisorRole === 2 ? 'Dosen 2 (Anda):' : 'Dosen 2:'}</span>
+                <span className="font-mono">{evaluatedBreakdown.countPemb2}/{TARGET_TERVALIDASI}</span>
+              </span>
+            </div>
+          )}
         </div>
 
         {/* REKAP LOG BIMBINGAN: TABEL BERSIH (Desktop) & DAFTAR KARTU (Mobile) */}

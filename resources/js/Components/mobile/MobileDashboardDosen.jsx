@@ -24,6 +24,7 @@ export default function MobileDashboardDosen({
   overdue60List = [],
   pendingValidationsList = [],
   minTotalDefense = 24,
+  minPerAdvisor = 12,
 }) {
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('all');
@@ -229,13 +230,13 @@ export default function MobileDashboardDosen({
                     </div>
                   </div>
                   <span
-                    className={`shrink-0 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                    className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                       student.isReadyForDefense
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         : 'bg-amber-50 text-amber-700 border-amber-200'
                     }`}
                   >
-                    {student.totalConsultations}/{minTotalDefense} Sesi
+                    D1: {student.countPemb1 ?? 0}/{minPerAdvisor} • D2: {student.countPemb2 ?? 0}/{minPerAdvisor}
                   </span>
                 </div>
 

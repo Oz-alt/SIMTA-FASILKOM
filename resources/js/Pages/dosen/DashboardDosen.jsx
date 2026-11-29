@@ -5,7 +5,12 @@ import MobileDashboardDosen from '../../Components/mobile/MobileDashboardDosen.j
 import { Link } from '@inertiajs/react';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
-import { getMinTotalSessionsDefense, getMinSessionsPerAdvisor } from '../../lib/consultationUtils.js';
+import {
+  calculateBimbinganEligibility,
+  getDosenRoleForStudent,
+  getMinTotalSessionsDefense,
+  getMinSessionsPerAdvisor
+} from '../../lib/consultationUtils.js';
 import { 
   Users, 
   BookOpen, 
@@ -135,8 +140,16 @@ export default function DashboardDosen() {
     const refDate = Date.now();
 
     return myStudents.map(student => {
-      const title = (thesisTitles || []).find(t => String(t.mhs_nim) === String(student.student_nim));
-      const studentConsultations = myConsultations.filter(c => String(c.mhs_nim) === String(student.student_nim));
+      const studentNim = String(student.student_nim || '').trim();
+      const title = (thesisTitles || []).find(t => String(t.mhs_nim || '').trim() === studentNim);
+      const studentConsultations = myConsultations.filter(c => String(c.mhs_nim || c.nim || '').trim() === studentNim);
+      const stats = calculateBimbinganEligibility(consultations, studentNim, {
+        minPerAdvisor,
+        minTotal: minTotalDefense,
+        studentAdvisor: student,
+        thesisTitle: title
+      });
+      const selfAdvisorRole = getDosenRoleForStudent(student, title, currentUser);
       const totalConsultations = studentConsultations.length;
 
       // Pending consultations for this student
@@ -172,8 +185,8 @@ export default function DashboardDosen() {
       }
 
       const isOverdue = daysInactive > 30;
-      const isUnder24 = totalConsultations < minTotalDefense;
-      const isReadyForDefense = totalConsultations >= minTotalDefense;
+      const isUnder24 = !stats.isEligibleForDefense;
+      const isReadyForDefense = stats.isEligibleForDefense;
 
       // Stage of TA
       let currentStage = 'Penyusunan Proposal';
@@ -190,6 +203,10 @@ export default function DashboardDosen() {
         ...student,
         thesisTitle: title?.judul || (student.judul_ta && student.judul_ta !== 'Judul Tugas Akhir' && student.judul_ta !== 'Sistem Informasi Tugas Akhir' && !student.judul_ta.includes('Rancang Bangun Sistem Informasi Tugas Akhir') && !student.judul_ta.includes('Peminjaman Ruang') ? student.judul_ta : '-'),
         totalConsultations,
+        countPemb1: stats.countPemb1,
+        countPemb2: stats.countPemb2,
+        progressPercent: stats.progressPercent,
+        selfAdvisorRole,
         pendingCount: pendingList.length,
         isPending,
         pendingList,
@@ -202,7 +219,7 @@ export default function DashboardDosen() {
         currentStage
       };
     });
-  }, [myStudents, myConsultations, thesisTitles, thesisStages]);
+  }, [myStudents, myConsultations, consultations, thesisTitles, thesisStages, currentUser, minPerAdvisor, minTotalDefense]);
 
   // 5. Image 2: Three Target Lists (Belum mencapai 24, Tanpa bimbingan > 30 hari, Menunggu validasi)
   const under24List = useMemo(() => {
@@ -350,6 +367,7 @@ export default function DashboardDosen() {
         overdue60List={overdue60List}
         pendingValidationsList={pendingValidationsList}
         minTotalDefense={minTotalDefense}
+        minPerAdvisor={minPerAdvisor}
       />
     );
   }
@@ -524,28 +542,33 @@ export default function DashboardDosen() {
 
               <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1 text-xs scrollbar-thin">
                 {under24List.map(student => {
-                  const progressPct = Math.min(100, Math.round((student.totalConsultations / minTotalDefense) * 100));
+                  const progressPct = student.progressPercent ?? Math.min(100, Math.round((student.totalConsultations / minTotalDefense) * 100));
                   return (
                     <div 
                       key={student.student_nim}
                       className="flex items-center justify-between gap-2 py-0.5 hover:bg-slate-50 rounded-md px-1 transition-colors"
-                      title={`${student.student_nama} (${student.totalConsultations}/${minTotalDefense} bimbingan)`}
+                      title={`${student.student_nama} (Dosen 1: ${student.countPemb1 ?? 0}/${minPerAdvisor}, Dosen 2: ${student.countPemb2 ?? 0}/${minPerAdvisor})`}
                     >
                       <StudentWhatsAppLink
                         student={student}
                         nim={student.student_nim}
                         nama={student.student_nama}
-                        className="font-medium text-slate-700 text-xs uppercase truncate max-w-[145px] hover:text-emerald-700"
+                        className="font-medium text-slate-700 text-xs uppercase truncate max-w-[115px] hover:text-emerald-700"
                         showIcon={false}
                       >
                         {student.student_nama}
                       </StudentWhatsAppLink>
-                      {/* Pill Progress Bar (Gray track with amber fill indicator matching Image 2) */}
-                      <div className="w-14 sm:w-16 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0 flex items-center">
-                        <div 
-                          className="h-full bg-amber-400 rounded-full transition-all duration-500"
-                          style={{ width: `${progressPct > 0 ? Math.max(progressPct, 12) : 0}%` }}
-                        />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-mono text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                          D1 {student.countPemb1 ?? 0}/{minPerAdvisor} · D2 {student.countPemb2 ?? 0}/{minPerAdvisor}
+                        </span>
+                        {/* Pill Progress Bar (Gray track with amber fill indicator matching Image 2) */}
+                        <div className="w-10 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0 flex items-center">
+                          <div 
+                            className="h-full bg-amber-400 rounded-full transition-all duration-500"
+                            style={{ width: `${progressPct > 0 ? Math.max(progressPct, 12) : 0}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
                   );

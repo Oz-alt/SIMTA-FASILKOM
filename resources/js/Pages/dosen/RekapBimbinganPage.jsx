@@ -3,7 +3,12 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { Link } from '@inertiajs/react';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
-import { isConsultationEvaluated, getMinSessionsPerAdvisor } from '../../lib/consultationUtils.js';
+import {
+  calculateBimbinganEligibility,
+  getAdvisorCountBadgeClass,
+  getDosenRoleForStudent,
+  getMinSessionsPerAdvisor
+} from '../../lib/consultationUtils.js';
 import {
   Printer,
   CheckCircle2,
@@ -127,15 +132,20 @@ export default function RekapBimbinganPage() {
 
   const rekapData = useMemo(() => {
     return assignedStudents.map(student => {
-      const title = thesisTitles.find(t => String(t.mhs_nim || '').trim() === String(student.student_nim || '').trim());
-      const mhsConsultations = consultations.filter(c => String(c.mhs_nim || c.nim || '').trim() === String(student.student_nim || '').trim());
-      // Sesi bimbingan terhitung apabila telah ditanggapi dosen (Revisi Minor, Revisi Mayor, atau Diterima)
-      const approvedCount = mhsConsultations.filter(c => isConsultationEvaluated(c)).length;
-      const pendingCount = mhsConsultations.filter(c => !isConsultationEvaluated(c)).length;
+      const studentNim = String(student.student_nim || '').trim();
+      const title = thesisTitles.find(t => String(t.mhs_nim || '').trim() === studentNim);
+      const stats = calculateBimbinganEligibility(consultations, studentNim, {
+        minPerAdvisor: MIN_BIMBINGAN,
+        minTotal: MIN_BIMBINGAN * 2,
+        studentAdvisor: student,
+        thesisTitle: title
+      });
+      const selfAdvisorRole = getDosenRoleForStudent(student, title, currentUser);
 
-      const isEligible = approvedCount >= MIN_BIMBINGAN;
+      // Wajib memenuhi minimal target pada Pembimbing 1 DAN Pembimbing 2 secara terpisah
+      const isEligible = stats.countPemb1 >= MIN_BIMBINGAN && stats.countPemb2 >= MIN_BIMBINGAN;
       const realTitle = title?.judul || (!isDummyTitle(student.judul_ta) ? student.judul_ta : '-');
-      const angkatan = getStudentAngkatan(student.student_nim, title);
+      const angkatan = getStudentAngkatan(studentNim, title);
       const similarityScore = Number(title?.skor_kemiripan_terakhir) || 0;
 
       return {
@@ -143,13 +153,19 @@ export default function RekapBimbinganPage() {
         angkatan,
         similarityScore,
         thesisTitle: realTitle,
-        totalConsultations: mhsConsultations.length,
-        approvedCount,
-        pendingCount,
+        totalConsultations: stats.totalConsultations,
+        approvedCount: stats.totalEvaluated,
+        countPemb1: stats.countPemb1,
+        countPemb2: stats.countPemb2,
+        pendingPemb1: stats.pendingPemb1,
+        pendingPemb2: stats.pendingPemb2,
+        selfAdvisorRole,
+        dospem1Nama: student.dospem1_nama || title?.pembimbing_1_nama || title?.pembimbing_1 || '',
+        dospem2Nama: student.dospem2_nama || title?.pembimbing_2_nama || title?.pembimbing_2 || '',
         isEligible
       };
     });
-  }, [assignedStudents, thesisTitles, consultations, studentAccounts, masterStudents]);
+  }, [assignedStudents, thesisTitles, consultations, studentAccounts, masterStudents, currentUser, MIN_BIMBINGAN]);
 
   const availableAngkatan = useMemo(() => {
     const set = new Set(['2025', '2024', '2023', '2022']);
@@ -246,11 +262,11 @@ export default function RekapBimbinganPage() {
           <table className="w-full table-fixed text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 font-semibold text-slate-500 uppercase text-[10px] tracking-wider">
-                <th className="py-3 pl-5 pr-4 w-[21%]">Nama Mahasiswa</th>
-                <th className="py-3 px-3 w-[13%]">NIM</th>
+                <th className="py-3 pl-5 pr-4 w-[19%]">Nama Mahasiswa</th>
+                <th className="py-3 px-3 w-[12%]">NIM</th>
                 <th className="py-3 px-2 text-center w-[8%]">Angkatan</th>
-                <th className="py-3 px-3.5 w-[30%]">Judul</th>
-                <th className="py-3 px-2 text-center w-[11%]">Jumlah Bimbingan</th>
+                <th className="py-3 px-3.5 w-[26%]">Judul</th>
+                <th className="py-3 px-2 text-center w-[18%]">Jumlah Bimbingan</th>
                 <th className="py-3 px-2 text-center w-[10%]">Status</th>
                 <th className="py-3 pl-2 pr-5 text-center w-[7%]">Aksi</th>
               </tr>
@@ -319,11 +335,31 @@ export default function RekapBimbinganPage() {
                       </td>
 
                       <td className="py-3 px-2 text-center whitespace-nowrap">
-                        <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 text-[10px]">
-                          {item.approvedCount} / {MIN_BIMBINGAN}
-                        </span>
+                        <div className="inline-flex flex-col gap-1 items-stretch min-w-[126px]">
+                          <span
+                            title={item.dospem1Nama ? `Pembimbing 1: ${item.dospem1Nama}` : 'Pembimbing 1'}
+                            className={`inline-flex items-center justify-between gap-2 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${getAdvisorCountBadgeClass(item.countPemb1, MIN_BIMBINGAN)} ${item.selfAdvisorRole === 1 ? 'ring-1 ring-blue-300' : ''}`}
+                          >
+                            <span>{item.selfAdvisorRole === 1 ? 'Dosen 1 (Anda)' : 'Dosen 1'}</span>
+                            <span className="font-mono">
+                              {item.countPemb1}/{MIN_BIMBINGAN}
+                            </span>
+                          </span>
+                          <span
+                            title={item.dospem2Nama ? `Pembimbing 2: ${item.dospem2Nama}` : 'Pembimbing 2'}
+                            className={`inline-flex items-center justify-between gap-2 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${getAdvisorCountBadgeClass(item.countPemb2, MIN_BIMBINGAN)} ${item.selfAdvisorRole === 2 ? 'ring-1 ring-blue-300' : ''}`}
+                          >
+                            <span>{item.selfAdvisorRole === 2 ? 'Dosen 2 (Anda)' : 'Dosen 2'}</span>
+                            <span className="font-mono">
+                              {item.countPemb2}/{MIN_BIMBINGAN}
+                            </span>
+                          </span>
+                        </div>
                       </td>
-                      <td className="py-3 px-2 text-center whitespace-nowrap">
+                      <td
+                        className="py-3 px-2 text-center whitespace-nowrap"
+                        title={`Pembimbing 1: ${item.countPemb1}/${MIN_BIMBINGAN} • Pembimbing 2: ${item.countPemb2}/${MIN_BIMBINGAN}`}
+                      >
                         {item.isEligible ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
                             <span>Diterima</span>
