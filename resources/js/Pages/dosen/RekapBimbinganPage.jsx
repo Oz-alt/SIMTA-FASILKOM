@@ -10,7 +10,8 @@ import {
   getConsultationInactivity,
   getDosenRoleForStudent,
   getMinSessionsPerAdvisor,
-  resolveAdvisorDisplayName
+  resolveAdvisorDisplayName,
+  isStudentGraduated
 } from '../../lib/consultationUtils.js';
 import {
   Printer,
@@ -27,7 +28,8 @@ export default function RekapBimbinganPage() {
     consultations,
     studentAccounts = [],
     masterStudents = [],
-    minSessionsRequirement
+    minSessionsRequirement,
+    defenseSchedules = []
   } = useAuth();
 
   const advisorNameMap = useMemo(
@@ -80,8 +82,8 @@ export default function RekapBimbinganPage() {
 
   // Filter students assigned to this dosen
   const assignedStudents = useMemo(
-    () => filterStudentsAssignedToDosen(studentAdvisors, currentUser),
-    [studentAdvisors, currentUser]
+    () => filterStudentsAssignedToDosen(studentAdvisors, currentUser, thesisTitles),
+    [studentAdvisors, currentUser, thesisTitles]
   );
 
   const isDummyTitle = (val) => {
@@ -99,7 +101,13 @@ export default function RekapBimbinganPage() {
 
   const rekapData = useMemo(() => {
     const refMs = Date.now();
-    return assignedStudents.map(student => {
+    return assignedStudents
+      .filter((student) => {
+        const studentNim = String(student.student_nim || '').trim();
+        const title = thesisTitles.find((t) => String(t.mhs_nim || '').trim() === studentNim);
+        return !isStudentGraduated(student, title, defenseSchedules, masterStudents, studentAccounts);
+      })
+      .map((student) => {
       const studentNim = String(student.student_nim || '').trim();
       const title = thesisTitles.find(t => String(t.mhs_nim || '').trim() === studentNim);
       const studentConsultations = consultations.filter(
@@ -162,7 +170,7 @@ export default function RekapBimbinganPage() {
         isEligible
       };
     });
-  }, [assignedStudents, advisorNameMap, thesisTitles, consultations, studentAccounts, masterStudents, currentUser, MIN_BIMBINGAN]);
+  }, [assignedStudents, advisorNameMap, thesisTitles, consultations, studentAccounts, masterStudents, currentUser, MIN_BIMBINGAN, defenseSchedules]);
 
   const availableAngkatan = useMemo(() => {
     const set = new Set(['2025', '2024', '2023', '2022']);

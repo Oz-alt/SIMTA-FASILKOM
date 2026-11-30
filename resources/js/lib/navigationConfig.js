@@ -121,6 +121,7 @@ export function getRoleMenuGroups(role) {
           items: [
             { label: 'Kemajuan Mahasiswa', to: '/dosen/mahasiswa', icon: Users },
             { label: 'Evaluasi Bimbingan', to: '/dosen/rekap', icon: ClipboardCheck },
+            { label: 'Data Lulusan', to: '/dosen/lulusan', icon: GraduationCap },
           ],
         },
         {

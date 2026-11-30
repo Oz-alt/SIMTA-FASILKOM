@@ -313,15 +313,17 @@ export function resolveAdvisorDisplayName({
  * @param {Object|null} currentUser
  * @returns {Array}
  */
-export function filterStudentsAssignedToDosen(studentAdvisors = [], currentUser = null) {
+export function filterStudentsAssignedToDosen(studentAdvisors = [], currentUser = null, thesisTitles = []) {
   const cleanNip = String(currentUser?.nip || currentUser?.nim || '').trim();
   const cleanNama = String(currentUser?.nama || '').split(',')[0].toLowerCase().trim();
   const seenNims = new Set();
+  const result = [];
 
-  return (studentAdvisors || []).filter((sa) => {
-    const nim = String(sa?.student_nim || '').trim();
+  // 1. Dari data alokasi pembimbing (studentAdvisors)
+  (studentAdvisors || []).forEach((sa) => {
+    const nim = String(sa?.student_nim || sa?.nim || '').trim();
     if (!nim || seenNims.has(nim)) {
-      return false;
+      return;
     }
 
     const isDospem1 =
@@ -331,13 +333,152 @@ export function filterStudentsAssignedToDosen(studentAdvisors = [], currentUser 
       (cleanNip && String(sa.dospem2_nip || '').trim() === cleanNip) ||
       (cleanNama && sa.dospem2_nama && sa.dospem2_nama.toLowerCase().includes(cleanNama));
 
-    if (!isDospem1 && !isDospem2) {
-      return false;
+    if (isDospem1 || isDospem2) {
+      seenNims.add(nim);
+      result.push(sa);
+    }
+  });
+
+  // 2. Dari data judul tugas akhir (thesisTitles) untuk mahasiswa bimbingan yang terdaftar via judul
+  (thesisTitles || []).forEach((tt) => {
+    const nim = String(tt?.mhs_nim || '').trim();
+    if (!nim || seenNims.has(nim)) {
+      return;
     }
 
-    seenNims.add(nim);
-    return true;
+    const isDospem1 =
+      (cleanNip && String(tt.pembimbing_1_nip || '').trim() === cleanNip) ||
+      (cleanNama && (tt.pembimbing_1_nama || tt.pembimbing_1) && String(tt.pembimbing_1_nama || tt.pembimbing_1).toLowerCase().includes(cleanNama));
+    const isDospem2 =
+      (cleanNip && String(tt.pembimbing_2_nip || '').trim() === cleanNip) ||
+      (cleanNama && (tt.pembimbing_2_nama || tt.pembimbing_2) && String(tt.pembimbing_2_nama || tt.pembimbing_2).toLowerCase().includes(cleanNama));
+
+    if (isDospem1 || isDospem2) {
+      seenNims.add(nim);
+      result.push({
+        student_nim: nim,
+        student_nama: tt.mhs_nama || '',
+        prodi: tt.prodi || 'D3 Manajemen Informatika',
+        judul_ta: tt.judul || '',
+        dospem1_nip: tt.pembimbing_1_nip || '',
+        dospem1_nama: tt.pembimbing_1_nama || tt.pembimbing_1 || '',
+        dospem2_nip: tt.pembimbing_2_nip || '',
+        dospem2_nama: tt.pembimbing_2_nama || tt.pembimbing_2 || '',
+        status_kelulusan: tt.status_kelulusan || 'aktif_proses',
+        status_sidang: tt.status_sidang || 'bimbingan',
+        status_pembagian: 'lengkap',
+        updated_at: tt.updated_at || tt.created_at || new Date().toISOString()
+      });
+    }
   });
+
+  return result;
+}
+
+/**
+ * Memeriksa apakah mahasiswa telah dinyatakan lulus tugas akhir / sidang.
+ *
+ * @param {Object} student
+ * @param {Object|null} title
+ * @param {Array} defenseSchedules
+ * @param {Array} masterStudents
+ * @param {Array} studentAccounts
+ * @returns {boolean}
+ */
+export function isStudentGraduated(student, title = null, defenseSchedules = [], masterStudents = [], studentAccounts = []) {
+  if (!student && !title) return false;
+
+  const cleanNim = String(student?.student_nim || student?.nim || title?.mhs_nim || '').trim();
+
+  // 1. Status langsung pada objek student
+  const sStatus = String(student?.status || '').toLowerCase().trim();
+  const sKelulusan = String(student?.status_kelulusan || '').toLowerCase().trim();
+  const sSidang = String(student?.status_sidang || '').toLowerCase().trim();
+  if (
+    sStatus === 'lulus' || sStatus === 'alumni' || sStatus.includes('lulus') ||
+    sKelulusan === 'lulus' || sSidang === 'selesai' ||
+    Boolean(student?.isGraduated) || Boolean(student?.is_graduated)
+  ) {
+    return true;
+  }
+
+  // 2. Status pada judul tugas akhir (thesisTitles)
+  if (title) {
+    const tKelulusan = String(title.status_kelulusan || '').toLowerCase().trim();
+    const tSidang = String(title.status_sidang || '').toLowerCase().trim();
+    const tStatus = String(title.status || '').toLowerCase().trim();
+    if (tKelulusan === 'lulus' || tSidang === 'selesai' || tStatus === 'lulus' || tStatus.includes('lulus')) {
+      return true;
+    }
+  }
+
+  // 3. Status pada jadwal sidang tugas akhir
+  if (cleanNim && Array.isArray(defenseSchedules)) {
+    const hasFinished = defenseSchedules.some((sch) => {
+      const schNim = String(sch?.mhs_nim || sch?.nim || '').trim();
+      const schStatus = String(sch?.status || '').toLowerCase().trim();
+      return schNim === cleanNim && (schStatus === 'selesai' || schStatus === 'lulus');
+    });
+    if (hasFinished) return true;
+  }
+
+  // 4. Status pada master mahasiswa atau akun mahasiswa
+  if (cleanNim) {
+    const master = (masterStudents || []).find((m) => String(m?.nim || '').trim() === cleanNim);
+    if (master) {
+      const mStatus = String(master.status || master.status_akademik || '').toLowerCase().trim();
+      if (mStatus === 'lulus' || mStatus === 'alumni' || mStatus.includes('lulus')) return true;
+    }
+
+    const acc = (studentAccounts || []).find((a) => String(a?.nim || '').trim() === cleanNim);
+    if (acc) {
+      const aStatus = String(acc.status || acc.status_akademik || '').toLowerCase().trim();
+      if (aStatus === 'lulus' || aStatus === 'alumni' || aStatus.includes('lulus')) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Mengambil tahun angkatan mahasiswa secara konsisten.
+ *
+ * @param {string} nim
+ * @param {Object|null} titleObj
+ * @param {Array} masterStudents
+ * @param {Array} studentAccounts
+ * @returns {string}
+ */
+export function getStudentAngkatan(nim, titleObj = null, masterStudents = [], studentAccounts = []) {
+  const cleanNim = String(nim || '').trim();
+  if (titleObj?.angkatan) return String(titleObj.angkatan);
+
+  const acc = (studentAccounts || []).find((a) => String(a?.nim || '').trim() === cleanNim);
+  if (acc?.tahun_angkatan) return String(acc.tahun_angkatan);
+  if (acc?.angkatan) return String(acc.angkatan);
+
+  const master = (masterStudents || []).find((m) => String(m?.nim || '').trim() === cleanNim);
+  if (master?.angkatan) return String(master.angkatan);
+  if (master?.tahun_angkatan) return String(master.tahun_angkatan);
+
+  if (titleObj?.mhs_kelas && /20\d\d/.test(titleObj.mhs_kelas)) {
+    const match = titleObj.mhs_kelas.match(/20\d\d/);
+    if (match) return match[0];
+  }
+  if (acc?.kelas && /20\d\d/.test(acc.kelas)) {
+    const match = acc.kelas.match(/20\d\d/);
+    if (match) return match[0];
+  }
+
+  // Estimasi dari NIM pola tahun (misal: 090311823... -> 2023, 090101824... -> 2024)
+  if (cleanNim.length >= 9) {
+    const sub = cleanNim.substring(7, 9);
+    if (/^2[0-9]$/.test(sub)) {
+      return `20${sub}`;
+    }
+  }
+
+  return '-';
 }
 
 const stripNameTitles = (value = '') =>

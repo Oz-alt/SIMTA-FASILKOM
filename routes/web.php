@@ -305,6 +305,14 @@ Route::middleware('simta.role:dosen')->group(function (): void {
         return Inertia::render('dosen/RekapBimbinganPage');
     });
 
+    Route::get('/dosen/lulusan', function () {
+        return Inertia::render('dosen/DataLulusanPage');
+    });
+
+    Route::get('/dosen/mahasiswa-lulus', function () {
+        return redirect('/dosen/lulusan');
+    });
+
     Route::get('/dosen/profil', function () {
         return Inertia::render('dosen/ProfilDosenPage');
     });

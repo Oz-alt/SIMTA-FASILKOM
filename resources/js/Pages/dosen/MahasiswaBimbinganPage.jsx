@@ -11,7 +11,8 @@ import {
   getDosenRoleForStudent,
   getMinSessionsPerAdvisor,
   getMinTotalSessionsDefense,
-  resolveAdvisorDisplayName
+  resolveAdvisorDisplayName,
+  isStudentGraduated
 } from '../../lib/consultationUtils.js';
 import { 
   Users, 
@@ -19,7 +20,17 @@ import {
 } from 'lucide-react';
 
 export default function MahasiswaBimbinganPage() {
-  const { currentUser, advisors, studentAdvisors, thesisTitles, consultations, minSessionsRequirement } = useAuth();
+  const {
+    currentUser,
+    advisors,
+    studentAdvisors,
+    thesisTitles,
+    consultations,
+    minSessionsRequirement,
+    defenseSchedules = [],
+    masterStudents = [],
+    studentAccounts = []
+  } = useAuth();
   const minPerAdvisor = minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor();
   const targetTotal = minSessionsRequirement?.minTotal || getMinTotalSessionsDefense();
 
@@ -83,8 +94,8 @@ export default function MahasiswaBimbinganPage() {
 
   // 1. Filter students assigned to this dosen
   const assignedStudents = useMemo(
-    () => filterStudentsAssignedToDosen(studentAdvisors, currentUser),
-    [studentAdvisors, currentUser]
+    () => filterStudentsAssignedToDosen(studentAdvisors, currentUser, thesisTitles),
+    [studentAdvisors, currentUser, thesisTitles]
   );
 
   const isDummyTitle = (val) => {
@@ -100,9 +111,15 @@ export default function MahasiswaBimbinganPage() {
     );
   };
 
-  // 2. Data mahasiswa diperkaya dengan info bimbingan real-time (dipecah per Pembimbing 1 & Pembimbing 2)
+  // 2. Data mahasiswa aktif (mahasiswa yang sudah lulus tidak lagi ditampilkan di halaman kemajuan)
   const enrichedStudents = useMemo(() => {
-    return assignedStudents.map(student => {
+    return assignedStudents
+      .filter((student) => {
+        const studentNim = String(student.student_nim || '').trim();
+        const title = thesisTitles.find((t) => String(t.mhs_nim || '').trim() === studentNim);
+        return !isStudentGraduated(student, title, defenseSchedules, masterStudents, studentAccounts);
+      })
+      .map((student) => {
       const studentNim = String(student.student_nim || '').trim();
       const title = thesisTitles.find(t => String(t.mhs_nim || '').trim() === studentNim);
 
@@ -204,7 +221,7 @@ export default function MahasiswaBimbinganPage() {
         isReadyForDefense: stats.isEligibleForDefense
       };
     });
-  }, [assignedStudents, advisorNameMap, thesisTitles, consultations, seenStudentMap, seenConsultationIds, currentUser, minPerAdvisor, targetTotal]);
+  }, [assignedStudents, advisorNameMap, thesisTitles, consultations, seenStudentMap, seenConsultationIds, currentUser, minPerAdvisor, targetTotal, defenseSchedules, masterStudents, studentAccounts]);
 
   // 3. Filter dan Pengurutan Otomatis:
   // Data mahasiswa yang memiliki pengajuan baru (hasNewSubmission) diprioritaskan di urutan paling atas!

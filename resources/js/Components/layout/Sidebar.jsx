@@ -165,7 +165,8 @@ export default function Sidebar() {
               icon: FileCheck,
               items: [
                 { to: '/dosen/mahasiswa', label: 'Kemajuan Mahasiswa' },
-                { to: '/dosen/rekap', label: 'Evaluasi Bimbingan' }
+                { to: '/dosen/rekap', label: 'Evaluasi Bimbingan' },
+                { to: '/dosen/lulusan', label: 'Data Lulusan' }
               ]
             }
           ],
