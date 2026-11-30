@@ -166,6 +166,63 @@ export function isConsultationEvaluated(consultation) {
 }
 
 /**
+ * Menghitung lama hari tidak melakukan bimbingan sejak sesi terakhir (atau status belum pernah bimbingan).
+ *
+ * @param {Array} studentConsultations
+ * @param {number} [referenceMs]
+ * @returns {{ daysInactive: number|null, lastDate: string|null, lastDateFormatted: string, label: string }}
+ */
+export function getConsultationInactivity(studentConsultations = [], referenceMs = Date.now()) {
+  const list = Array.isArray(studentConsultations) ? studentConsultations : [];
+  if (list.length === 0) {
+    return {
+      daysInactive: null,
+      lastDate: null,
+      lastDateFormatted: '-',
+      label: 'Belum Pernah',
+    };
+  }
+
+  const sorted = [...list].sort((a, b) => {
+    const tA = new Date(a?.tanggal || a?.created_at || '2000-01-01').getTime();
+    const tB = new Date(b?.tanggal || b?.created_at || '2000-01-01').getTime();
+    return (Number.isFinite(tB) ? tB : 0) - (Number.isFinite(tA) ? tA : 0);
+  });
+
+  const latest = sorted[0];
+  const lastDate = latest?.tanggal || latest?.created_at || null;
+  if (!lastDate) {
+    return {
+      daysInactive: null,
+      lastDate: null,
+      lastDateFormatted: '-',
+      label: 'Belum Pernah',
+    };
+  }
+
+  const parsed = new Date(lastDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return {
+      daysInactive: null,
+      lastDate: null,
+      lastDateFormatted: '-',
+      label: 'Belum Pernah',
+    };
+  }
+
+  const daysInactive = Math.max(0, Math.floor((referenceMs - parsed.getTime()) / (1000 * 60 * 60 * 24)));
+  const lastDateFormatted = `${String(parsed.getDate()).padStart(2, '0')}/${String(parsed.getMonth() + 1).padStart(2, '0')}/${parsed.getFullYear()}`;
+  const label = daysInactive === 0 ? 'Hari ini' : `${daysInactive} hari`;
+
+  return {
+    daysInactive,
+    lastDate,
+    lastDateFormatted,
+    label,
+  };
+}
+
+/**
  * Mengembalikan kelas badge Tailwind sesuai capaian jumlah bimbingan terhadap target per pembimbing.
  *
  * @param {number} count

@@ -1,25 +1,22 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
 import {
   calculateBimbinganEligibility,
   getAdvisorCountBadgeClass,
+  getConsultationInactivity,
   getDosenRoleForStudent,
   getMinSessionsPerAdvisor
 } from '../../lib/consultationUtils.js';
 import {
   Printer,
-  CheckCircle2,
-  Clock,
-  Search,
-  Users,
-  Download,
-  AlertCircle
+  Search
 } from 'lucide-react';
 
 export default function RekapBimbinganPage() {
+  const { url } = usePage();
   const {
     currentUser,
     studentAdvisors,
@@ -33,9 +30,22 @@ export default function RekapBimbinganPage() {
   const userNip = currentUser?.nip || currentUser?.nim || '';
   const userNama = currentUser?.nama || '';
 
+  const readFilterFromUrl = (rawUrl) => {
+    const queryStr = typeof rawUrl === 'string' && rawUrl.includes('?')
+      ? rawUrl.split('?')[1]
+      : (typeof window !== 'undefined' ? window.location.search.replace(/^\?/, '') : '');
+    const param = new URLSearchParams(queryStr).get('filter') || 'all';
+    const allowed = new Set(['all', 'eligible', 'ineligible', 'under_24', 'overdue_30', 'overdue_60']);
+    return allowed.has(param) ? param : 'all';
+  };
+
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAngkatan, setFilterAngkatan] = useState('all');
-  const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'eligible' | 'ineligible'
+  const [filterStatus, setFilterStatus] = useState(() => readFilterFromUrl(url)); // 'all' | 'under_24' | 'overdue_30' | 'overdue_60' | 'eligible' | 'ineligible'
+
+  useEffect(() => {
+    setFilterStatus(readFilterFromUrl(url));
+  }, [url]);
 
   const MIN_BIMBINGAN = minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor(); // Minimal bimbingan untuk kelayakan ujian (Status: Diterima)
 
@@ -131,19 +141,27 @@ export default function RekapBimbinganPage() {
   };
 
   const rekapData = useMemo(() => {
+    const refMs = Date.now();
     return assignedStudents.map(student => {
       const studentNim = String(student.student_nim || '').trim();
       const title = thesisTitles.find(t => String(t.mhs_nim || '').trim() === studentNim);
-      const stats = calculateBimbinganEligibility(consultations, studentNim, {
+      const studentConsultations = consultations.filter(
+        c => String(c.mhs_nim || c.nim || '').trim() === studentNim
+      );
+      const stats = calculateBimbinganEligibility(studentConsultations, studentNim, {
         minPerAdvisor: MIN_BIMBINGAN,
         minTotal: MIN_BIMBINGAN * 2,
         studentAdvisor: student,
         thesisTitle: title
       });
       const selfAdvisorRole = getDosenRoleForStudent(student, title, currentUser);
+      const inactivity = getConsultationInactivity(studentConsultations, refMs);
 
       // Wajib memenuhi minimal target pada Pembimbing 1 DAN Pembimbing 2 secara terpisah
       const isEligible = stats.countPemb1 >= MIN_BIMBINGAN && stats.countPemb2 >= MIN_BIMBINGAN;
+      const isUnder24 = !isEligible;
+      const isOverdue30 = !isEligible && (inactivity.daysInactive === null || inactivity.daysInactive > 30);
+      const isOverdue60 = !isEligible && (inactivity.daysInactive === null || inactivity.daysInactive > 60);
       const realTitle = title?.judul || (!isDummyTitle(student.judul_ta) ? student.judul_ta : '-');
       const angkatan = getStudentAngkatan(studentNim, title);
       const similarityScore = Number(title?.skor_kemiripan_terakhir) || 0;
@@ -162,10 +180,24 @@ export default function RekapBimbinganPage() {
         selfAdvisorRole,
         dospem1Nama: student.dospem1_nama || title?.pembimbing_1_nama || title?.pembimbing_1 || '',
         dospem2Nama: student.dospem2_nama || title?.pembimbing_2_nama || title?.pembimbing_2 || '',
+        daysInactive: inactivity.daysInactive,
+        lastDateFormatted: inactivity.lastDateFormatted,
+        inactivityLabel: inactivity.label,
+        isUnder24,
+        isOverdue30,
+        isOverdue60,
         isEligible
       };
     });
   }, [assignedStudents, thesisTitles, consultations, studentAccounts, masterStudents, currentUser, MIN_BIMBINGAN]);
+
+  const monitoringSummary = useMemo(() => ({
+    all: rekapData.length,
+    under24: rekapData.filter(s => s.isUnder24).length,
+    overdue30: rekapData.filter(s => s.isOverdue30).length,
+    overdue60: rekapData.filter(s => s.isOverdue60).length,
+    eligible: rekapData.filter(s => s.isEligible).length
+  }), [rekapData]);
 
   const availableAngkatan = useMemo(() => {
     const set = new Set(['2025', '2024', '2023', '2022']);
@@ -193,7 +225,10 @@ export default function RekapBimbinganPage() {
       const matchStatus =
         filterStatus === 'all' ||
         (filterStatus === 'eligible' && s.isEligible) ||
-        (filterStatus === 'ineligible' && !s.isEligible);
+        (filterStatus === 'ineligible' && !s.isEligible) ||
+        (filterStatus === 'under_24' && s.isUnder24) ||
+        (filterStatus === 'overdue_30' && s.isOverdue30) ||
+        (filterStatus === 'overdue_60' && s.isOverdue60);
 
       return matchSearch && matchAngkatan && matchStatus;
     });
@@ -217,8 +252,43 @@ export default function RekapBimbinganPage() {
         }
       />
 
+      {/* Quick Monitoring Tabs / Summary Cards (dipindah dari Dashboard agar daftar detail terbaca utuh) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 print:hidden">
+        {[
+          { key: 'all', label: 'Semua Mahasiswa', count: monitoringSummary.all, activeCls: 'border-slate-900 bg-slate-900 text-white', badgeCls: 'bg-slate-100 text-slate-700' },
+          { key: 'under_24', label: `Belum ${MIN_BIMBINGAN * 2}x`, count: monitoringSummary.under24, activeCls: 'border-amber-600 bg-amber-600 text-white', badgeCls: 'bg-amber-50 text-amber-700' },
+          { key: 'overdue_30', label: 'Inaktif > 30 Hari', count: monitoringSummary.overdue30, activeCls: 'border-orange-600 bg-orange-600 text-white', badgeCls: 'bg-orange-50 text-orange-700' },
+          { key: 'overdue_60', label: 'Kritis > 60 Hari', count: monitoringSummary.overdue60, activeCls: 'border-rose-600 bg-rose-600 text-white', badgeCls: 'bg-rose-50 text-rose-700' },
+          { key: 'eligible', label: 'Diterima (Siap)', count: monitoringSummary.eligible, activeCls: 'border-emerald-600 bg-emerald-600 text-white', badgeCls: 'bg-emerald-50 text-emerald-700' }
+        ].map(tab => {
+          const isActive = filterStatus === tab.key || (tab.key === 'under_24' && filterStatus === 'ineligible');
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setFilterStatus(tab.key)}
+              className={`text-left rounded-xl p-3 border transition-all cursor-pointer shadow-2xs ${
+                isActive
+                  ? tab.activeCls
+                  : 'bg-white border-slate-200/90 hover:border-slate-300 text-slate-800'
+              }`}
+            >
+              <div className={`text-[11px] font-semibold ${isActive ? 'text-white/85' : 'text-slate-500'}`}>
+                {tab.label}
+              </div>
+              <div className="mt-1 flex items-baseline justify-between">
+                <span className="text-lg font-bold tracking-tight">{tab.count}</span>
+                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${isActive ? 'bg-white/20 text-white' : tab.badgeCls}`}>
+                  Mhs
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Search and Filters */}
-      <div className="bg-white border border-slate-200/80 rounded-xl p-3 sm:p-3.5 shadow-xs flex flex-col sm:flex-row gap-3 items-center justify-between">
+      <div className="bg-white border border-slate-200/80 rounded-xl p-3 sm:p-3.5 shadow-xs flex flex-col sm:flex-row gap-3 items-center justify-between print:hidden">
         <div className="relative w-full sm:w-72">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -247,10 +317,13 @@ export default function RekapBimbinganPage() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="flex-1 sm:flex-none sm:w-44 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
+            className="flex-1 sm:flex-none sm:w-52 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
           >
             <option value="all">Semua Status</option>
-            <option value="eligible">Diterima</option>
+            <option value="under_24">Belum {MIN_BIMBINGAN * 2}x Bimbingan</option>
+            <option value="overdue_30">Tanpa Bimbingan &gt; 30 Hari</option>
+            <option value="overdue_60">Inaktif Kritis &gt; 60 Hari</option>
+            <option value="eligible">Diterima (Siap Sidang)</option>
             <option value="ineligible">Tidak Diterima</option>
           </select>
         </div>
@@ -285,18 +358,29 @@ export default function RekapBimbinganPage() {
 
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors align-middle">
-                      {/* Nama Mahasiswa */}
+                      {/* Nama Mahasiswa & Status Aktivitas Terakhir */}
                       <td className="py-3 pl-5 pr-4 break-words">
-                        <div className="font-medium text-slate-800 text-[10px] leading-snug">
+                        <div className="font-medium text-slate-800 text-[10.5px] leading-snug">
                           <StudentWhatsAppLink
                             student={item}
                             nim={item.student_nim}
                             nama={item.student_nama}
-                            className="text-slate-800 font-medium hover:text-emerald-700 text-[10px] leading-snug"
+                            className="text-slate-800 font-medium hover:text-emerald-700 text-[10.5px] leading-snug"
                             showIcon={false}
                           >
                             {item.student_nama}
                           </StudentWhatsAppLink>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                          {item.daysInactive === null ? (
+                            <span className="text-rose-600 font-medium">
+                              Belum pernah bimbingan
+                            </span>
+                          ) : (
+                            <span className="text-slate-500 font-normal">
+                              Terakhir: {item.lastDateFormatted} ({item.inactivityLabel})
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -360,15 +444,26 @@ export default function RekapBimbinganPage() {
                         className="py-3 px-2 text-center whitespace-nowrap"
                         title={`Pembimbing 1: ${item.countPemb1}/${MIN_BIMBINGAN} • Pembimbing 2: ${item.countPemb2}/${MIN_BIMBINGAN}`}
                       >
-                        {item.isEligible ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
-                            <span>Diterima</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
-                            <span>Belum Diterima</span>
-                          </span>
-                        )}
+                        <div className="inline-flex flex-col items-center gap-1">
+                          {item.isEligible ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
+                              <span>Diterima</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
+                              <span>Belum Diterima</span>
+                            </span>
+                          )}
+                          {!item.isEligible && item.isOverdue60 ? (
+                            <span className="text-[9.5px] font-semibold text-rose-600">
+                              {item.daysInactive === null ? '> 60 hari' : `${item.daysInactive} hari (>60h)`}
+                            </span>
+                          ) : !item.isEligible && item.isOverdue30 ? (
+                            <span className="text-[9.5px] font-semibold text-orange-600">
+                              {item.daysInactive} hari (&gt;30h)
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="py-3 pl-2 pr-5 text-center whitespace-nowrap">
                         <Link
