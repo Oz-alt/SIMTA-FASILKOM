@@ -5,7 +5,6 @@ import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
 import {
   calculateBimbinganEligibility,
-  getAdvisorCountBadgeClass,
   getDosenRoleForStudent,
   getMinSessionsPerAdvisor,
   getMinTotalSessionsDefense
@@ -14,7 +13,8 @@ import {
   Users, 
   Search, 
   MessageSquare, 
-  Send 
+  Send,
+  CheckCircle2
 } from 'lucide-react';
 
 export default function MahasiswaBimbinganPage() {
@@ -347,11 +347,11 @@ export default function MahasiswaBimbinganPage() {
                 </span>
               )}
 
-              {/* Baris Konten: Nama & Judul Berdekatan (Kiri) & Progres Bimbingan di atas Tombol Log (Kanan) */}
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              {/* Baris Konten: Nama, Judul & Kartu Pembimbing (Kiri) & Progres Bimbingan di atas Tombol Log (Kanan) */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 
-                {/* Kolom Kiri: Nama Mahasiswa & Judul TA Saling Berdekatan Tanpa Pemisah */}
-                <div className="flex-1 min-w-0 space-y-1 pr-0 md:pr-4">
+                {/* Kolom Kiri: Nama Mahasiswa, Judul TA, dan Kartu Pembimbing 1 & 2 */}
+                <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                     {/* Nama Mahasiswa (Tautan WhatsApp bersih tanpa ikon) */}
                     <StudentWhatsAppLink
@@ -374,10 +374,72 @@ export default function MahasiswaBimbinganPage() {
                   <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed font-normal" title={student.thesisTitle}>
                     {student.thesisTitle}
                   </p>
+
+                  {/* Kartu Pembimbing 1 & Pembimbing 2 */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+                    {[
+                      {
+                        roleLabel: 'Pembimbing 1',
+                        rawName: student.dospem1Nama,
+                        count: student.countPemb1,
+                        dotClass: 'bg-indigo-500',
+                        countClass: 'text-indigo-700',
+                      },
+                      {
+                        roleLabel: 'Pembimbing 2',
+                        rawName: student.dospem2Nama,
+                        count: student.countPemb2,
+                        dotClass: 'bg-purple-500',
+                        countClass: 'text-purple-700',
+                      },
+                    ].map((advisor) => {
+                      const cleanName = String(advisor.rawName || '').trim();
+                      const hasName = Boolean(cleanName && cleanName !== '-' && cleanName.toLowerCase() !== 'belum ditetapkan');
+                      const displayName = hasName ? cleanName : 'Belum ditetapkan';
+                      const isComplete = advisor.count >= minPerAdvisor;
+
+                      return (
+                        <div
+                          key={advisor.roleLabel}
+                          className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2.5 min-w-0"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${advisor.dotClass}`} />
+                            <div className="min-w-0 leading-tight">
+                              <span
+                                title={displayName}
+                                className={`block text-xs leading-snug ${
+                                  hasName ? 'font-bold text-slate-800' : 'font-medium italic text-slate-400'
+                                }`}
+                              >
+                                {displayName}
+                              </span>
+                              <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
+                                {advisor.roleLabel}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                            <span className={`font-extrabold text-xs ${advisor.countClass}`}>
+                              {advisor.count}/{minPerAdvisor}
+                            </span>
+                            {isComplete ? (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            ) : (
+                              <span className="text-[11px] text-amber-600 font-semibold">
+                                (Kurang {minPerAdvisor - advisor.count})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {/* Kolom Kanan: Progres Bimbingan (P1 & P2 terpisah) di ATAS Tombol Buka Log Bimbingan */}
-                <div className="w-full md:w-72 shrink-0 space-y-2">
+                {/* Kolom Kanan: Progres Bimbingan di ATAS Tombol Buka Log Bimbingan */}
+                <div className="w-full lg:w-72 shrink-0 space-y-2">
                   {/* Progres Bimbingan Sederhana & Bersih */}
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center text-[11px] font-medium">
@@ -393,22 +455,6 @@ export default function MahasiswaBimbinganPage() {
                         }`}
                         style={{ width: `${student.progressPercent > 0 ? Math.max(student.progressPercent, 4) : 0}%` }}
                       />
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                      <span
-                        title={student.dospem1Nama ? `Pembimbing 1: ${student.dospem1Nama}` : 'Pembimbing 1'}
-                        className={`inline-flex items-center justify-between px-2 py-0.5 rounded-md border text-[10px] font-semibold ${getAdvisorCountBadgeClass(student.countPemb1, minPerAdvisor)} ${student.selfAdvisorRole === 1 ? 'ring-1 ring-blue-300' : ''}`}
-                      >
-                        <span>{student.selfAdvisorRole === 1 ? 'D1 (Anda)' : 'Dosen 1'}</span>
-                        <span className="font-mono">{student.countPemb1}/{minPerAdvisor}</span>
-                      </span>
-                      <span
-                        title={student.dospem2Nama ? `Pembimbing 2: ${student.dospem2Nama}` : 'Pembimbing 2'}
-                        className={`inline-flex items-center justify-between px-2 py-0.5 rounded-md border text-[10px] font-semibold ${getAdvisorCountBadgeClass(student.countPemb2, minPerAdvisor)} ${student.selfAdvisorRole === 2 ? 'ring-1 ring-blue-300' : ''}`}
-                      >
-                        <span>{student.selfAdvisorRole === 2 ? 'D2 (Anda)' : 'Dosen 2'}</span>
-                        <span className="font-mono">{student.countPemb2}/{minPerAdvisor}</span>
-                      </span>
                     </div>
                   </div>
 
