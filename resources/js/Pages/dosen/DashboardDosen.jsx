@@ -289,10 +289,6 @@ export default function DashboardDosen() {
     ? statusDonutData.slices.find(s => s.id === hoveredDonutSlice)
     : null;
 
-  const activeMonth = hoveredMonthKey
-    ? monthlyActivityData.months.find(m => m.key === hoveredMonthKey)
-    : null;
-
   if (isMobileMode) {
     return (
       <MobileDashboardDosen
@@ -461,9 +457,6 @@ export default function DashboardDosen() {
                 <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
                 <span>Aktivitas Bimbingan per Bulan</span>
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5 font-normal">
-                Frekuensi konsultasi mahasiswa bimbingan Anda selama 6 bulan terakhir.
-              </p>
             </div>
 
             <FilterDropdown
@@ -595,24 +588,6 @@ export default function DashboardDosen() {
               </svg>
             </div>
           )}
-
-          {/* Bottom Legend & Real-time Summary */}
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-            <span className="flex items-center space-x-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-              <span>
-                {activeMonth ? (
-                  <>
-                    <strong className="text-slate-900">{activeMonth.label}: {activeMonth.count} sesi</strong>
-                    {' '}(D1: {activeMonth.countD1} &bull; D2: {activeMonth.countD2})
-                  </>
-                ) : (
-                  <>Konsultasi Terlaksana ({monthlyActivityData.totalSixMonths} sesi)</>
-                )}
-              </span>
-            </span>
-            <span className="text-[11px] text-slate-400 font-normal">Sinkronisasi Real-Time</span>
-          </div>
         </div>
 
       </div>
