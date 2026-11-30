@@ -151,8 +151,8 @@ export default function DashboardDosen() {
     const segments = [
       {
         id: 'eligible',
-        label: 'Diterima (Siap Sidang)',
-        shortLabel: 'Siap Sidang',
+        label: 'Disetujui',
+        shortLabel: 'Disetujui',
         count: readyCount,
         color: '#10b981',
         barGradient: 'bg-gradient-to-t from-emerald-600 to-emerald-400',
@@ -161,18 +161,18 @@ export default function DashboardDosen() {
       },
       {
         id: 'active',
-        label: 'Aktif Progres (<=30h)',
-        shortLabel: 'Aktif <=30h',
+        label: 'Aktif Bimbingan',
+        shortLabel: 'Aktif',
         count: activeProgressCount,
         color: '#3b82f6',
         barGradient: 'bg-gradient-to-t from-blue-600 to-blue-400',
-        filter: 'under_24',
+        filter: 'ineligible',
         dotClass: 'bg-blue-500'
       },
       {
         id: 'overdue_30',
-        label: 'Inaktif 31–60 Hari',
-        shortLabel: 'Inaktif 31-60h',
+        label: 'Belum Bimbingan 30 Hari',
+        shortLabel: 'Belum 30 Hari',
         count: overdue31to60Count,
         color: '#f59e0b',
         barGradient: 'bg-gradient-to-t from-amber-500 to-amber-400',
@@ -181,8 +181,8 @@ export default function DashboardDosen() {
       },
       {
         id: 'overdue_60',
-        label: '> 60 Hari / Belum Pernah',
-        shortLabel: '>60h / Belum',
+        label: 'Belum Bimbingan 60 Hari',
+        shortLabel: 'Belum 60 Hari',
         count: overdue60Count,
         color: '#e11d48',
         barGradient: 'bg-gradient-to-t from-rose-600 to-rose-400',
@@ -340,14 +340,14 @@ export default function DashboardDosen() {
           <p className="text-xs text-slate-500 font-normal">Aktif dibimbing semester ini</p>
         </Link>
 
-        {/* Belum Mencapai Target */}
+        {/* Belum Memenuhi Target */}
         <Link
-          href="/dosen/rekap?filter=under_24"
+          href="/dosen/rekap?filter=ineligible"
           className="bg-white border border-slate-200/90 hover:border-amber-400 rounded-2xl p-5 shadow-2xs space-y-2 cursor-pointer transition-all group block"
         >
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 group-hover:text-amber-700 transition-colors">
-              Belum {minTotalDefense}x Bimbingan
+              Belum Memenuhi
             </span>
           </div>
           <div className="text-2xl sm:text-3xl font-bold text-amber-600 tracking-tight">
@@ -356,14 +356,14 @@ export default function DashboardDosen() {
           <p className="text-xs text-amber-700/80 font-normal">Belum memenuhi target kelulusan</p>
         </Link>
 
-        {/* Tanpa Bimbingan > 30 Hari */}
+        {/* Belum Bimbingan 30 Hari */}
         <Link
           href="/dosen/rekap?filter=overdue_30"
           className="bg-white border border-slate-200/90 hover:border-rose-400 rounded-2xl p-5 shadow-2xs space-y-2 cursor-pointer transition-all group block"
         >
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 group-hover:text-rose-700 transition-colors">
-              Tanpa Bimbingan &gt; 30 Hari
+              Belum Bimbingan 30 Hari
             </span>
           </div>
           <div className="text-2xl sm:text-3xl font-bold text-rose-600 tracking-tight">
@@ -372,20 +372,20 @@ export default function DashboardDosen() {
           <p className="text-xs text-rose-700/80 font-normal">Perlu perhatian khusus dan reminder</p>
         </Link>
 
-        {/* Lebih 60 Hari */}
+        {/* Belum Bimbingan 60 Hari */}
         <Link
           href="/dosen/rekap?filter=overdue_60"
           className="bg-white border border-slate-200/90 hover:border-rose-400 rounded-2xl p-5 shadow-2xs space-y-2 cursor-pointer transition-all group block"
         >
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 group-hover:text-rose-700 transition-colors">
-              Lebih 60 Hari
+              Belum Bimbingan 60 Hari
             </span>
           </div>
           <div className="text-2xl sm:text-3xl font-bold text-rose-600 tracking-tight">
             {overdue60List.length} <span className="text-xs font-normal text-slate-500">Mahasiswa</span>
           </div>
-          <p className="text-xs text-rose-700/80 font-normal">Inaktif kritis &gt; 2 bulan</p>
+          <p className="text-xs text-rose-700/80 font-normal">Inaktif kritis belum bimbingan</p>
         </Link>
 
       </div>

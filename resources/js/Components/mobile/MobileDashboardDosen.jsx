@@ -83,17 +83,17 @@ export default function MobileDashboardDosen({
           <div className="text-[10px] text-slate-500 mt-0.5">Sesi perlu ditanggapi</div>
         </Link>
 
-        <Link href="/dosen/rekap?filter=under_24" className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm block">
-          <div className="text-[10px] font-bold uppercase text-slate-400">Belum {minTotalDefense}x</div>
+        <Link href="/dosen/rekap?filter=ineligible" className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm block">
+          <div className="text-[10px] font-bold uppercase text-slate-400">Belum Memenuhi</div>
           <div className="text-2xl font-extrabold text-amber-600 mt-1">{under24List.length}</div>
           <div className="text-[10px] text-slate-500 mt-0.5">Belum memenuhi target</div>
         </Link>
 
         <Link href="/dosen/rekap?filter=overdue_30" className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm block">
-          <div className="text-[10px] font-bold uppercase text-slate-400">Inaktif &gt;30 Hari</div>
+          <div className="text-[10px] font-bold uppercase text-slate-400">Belum Bimbingan 30 Hari</div>
           <div className="text-2xl font-extrabold text-rose-600 mt-1">{overdueList.length}</div>
           <div className="text-[10px] text-slate-500 mt-0.5">
-            {overdue60List.length} kritis &gt;60 hari
+            {overdue60List.length} belum bimbingan 60 hari
           </div>
         </Link>
 
