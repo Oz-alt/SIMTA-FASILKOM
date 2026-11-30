@@ -3,7 +3,7 @@ import { usePage, router } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
-import AdvisorProgressCards from '../../Components/common/AdvisorProgressCards.jsx';
+import { Eye } from 'lucide-react';
 import {
   buildAdvisorNameMap,
   calculateBimbinganEligibility,
@@ -571,15 +571,15 @@ export default function BimbinganPage() {
 
       {/* Header Banner Ringkas & Elegan */}
       <DosenHeaderBanner
-        title="Log Bimbingan Mahasiswa"
+        title="Catatan Bimbingan Mahasiswa"
         subtitle="SISTEM MONITORING TUGAS AKHIR"
       />
 
       {/* Main Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         
-        {/* Top Bar: Navigasi Kembali, Info Mahasiswa & Kartu Pembimbing */}
-        <div className="p-4 sm:px-6 sm:py-3.5 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        {/* Top Bar: Navigasi Kembali & Info Mahasiswa */}
+        <div className="p-4 sm:px-6 sm:py-3.5 border-b border-slate-100 flex items-center justify-between gap-4">
           <div className="flex items-center space-x-3 min-w-0">
             <button
               type="button"
@@ -603,7 +603,7 @@ export default function BimbinganPage() {
                       {currentStudent.nama}
                     </StudentWhatsAppLink>
                   ) : (
-                    'Log Bimbingan'
+                    'Catatan Bimbingan'
                   )}
                 </h2>
                 {currentStudent && (
@@ -614,25 +614,13 @@ export default function BimbinganPage() {
               </div>
             </div>
           </div>
-
-          {currentStudent && (
-            <AdvisorProgressCards
-              dospem1Nama={currentStudent.dospem1_nama}
-              dospem2Nama={currentStudent.dospem2_nama}
-              countPemb1={evaluatedBreakdown.countPemb1}
-              countPemb2={evaluatedBreakdown.countPemb2}
-              minPerAdvisor={TARGET_TERVALIDASI}
-              compact
-              className="shrink-0 xl:min-w-[500px]"
-            />
-          )}
         </div>
 
-        {/* REKAP LOG BIMBINGAN: TABEL BERSIH (Desktop) & DAFTAR KARTU (Mobile) */}
+        {/* REKAP CATATAN BIMBINGAN: TABEL BERSIH (Desktop) & DAFTAR KARTU (Mobile) */}
         {studentConsultations.length === 0 ? (
           <div className="text-center py-16 px-6 bg-slate-50/50">
             <h3 className="text-sm font-semibold text-slate-800">
-              Belum Ada Log Bimbingan
+              Belum Ada Catatan Bimbingan
             </h3>
           </div>
         ) : (
@@ -648,7 +636,7 @@ export default function BimbinganPage() {
                     <th className="py-2.5 px-3.5 w-32">Pembimbing</th>
                     <th className="py-2.5 px-3.5 w-24">Metode</th>
                     <th className="py-2.5 px-3.5 w-32 text-center">Status Tanggapan</th>
-                    <th className="py-2.5 px-3.5 w-24 text-center">Aksi</th>
+                    <th className="py-2.5 px-3.5 w-20 text-center">Detail</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-[11px] text-slate-700">
@@ -703,15 +691,15 @@ export default function BimbinganPage() {
                           {renderStatusBadge(c)}
                         </td>
 
-                        {/* Tombol Detail (tanpa icon) */}
+                        {/* Tombol Detail (Emot Mata) */}
                         <td className="py-2.5 px-3.5 text-center whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => setDetailModalCons(c)}
-                            className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] transition-all shadow-xs hover:shadow cursor-pointer"
-                            title="Buka Detail & Tanggapan Dosen"
+                            className="inline-flex items-center justify-center p-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-all shadow-xs hover:shadow cursor-pointer"
+                            title="Buka Detail Catatan & Tanggapan"
                           >
-                            Detail
+                            <Eye className="w-3.5 h-3.5" />
                           </button>
                         </td>
                       </tr>
@@ -750,9 +738,10 @@ export default function BimbinganPage() {
                     <button
                       type="button"
                       onClick={() => setDetailModalCons(c)}
-                      className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs text-center cursor-pointer"
+                      className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      Detail
+                      <Eye className="w-4 h-4" />
+                      <span>Detail</span>
                     </button>
                   </div>
                 );
