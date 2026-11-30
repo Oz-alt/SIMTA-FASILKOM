@@ -207,23 +207,41 @@ export default function RekapBimbinganPage() {
     });
   }, [rekapData, searchQuery, filterAngkatan, filterStatus]);
 
-  return (
-    <div className="max-w-7xl mx-auto space-y-6">
+  const formatStudentNameForPrint = (name) => {
+    if (!name) return '-';
+    const str = String(name).trim();
+    if (str === str.toUpperCase()) {
+      return str.replace(/\b\w+/g, (txt) => txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase());
+    }
+    return str;
+  };
 
-      {/* Header Banner */}
-      <DosenHeaderBanner
-        title="Evaluasi Bimbingan Mahasiswa"
-        subtitle="SISTEM MONITORING TUGAS AKHIR"
-        rightContent={
-          <button
-            onClick={() => window.print()}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-semibold transition-all shadow-xs shrink-0 cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5 text-slate-700" />
-            <span>Cetak Rekap Bimbingan</span>
-          </button>
-        }
-      />
+  const formatJudulForPrint = (judul) => {
+    if (!judul || judul === '-' || isDummyTitle(judul)) return '-';
+    const str = String(judul).trim();
+    if (str.length === 0) return '-';
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-6 print:max-w-none print:w-full print:m-0 print:p-0 print:space-y-0">
+
+      {/* Tampilan Layar Web (Disembunyikan saat mencetak dokumen) */}
+      <div className="space-y-6 print:hidden">
+        {/* Header Banner */}
+        <DosenHeaderBanner
+          title="Evaluasi Bimbingan Mahasiswa"
+          subtitle="SISTEM MONITORING TUGAS AKHIR"
+          rightContent={
+            <button
+              onClick={() => window.print()}
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-semibold transition-all shadow-xs shrink-0 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-700" />
+              <span>Cetak Rekap Bimbingan</span>
+            </button>
+          }
+        />
 
       {/* Search and Filters */}
       <div className="bg-white border border-slate-200/80 rounded-xl p-3 sm:p-3.5 shadow-xs flex flex-col sm:flex-row gap-3 items-center justify-between print:hidden">
@@ -390,6 +408,57 @@ export default function RekapBimbinganPage() {
         <div className="px-6 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
           <p>Total Mahasiswa {filteredRekap.length}</p>
         </div>
+      </div>
+      </div>
+
+      {/* ── PRINT-ONLY VIEW (SESUAI STANDAR RESMI PDF AKADEMIK) ── */}
+      <div className="hidden print:block print-academic-doc w-full text-black">
+        <div className="text-center mb-6 pt-2">
+          <h1 className="font-bold text-sm sm:text-base uppercase tracking-wider text-black">
+            DAFTAR MAHASISWA BIMBINGAN TUGAS AKHIR
+          </h1>
+        </div>
+
+        <table className="w-full border-collapse border border-black text-xs text-black">
+          <thead>
+            <tr className="border border-black">
+              <th className="border border-black py-2 px-2 text-center font-bold w-[6%] text-black">No.</th>
+              <th className="border border-black py-2 px-3 text-center font-bold w-[18%] text-black">NIM</th>
+              <th className="border border-black py-2 px-3 text-center font-bold w-[30%] text-black">Nama Mahasiswa</th>
+              <th className="border border-black py-2 px-2 text-center font-bold w-[14%] text-black">Angkatan</th>
+              <th className="border border-black py-2 px-3 text-center font-bold w-[32%] text-black">Judul</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredRekap.length === 0 ? (
+              <tr className="border border-black">
+                <td colSpan={5} className="border border-black py-4 px-3 text-center text-black">
+                  Tidak ada data bimbingan.
+                </td>
+              </tr>
+            ) : (
+              filteredRekap.map((item, idx) => (
+                <tr key={item.id || item.student_nim || idx} className="border border-black">
+                  <td className="border border-black py-1.5 px-2 text-center align-middle text-black">
+                    {idx + 1}
+                  </td>
+                  <td className="border border-black py-1.5 px-3 text-center align-middle font-normal text-black">
+                    {item.student_nim}
+                  </td>
+                  <td className="border border-black py-1.5 px-3 text-left align-middle text-black">
+                    {formatStudentNameForPrint(item.student_nama)}
+                  </td>
+                  <td className="border border-black py-1.5 px-2 text-center align-middle text-black">
+                    {item.angkatan || '-'}
+                  </td>
+                  <td className="border border-black py-1.5 px-3 text-left align-middle text-black">
+                    {formatJudulForPrint(item.thesisTitle)}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
 
     </div>

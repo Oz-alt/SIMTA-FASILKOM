@@ -126,4 +126,40 @@ select option {
   font-weight: 500;
 }
 
+/* Print Academic Document Styling */
+@media print {
+  @page {
+    size: portrait;
+    margin: 15mm;
+  }
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-academic-doc,
+  .print-academic-doc * {
+    font-family: 'Times New Roman', Times, Georgia, serif !important;
+    color: #000000 !important;
+  }
+  .print-academic-doc table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+    border: 1px solid #000000 !important;
+  }
+  .print-academic-doc th,
+  .print-academic-doc td {
+    border: 1px solid #000000 !important;
+    background-color: transparent !important;
+  }
+  .print-academic-doc thead {
+    display: table-header-group;
+  }
+  .print-academic-doc tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}
+
 
