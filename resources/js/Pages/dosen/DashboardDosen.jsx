@@ -10,13 +10,13 @@ import {
   getConsultationInactivity,
   getDosenRoleForStudent,
   getMinTotalSessionsDefense,
-  getMinSessionsPerAdvisor
+  getMinSessionsPerAdvisor,
+  resolveConsultationAdvisorSlot
 } from '../../lib/consultationUtils.js';
 import {
   BarChart3,
   TrendingUp,
-  PieChart,
-  ArrowRight
+  PieChart
 } from 'lucide-react';
 
 export default function DashboardDosen() {
@@ -36,8 +36,9 @@ export default function DashboardDosen() {
   const userNama = currentUser?.nama || '';
 
   const [hoveredDonutSlice, setHoveredDonutSlice] = useState(null);
+  const [hoveredMonthKey, setHoveredMonthKey] = useState(null);
   const [statusChartType, setStatusChartType] = useState('donut'); // 'donut' | 'bar'
-  const [evalChartType, setEvalChartType] = useState('bar'); // 'bar' | 'line'
+  const [activityChartType, setActivityChartType] = useState('bar'); // 'bar' | 'line'
 
   // 1. Find students assigned to this dosen (dospem 1 or dospem 2)
   const myStudents = useMemo(() => {
@@ -261,123 +262,83 @@ export default function DashboardDosen() {
     return { total, slices, radius, yMax, ticks };
   }, [monitoredStudents, readyList.length, overdue60List.length]);
 
-  // 6. Chart 2 Data (Kanan): Ringkasan Evaluasi D1 & D2 (supports Grouped Column & Dual Trend Line)
-  const advisorEvalChartData = useMemo(() => {
-    const total = monitoredStudents.length || 1;
-    const halfThreshold = Math.max(1, Math.floor(minPerAdvisor / 2));
+  // 6. Chart 2 Data (Kanan): Aktivitas Bimbingan per Bulan & Tren Aktivitas (6 Bulan Terakhir)
+  const monthlyActivityData = useMemo(() => {
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const now = new Date();
+    const months = [];
 
-    const p1Complete = monitoredStudents.filter(s => s.countPemb1 >= minPerAdvisor).length;
-    const p2Complete = monitoredStudents.filter(s => s.countPemb2 >= minPerAdvisor).length;
+    for (let i = 5; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      months.push({
+        key: `${yyyy}-${mm}`,
+        label: monthNames[d.getMonth()],
+        count: 0,
+        countD1: 0,
+        countD2: 0
+      });
+    }
 
-    const p1Mid = monitoredStudents.filter(s => s.countPemb1 >= halfThreshold && s.countPemb1 < minPerAdvisor).length;
-    const p2Mid = monitoredStudents.filter(s => s.countPemb2 >= halfThreshold && s.countPemb2 < minPerAdvisor).length;
+    const advisorByNim = new Map(
+      monitoredStudents.map(s => [String(s.student_nim || '').trim(), s])
+    );
 
-    const p1Early = monitoredStudents.filter(s => s.countPemb1 > 0 && s.countPemb1 < halfThreshold).length;
-    const p2Early = monitoredStudents.filter(s => s.countPemb2 > 0 && s.countPemb2 < halfThreshold).length;
-
-    const p1Zero = monitoredStudents.filter(s => s.countPemb1 === 0).length;
-    const p2Zero = monitoredStudents.filter(s => s.countPemb2 === 0).length;
-
-    const categories = [
-      {
-        label: `Memenuhi Target (${minPerAdvisor}+ Sesi)`,
-        shortLabel: `Target ${minPerAdvisor}+`,
-        subLabel: `${minPerAdvisor}+ Sesi`,
-        p1: p1Complete,
-        p2: p2Complete,
-        p1Pct: Math.round((p1Complete / total) * 100),
-        p2Pct: Math.round((p2Complete / total) * 100)
-      },
-      {
-        label: `Tahap Lanjut (${halfThreshold}–${minPerAdvisor - 1} Sesi)`,
-        shortLabel: 'Tahap Lanjut',
-        subLabel: `${halfThreshold}–${minPerAdvisor - 1} Sesi`,
-        p1: p1Mid,
-        p2: p2Mid,
-        p1Pct: Math.round((p1Mid / total) * 100),
-        p2Pct: Math.round((p2Mid / total) * 100)
-      },
-      {
-        label: `Tahap Awal (1–${Math.max(1, halfThreshold - 1)} Sesi)`,
-        shortLabel: 'Tahap Awal',
-        subLabel: `1–${Math.max(1, halfThreshold - 1)} Sesi`,
-        p1: p1Early,
-        p2: p2Early,
-        p1Pct: Math.round((p1Early / total) * 100),
-        p2Pct: Math.round((p2Early / total) * 100)
-      },
-      {
-        label: 'Belum Bimbingan (0 Sesi)',
-        shortLabel: 'Belum Mulai',
-        subLabel: '0 Sesi',
-        p1: p1Zero,
-        p2: p2Zero,
-        p1Pct: Math.round((p1Zero / total) * 100),
-        p2Pct: Math.round((p2Zero / total) * 100)
+    myConsultations.forEach(c => {
+      const rawDate = c.tanggal || c.created_at || '';
+      const monthPrefix = String(rawDate).slice(0, 7);
+      const match = months.find(m => m.key === monthPrefix);
+      if (match) {
+        match.count += 1;
+        const sa = advisorByNim.get(String(c.mhs_nim || c.nim || '').trim()) || null;
+        if (resolveConsultationAdvisorSlot(c, sa) === 2) {
+          match.countD2 += 1;
+        } else {
+          match.countD1 += 1;
+        }
       }
-    ];
-
-    const rawMax = Math.max(4, ...categories.flatMap(c => [c.p1, c.p2]));
-    const yMax = Math.ceil(rawMax / 4) * 4;
-    const ticks = [yMax, Math.round(yMax * 0.75), Math.round(yMax * 0.5), Math.round(yMax * 0.25), 0];
-
-    // SVG Geometry for Dual Line Trend Option
-    const svgWidth = 520;
-    const svgHeight = 205;
-    const padTop = 24;
-    const padBottom = 36;
-    const padLeft = 32;
-    const padRight = 24;
-    const plotWidth = svgWidth - padLeft - padRight;
-    const plotHeight = svgHeight - padTop - padBottom;
-    const slotWidth = plotWidth / categories.length;
-
-    const linePoints = categories.map((cat, idx) => {
-      const cx = padLeft + slotWidth * idx + slotWidth / 2;
-      const y1 = padTop + plotHeight - (cat.p1 / yMax) * plotHeight;
-      const y2 = padTop + plotHeight - (cat.p2 / yMax) * plotHeight;
-      return { ...cat, cx, y1, y2 };
     });
 
-    const p1Path = linePoints.reduce((acc, pt, idx) => (idx === 0 ? `M ${pt.cx} ${pt.y1}` : `${acc} L ${pt.cx} ${pt.y1}`), '');
-    const p2Path = linePoints.reduce((acc, pt, idx) => (idx === 0 ? `M ${pt.cx} ${pt.y2}` : `${acc} L ${pt.cx} ${pt.y2}`), '');
-    const baseY = padTop + plotHeight;
-    const p1Area = linePoints.length > 0 ? `${p1Path} L ${linePoints[linePoints.length - 1].cx} ${baseY} L ${linePoints[0].cx} ${baseY} Z` : '';
-    const p2Area = linePoints.length > 0 ? `${p2Path} L ${linePoints[linePoints.length - 1].cx} ${baseY} L ${linePoints[0].cx} ${baseY} Z` : '';
-    const gridLines = ticks.map(val => ({
-      val,
-      y: padTop + plotHeight - (val / yMax) * plotHeight
-    }));
+    const maxCount = Math.max(...months.map(m => m.count), 6);
+    const totalSixMonths = months.reduce((acc, m) => acc + m.count, 0);
+    return { months, maxCount, totalSixMonths };
+  }, [myConsultations, monitoredStudents]);
 
-    return {
-      totalStudents: monitoredStudents.length,
-      categories,
-      yMax,
-      ticks,
-      lineChart: {
-        svgWidth,
-        svgHeight,
-        padLeft,
-        rightEdge: svgWidth - padRight,
-        baseY,
-        points: linePoints,
-        p1Path,
-        p2Path,
-        p1Area,
-        p2Area,
-        gridLines
-      },
-      avgP1: monitoredStudents.length > 0
-        ? (monitoredStudents.reduce((acc, s) => acc + s.countPemb1, 0) / monitoredStudents.length).toFixed(1)
-        : '0.0',
-      avgP2: monitoredStudents.length > 0
-        ? (monitoredStudents.reduce((acc, s) => acc + s.countPemb2, 0) / monitoredStudents.length).toFixed(1)
-        : '0.0'
-    };
-  }, [monitoredStudents, minPerAdvisor]);
+  // SVG Line / Area points for Tren Aktivitas Bimbingan
+  const trendPoints = useMemo(() => {
+    const data = monthlyActivityData.months;
+    const max = Math.max(monthlyActivityData.maxCount, 1);
+    const width = 500;
+    const height = 160;
+    const paddingX = 38;
+    const paddingY = 26;
+    const stepX = (width - paddingX * 2) / Math.max(data.length - 1, 1);
+
+    const points = data.map((d, idx) => {
+      const x = paddingX + idx * stepX;
+      const y = height - paddingY - (d.count / max) * (height - paddingY * 2);
+      return { x, y, count: d.count, label: d.label, key: d.key };
+    });
+
+    const pathD = points.reduce((acc, pt, idx) => {
+      return idx === 0 ? `M ${pt.x} ${pt.y}` : `${acc} L ${pt.x} ${pt.y}`;
+    }, '');
+
+    const baseY = height - paddingY;
+    const areaD = points.length > 0
+      ? `${pathD} L ${points[points.length - 1].x} ${baseY} L ${points[0].x} ${baseY} Z`
+      : '';
+
+    return { points, pathD, areaD, width, height, baseY, paddingX };
+  }, [monthlyActivityData]);
 
   const activeSlice = hoveredDonutSlice
     ? statusDonutData.slices.find(s => s.id === hoveredDonutSlice)
+    : null;
+
+  const activeMonth = hoveredMonthKey
+    ? monthlyActivityData.months.find(m => m.key === hoveredMonthKey)
     : null;
 
   if (isMobileMode) {
@@ -391,9 +352,9 @@ export default function DashboardDosen() {
         overdue60List={overdue60List}
         pendingValidationsList={pendingValidationsList}
         statusDonutData={statusDonutData}
-        advisorEvalChartData={advisorEvalChartData}
+        monthlyActivityData={monthlyActivityData}
+        trendPoints={trendPoints}
         minTotalDefense={minTotalDefense}
-        minPerAdvisor={minPerAdvisor}
       />
     );
   }
@@ -638,204 +599,108 @@ export default function DashboardDosen() {
           </div>
         </div>
 
-        {/* ── DIAGRAM 2 (KANAN): RINGKASAN EVALUASI D1 & D2 (BATANG VERTIKAL vs GARIS TREN) ── */}
+        {/* ── DIAGRAM 2 (KANAN): AKTIVITAS BIMBINGAN PER BULAN vs TREN AKTIVITAS ── */}
         <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-semibold text-slate-900 flex items-center space-x-2 tracking-tight">
-                {evalChartType === 'bar' ? (
-                  <BarChart3 className="w-4 h-4 text-indigo-600 shrink-0" />
+                {activityChartType === 'bar' ? (
+                  <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
                 ) : (
-                  <TrendingUp className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
                 )}
-                <span>Ringkasan Evaluasi Bimbingan (D1 &amp; D2)</span>
+                <span>
+                  {activityChartType === 'bar'
+                    ? 'Aktivitas Bimbingan per Bulan'
+                    : 'Tren Aktivitas Bimbingan'}
+                </span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5 font-normal">
-                Perbandingan mahasiswa tiap kategori sesi tervalidasi (target {minPerAdvisor}x per dosen).
+                {activityChartType === 'bar'
+                  ? 'Frekuensi konsultasi mahasiswa bimbingan Anda selama 6 bulan terakhir.'
+                  : 'Pergerakan grafik konsultasi tugas akhir selama 6 bulan terakhir.'}
               </p>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <FilterDropdown
-                value={evalChartType}
-                onChange={setEvalChartType}
-                align="right"
-                accentColor="indigo"
-                label="Grafik"
-                icon={evalChartType === 'bar' ? BarChart3 : TrendingUp}
-                options={[
-                  { value: 'bar', label: 'Batang Vertikal', icon: BarChart3 },
-                  { value: 'line', label: 'Grafik Garis Tren', icon: TrendingUp }
-                ]}
-              />
-              <Link
-                href="/dosen/rekap"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors"
-                title="Lihat detail di Evaluasi Bimbingan"
-              >
-                <span>Detail</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
+            <FilterDropdown
+              value={activityChartType}
+              onChange={setActivityChartType}
+              align="right"
+              accentColor="blue"
+              label="Grafik"
+              icon={activityChartType === 'bar' ? BarChart3 : TrendingUp}
+              options={[
+                { value: 'bar', label: 'Aktivitas per Bulan', icon: BarChart3 },
+                { value: 'line', label: 'Tren Aktivitas', icon: TrendingUp }
+              ]}
+            />
           </div>
 
-          {/* Legend & Y-Axis Unit */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-4">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 text-[11px]">
-                <span className="w-3 h-3 rounded-xs bg-blue-600 shadow-2xs" />
-                Dosen 1 (P1)
-              </span>
-              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 text-[11px]">
-                <span className="w-3 h-3 rounded-xs bg-violet-500 shadow-2xs" />
-                Dosen 2 (P2)
-              </span>
-            </div>
-            <span className="text-[11px] text-slate-400 font-medium">
-              Sumbu Y: Mahasiswa (Total {advisorEvalChartData.totalStudents})
-            </span>
-          </div>
-
-          {evalChartType === 'bar' ? (
-            <div className="pt-2 my-auto space-y-2">
-              <div className="relative h-44">
-                <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
-                  {advisorEvalChartData.ticks.map((val, idx) => (
+          {activityChartType === 'bar' ? (
+            /* Bar Chart Visual (Aktivitas Bimbingan per Bulan) */
+            <div className="pt-2 my-auto space-y-3">
+              <div className="h-52 flex items-end justify-between gap-3 px-2 border-b border-slate-200 pb-2">
+                {monthlyActivityData.months.map(m => {
+                  const heightPercent = m.count > 0
+                    ? Math.max(12, Math.round((m.count / monthlyActivityData.maxCount) * 100))
+                    : 6;
+                  return (
                     <div
-                      key={`eval-tick-${idx}`}
-                      className={`flex items-center w-full border-b ${
-                        idx === advisorEvalChartData.ticks.length - 1 ? 'border-slate-200' : 'border-slate-100 border-dashed'
-                      }`}
+                      key={m.key}
+                      onMouseEnter={() => setHoveredMonthKey(m.key)}
+                      onMouseLeave={() => setHoveredMonthKey(null)}
+                      className="flex-1 flex flex-col items-center justify-end group cursor-default h-full"
                     >
-                      <span className="w-6 text-[10px] font-mono text-slate-400 bg-white pr-1 -mb-1.5 leading-none">
-                        {val}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                      <div className="opacity-0 group-hover:opacity-100 transition-opacity mb-1 px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-semibold shadow-md pointer-events-none text-center whitespace-nowrap">
+                        {m.count} Sesi
+                      </div>
 
-                <div className="absolute inset-0 pl-7 flex items-end justify-around gap-3 sm:gap-4">
-                  {advisorEvalChartData.categories.map(cat => {
-                    const heightP1 = cat.p1 > 0
-                      ? Math.max(6, Math.round((cat.p1 / advisorEvalChartData.yMax) * 100))
-                      : 0;
-                    const heightP2 = cat.p2 > 0
-                      ? Math.max(6, Math.round((cat.p2 / advisorEvalChartData.yMax) * 100))
-                      : 0;
-
-                    return (
-                      <div
-                        key={cat.label}
-                        className="flex-1 flex items-end justify-center gap-2 h-full group min-w-[54px]"
-                        title={`${cat.label}\n• Dosen 1: ${cat.p1} mhs (${cat.p1Pct}%)\n• Dosen 2: ${cat.p2} mhs (${cat.p2Pct}%)`}
-                      >
-                        <div className="relative w-6 sm:w-7 h-full flex items-end justify-center">
-                          <div
-                            className={`relative w-full rounded-t-md transition-all duration-500 shadow-2xs ${
-                              cat.p1 > 0
-                                ? 'bg-gradient-to-t from-blue-600 to-blue-400 group-hover:from-blue-700 group-hover:to-blue-500'
-                                : 'h-0.5 bg-slate-200'
-                            }`}
-                            style={cat.p1 > 0 ? { height: `${heightP1}%` } : undefined}
-                          >
-                            <span className={`absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-bold font-mono whitespace-nowrap ${cat.p1 > 0 ? 'text-blue-700' : 'text-slate-400'}`}>
-                              {cat.p1}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="relative w-6 sm:w-7 h-full flex items-end justify-center">
-                          <div
-                            className={`relative w-full rounded-t-md transition-all duration-500 shadow-2xs ${
-                              cat.p2 > 0
-                                ? 'bg-gradient-to-t from-violet-600 to-violet-400 group-hover:from-violet-700 group-hover:to-violet-500'
-                                : 'h-0.5 bg-slate-200'
-                            }`}
-                            style={cat.p2 > 0 ? { height: `${heightP2}%` } : undefined}
-                          >
-                            <span className={`absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-bold font-mono whitespace-nowrap ${cat.p2 > 0 ? 'text-violet-700' : 'text-slate-400'}`}>
-                              {cat.p2}
-                            </span>
-                          </div>
+                      <div className="w-full max-w-[38px] h-full bg-slate-100 rounded-lg overflow-hidden flex flex-col justify-end p-0.5">
+                        <div
+                          className={`w-full rounded-md transition-all duration-500 flex items-center justify-center shadow-2xs ${
+                            m.count > 0 ? 'bg-gradient-to-t from-blue-600 to-indigo-400' : 'bg-slate-200/70'
+                          }`}
+                          style={{ height: `${heightPercent}%` }}
+                        >
+                          {m.count > 0 && (
+                            <span className="text-[11px] font-medium text-white">{m.count}</span>
+                          )}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
 
-              <div className="pl-7 flex items-start justify-around gap-3 sm:gap-4 pt-1">
-                {advisorEvalChartData.categories.map(cat => (
-                  <div key={`xlabel-${cat.label}`} className="flex-1 text-center min-w-[54px]">
-                    <div className="text-[11px] font-semibold text-slate-800 leading-tight truncate">
-                      {cat.shortLabel}
+                      <span className="text-xs font-medium text-slate-600 mt-2 group-hover:text-blue-600 transition-colors">
+                        {m.label}
+                      </span>
                     </div>
-                    <div className="text-[10px] text-slate-400 leading-tight truncate">
-                      {cat.subLabel}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ) : (
-            <div className="w-full overflow-x-auto pt-1 my-auto">
+            /* SVG Line / Area Curve (Tren Aktivitas Bimbingan) */
+            <div className="w-full overflow-x-auto pt-2 my-auto">
               <svg
-                viewBox={`0 0 ${advisorEvalChartData.lineChart.svgWidth} ${advisorEvalChartData.lineChart.svgHeight}`}
+                viewBox={`0 0 ${trendPoints.width} ${trendPoints.height}`}
                 className="w-full h-52 overflow-visible"
               >
                 <defs>
-                  <linearGradient id="evalP1Area" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2563eb" stopOpacity="0.16" />
+                  <linearGradient id="dosenTrendGradientNew" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#2563eb" stopOpacity="0.25" />
                     <stop offset="100%" stopColor="#2563eb" stopOpacity="0.0" />
-                  </linearGradient>
-                  <linearGradient id="evalP2Area" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.14" />
-                    <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
 
-                {advisorEvalChartData.lineChart.gridLines.map((gl, idx) => (
-                  <g key={`lgrid-${idx}`}>
-                    <line
-                      x1={advisorEvalChartData.lineChart.padLeft}
-                      y1={gl.y}
-                      x2={advisorEvalChartData.lineChart.rightEdge}
-                      y2={gl.y}
-                      stroke={idx === advisorEvalChartData.lineChart.gridLines.length - 1 ? '#e2e8f0' : '#f1f5f9'}
-                      strokeDasharray={idx === advisorEvalChartData.lineChart.gridLines.length - 1 ? undefined : '3 3'}
-                    />
-                    <text
-                      x={advisorEvalChartData.lineChart.padLeft - 6}
-                      y={gl.y + 3}
-                      textAnchor="end"
-                      className="text-[10px] font-mono fill-slate-400 select-none"
-                    >
-                      {gl.val}
-                    </text>
-                  </g>
-                ))}
+                <line x1={trendPoints.paddingX} y1="26" x2={trendPoints.width - trendPoints.paddingX} y2="26" stroke="#f1f5f9" strokeDasharray="3 3" />
+                <line x1={trendPoints.paddingX} y1="78" x2={trendPoints.width - trendPoints.paddingX} y2="78" stroke="#f1f5f9" strokeDasharray="3 3" />
+                <line x1={trendPoints.paddingX} y1={trendPoints.baseY} x2={trendPoints.width - trendPoints.paddingX} y2={trendPoints.baseY} stroke="#e2e8f0" />
 
-                {advisorEvalChartData.lineChart.p2Area && (
-                  <path d={advisorEvalChartData.lineChart.p2Area} fill="url(#evalP2Area)" />
-                )}
-                {advisorEvalChartData.lineChart.p1Area && (
-                  <path d={advisorEvalChartData.lineChart.p1Area} fill="url(#evalP1Area)" />
+                {trendPoints.areaD && (
+                  <path d={trendPoints.areaD} fill="url(#dosenTrendGradientNew)" />
                 )}
 
-                {advisorEvalChartData.lineChart.p2Path && (
+                {trendPoints.pathD && (
                   <path
-                    d={advisorEvalChartData.lineChart.p2Path}
-                    fill="none"
-                    stroke="#8b5cf6"
-                    strokeWidth="2.5"
-                    strokeDasharray="5 3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                )}
-                {advisorEvalChartData.lineChart.p1Path && (
-                  <path
-                    d={advisorEvalChartData.lineChart.p1Path}
+                    d={trendPoints.pathD}
                     fill="none"
                     stroke="#2563eb"
                     strokeWidth="2.5"
@@ -844,62 +709,68 @@ export default function DashboardDosen() {
                   />
                 )}
 
-                {advisorEvalChartData.lineChart.points.map(pt => {
-                  const isNear = Math.abs(pt.y1 - pt.y2) < 16;
-                  return (
-                    <g key={`lpt-${pt.shortLabel}`}>
-                      <circle cx={pt.cx} cy={pt.y2} r="4.5" fill="#ffffff" stroke="#8b5cf6" strokeWidth="2.2" />
-                      <circle cx={pt.cx} cy={pt.y1} r="4.5" fill="#ffffff" stroke="#2563eb" strokeWidth="2.2" />
-
-                      <text
-                        x={isNear ? pt.cx - 11 : pt.cx}
-                        y={pt.y1 - 9}
-                        textAnchor="middle"
-                        className="text-[10px] font-bold font-mono fill-blue-700 select-none"
-                      >
-                        {pt.p1}
-                      </text>
-                      <text
-                        x={isNear ? pt.cx + 11 : pt.cx}
-                        y={pt.y2 - 9}
-                        textAnchor="middle"
-                        className="text-[10px] font-bold font-mono fill-violet-700 select-none"
-                      >
-                        {pt.p2}
-                      </text>
-
-                      <text
-                        x={pt.cx}
-                        y={advisorEvalChartData.lineChart.baseY + 17}
-                        textAnchor="middle"
-                        className="text-[11px] font-semibold fill-slate-700 select-none"
-                      >
-                        {pt.shortLabel}
-                      </text>
-                      <text
-                        x={pt.cx}
-                        y={advisorEvalChartData.lineChart.baseY + 30}
-                        textAnchor="middle"
-                        className="text-[9.5px] fill-slate-400 select-none"
-                      >
-                        {pt.subLabel}
-                      </text>
-                    </g>
-                  );
-                })}
+                {trendPoints.points.map((pt) => (
+                  <g
+                    key={pt.key}
+                    onMouseEnter={() => setHoveredMonthKey(pt.key)}
+                    onMouseLeave={() => setHoveredMonthKey(null)}
+                    className="cursor-pointer"
+                  >
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={hoveredMonthKey === pt.key ? '5.5' : '4.5'}
+                      fill="#ffffff"
+                      stroke="#1d4ed8"
+                      strokeWidth="2"
+                    />
+                    <text
+                      x={pt.x}
+                      y={pt.y - 9}
+                      textAnchor="middle"
+                      className="text-[10px] font-bold fill-slate-700 select-none"
+                    >
+                      {pt.count}
+                    </text>
+                    <text
+                      x={pt.x}
+                      y={trendPoints.baseY + 18}
+                      textAnchor="middle"
+                      className={`text-[10.5px] font-medium select-none ${
+                        hoveredMonthKey === pt.key ? 'fill-blue-600' : 'fill-slate-400'
+                      }`}
+                    >
+                      {pt.label}
+                    </text>
+                    <rect
+                      x={pt.x - 24}
+                      y={10}
+                      width="48"
+                      height={trendPoints.height - 10}
+                      fill="transparent"
+                    />
+                  </g>
+                ))}
               </svg>
             </div>
           )}
 
-          {/* Bottom Chart Legend & Average Summary */}
+          {/* Bottom Legend & Real-time Summary */}
           <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-            <div className="flex items-center gap-4">
-              <span>Rata-rata Dosen 1: <strong className="text-slate-900">{advisorEvalChartData.avgP1}</strong> sesi</span>
-              <span>Rata-rata Dosen 2: <strong className="text-slate-900">{advisorEvalChartData.avgP2}</strong> sesi</span>
-            </div>
-            <span className="text-[11px] text-slate-400">
-              {readyList.length} dari {myStudents.length} memenuhi kedua pembimbing
+            <span className="flex items-center space-x-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+              <span>
+                {activeMonth ? (
+                  <>
+                    <strong className="text-slate-900">{activeMonth.label}: {activeMonth.count} sesi</strong>
+                    {' '}(D1: {activeMonth.countD1} &bull; D2: {activeMonth.countD2})
+                  </>
+                ) : (
+                  <>Konsultasi Terlaksana ({monthlyActivityData.totalSixMonths} sesi)</>
+                )}
+              </span>
             </span>
+            <span className="text-[11px] text-slate-400 font-normal">Sinkronisasi Real-Time</span>
           </div>
         </div>
 
