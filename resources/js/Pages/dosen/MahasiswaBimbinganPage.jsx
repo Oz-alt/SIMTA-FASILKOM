@@ -355,7 +355,7 @@ export default function MahasiswaBimbinganPage() {
                     countPemb1={student.countPemb1}
                     countPemb2={student.countPemb2}
                     minPerAdvisor={minPerAdvisor}
-                    className="pt-2"
+                    className="pt-3.5"
                   />
                 </div>
 

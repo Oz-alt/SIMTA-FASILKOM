@@ -33,10 +33,10 @@ export default function AdvisorProgressCards({
   const c2 = Number(countPemb2) || 0;
 
   return (
-    <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 ${className}`.trim()}>
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${className}`.trim()}>
       {/* Pembimbing 1 */}
       <div className="min-w-0">
-        <div className="text-[10px] leading-tight">
+        <div className="text-[9px] leading-tight">
           <span className={hasName1 ? 'font-medium text-slate-700' : 'font-normal italic text-slate-400'}>
             {name1}
           </span>{' '}
@@ -44,17 +44,17 @@ export default function AdvisorProgressCards({
             ({c1}/{target})
           </span>
         </div>
-        <div className="text-[8.5px] text-slate-400 font-normal mt-0.5">
+        <div className="text-[8px] text-slate-400 font-normal mt-0.5">
           Pembimbing 1
         </div>
       </div>
 
       {/* Garis Pemisah Vertikal */}
-      <div className="hidden sm:block w-px h-4 bg-slate-300 shrink-0 self-center" />
+      <div className="hidden sm:block w-px h-3.5 bg-slate-300 shrink-0 self-center" />
 
       {/* Pembimbing 2 */}
       <div className="min-w-0">
-        <div className="text-[10px] leading-tight">
+        <div className="text-[9px] leading-tight">
           <span className={hasName2 ? 'font-medium text-slate-700' : 'font-normal italic text-slate-400'}>
             {name2}
           </span>{' '}
@@ -62,7 +62,7 @@ export default function AdvisorProgressCards({
             ({c2}/{target})
           </span>
         </div>
-        <div className="text-[8.5px] text-slate-400 font-normal mt-0.5">
+        <div className="text-[8px] text-slate-400 font-normal mt-0.5">
           Pembimbing 2
         </div>
       </div>
