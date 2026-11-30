@@ -697,6 +697,7 @@ export default function Navbar() {
   const userRole = normalizedRole === 'admin_sarana' ? 'admin' : normalizedRole;
   const currentRoleBadge = roleBadges[userRole] || roleBadges.mahasiswa;
   const RoleIcon = currentRoleBadge.icon;
+  const isDosen = userRole === 'dosen' || (typeof url === 'string' && url.startsWith('/dosen'));
 
   const handleNotificationClick = (n) => {
     setShowNotif(false);
@@ -835,9 +836,11 @@ export default function Navbar() {
                   {/* Dropdown Header */}
                   <div className="px-4 py-3 bg-white border-b border-slate-100 flex items-center justify-between">
                     <div className="flex items-center space-x-2">
-                      <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
-                        <Bell className="w-4 h-4" />
-                      </div>
+                      {!isDosen && (
+                        <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
+                          <Bell className="w-4 h-4" />
+                        </div>
+                      )}
                       <div>
                         <h3 className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
                           <span>{userRole === 'admin' ? 'Notifikasi Admin' : 'Notifikasi'}</span>
@@ -847,9 +850,11 @@ export default function Navbar() {
                             </span>
                           )}
                         </h3>
-                        <p className="text-[10px] text-slate-500 font-medium">
-                          {unreadCount > 0 ? `${unreadCount} belum dibaca` : 'Seluruh notifikasi telah dibaca'}
-                        </p>
+                        {!isDosen && (
+                          <p className="text-[10px] text-slate-500 font-medium">
+                            {unreadCount > 0 ? `${unreadCount} belum dibaca` : 'Seluruh notifikasi telah dibaca'}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -905,7 +910,9 @@ export default function Navbar() {
                   {/* Scrollable Notification List */}
                   <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100">
                     {displayedNotifications.length === 0 ? (
-                      notifFilter === 'unread' ? (
+                      isDosen ? (
+                        <div className="py-8" />
+                      ) : notifFilter === 'unread' ? (
                         <div className="py-9 px-4 text-center">
                           <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-2 border border-emerald-100">
                             <CheckCircle2 className="w-5 h-5" />
@@ -1243,13 +1250,15 @@ export default function Navbar() {
                   </div>
 
                   {/* Dropdown Footer */}
-                  <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                    <span>Sistem Monitoring Real-Time SIMONITA</span>
-                    <span className="flex items-center space-x-1.5 text-emerald-700 font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                      <span>Sinkron</span>
-                    </span>
-                  </div>
+                  {!isDosen && (
+                    <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between text-[10px] text-slate-500 font-medium">
+                      <span>Sistem Monitoring Real-Time SIMONITA</span>
+                      <span className="flex items-center space-x-1.5 text-emerald-700 font-semibold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>Sinkron</span>
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
