@@ -164,7 +164,7 @@ export default function Sidebar() {
               label: 'Manajemen Bimbingan',
               icon: FileCheck,
               items: [
-                { to: '/dosen/mahasiswa', label: 'Progres Mahasiswa' },
+                { to: '/dosen/mahasiswa', label: 'Kemajuan Mahasiswa' },
                 { to: '/dosen/rekap', label: 'Evaluasi Bimbingan' }
               ]
             }

@@ -267,9 +267,9 @@ export default function RekapBimbinganPage() {
                 <th className="py-3.5 pl-6 pr-3 w-[14%]">NIM</th>
                 <th className="py-3.5 px-4 w-[24%]">Nama Mahasiswa</th>
                 <th className="py-3.5 px-3 text-center w-[10%]">Angkatan</th>
-                <th className="py-3.5 px-4 w-[32%]">Judul</th>
+                <th className="py-3.5 px-4 w-[30%]">Judul</th>
                 <th className="py-3.5 px-3 text-center w-[12%]">Status</th>
-                <th className="py-3.5 pl-2 pr-6 text-center w-[8%]">Aksi</th>
+                <th className="py-3.5 px-2 pr-6 text-center w-[10%]">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -362,12 +362,12 @@ export default function RekapBimbinganPage() {
                       </td>
 
                       {/* Aksi */}
-                      <td className="py-3.5 pl-2 pr-6 text-center whitespace-nowrap">
+                      <td className="py-3.5 px-2 pr-6 text-center whitespace-nowrap">
                         <Link
                           href={`/dosen/validasi?nim=${item.student_nim}`}
                           className="inline-flex items-center justify-center text-blue-700 hover:text-blue-900 font-semibold bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors text-[10.5px] whitespace-nowrap shadow-2xs"
                         >
-                          <span>Log</span>
+                          <span>Catatan</span>
                         </Link>
                       </td>
                     </tr>

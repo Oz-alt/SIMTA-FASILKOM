@@ -23,7 +23,7 @@ export default function AdvisorProgressCards({
   countPemb1 = 0,
   countPemb2 = 0,
   minPerAdvisor = 12,
-  showRemaining = true,
+  showRemaining = false,
   compact = false,
   className = '',
 }) {
@@ -77,14 +77,8 @@ export default function AdvisorProgressCards({
               <span className={`font-extrabold text-xs ${advisor.countClass}`}>
                 {advisor.count}/{target}
               </span>
-              {isComplete ? (
+              {isComplete && (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              ) : (
-                showRemaining && (
-                  <span className="text-[11px] text-amber-600 font-semibold">
-                    (Kurang {target - advisor.count})
-                  </span>
-                )
               )}
             </div>
           </div>

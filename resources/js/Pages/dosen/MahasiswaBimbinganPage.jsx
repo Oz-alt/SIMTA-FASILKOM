@@ -15,9 +15,7 @@ import {
 } from '../../lib/consultationUtils.js';
 import { 
   Users, 
-  Search, 
-  MessageSquare, 
-  Send
+  Search 
 } from 'lucide-react';
 
 export default function MahasiswaBimbinganPage() {
@@ -256,7 +254,7 @@ export default function MahasiswaBimbinganPage() {
       
       {/* ── 1. HEADER BANNER ── */}
       <DosenHeaderBanner
-        title="Progres Mahasiswa"
+        title="Kemajuan Mahasiswa"
         subtitle="SISTEM MONITORING TUGAS AKHIR"
       />
 
@@ -361,12 +359,12 @@ export default function MahasiswaBimbinganPage() {
                   />
                 </div>
 
-                {/* Kolom Kanan: Progres Bimbingan di ATAS Tombol Buka Log Bimbingan */}
+                {/* Kolom Kanan: Kemajuan Mahasiswa di ATAS Tombol Catatan */}
                 <div className="w-full lg:w-72 shrink-0 space-y-2">
-                  {/* Progres Bimbingan Sederhana & Bersih */}
+                  {/* Kemajuan Mahasiswa Sederhana & Bersih */}
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center text-[11px] font-medium">
-                      <span className="text-slate-500">Progres Bimbingan</span>
+                      <span className="text-slate-500">Kemajuan Mahasiswa</span>
                       <span className={`font-mono font-semibold ${student.isReadyForDefense ? 'text-emerald-600' : 'text-indigo-600'}`}>
                         {student.progressPercent}%
                       </span>
@@ -386,20 +384,18 @@ export default function MahasiswaBimbinganPage() {
                     <Link
                       href={`/dosen/validasi?nim=${student.student_nim}`}
                       onClick={() => handleOpenStudentLog(student.student_nim, student.pendingConsultationsList)}
-                      className="flex-1 inline-flex items-center justify-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all shadow-xs cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white"
+                      className="flex-1 inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all shadow-xs cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white"
                     >
-                      <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                      <span>Buka Log Bimbingan</span>
+                      <span>Catatan</span>
                     </Link>
 
                     {student.isInactive && (
                       <button
                         onClick={() => handleSendReminder(student.student_nim)}
                         disabled={sentReminders[student.student_nim]}
-                        className="inline-flex items-center justify-center space-x-1 px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-medium border border-amber-200/90 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-medium border border-amber-200/90 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
                         title="Kirim pengingat agar mahasiswa aktif bimbingan"
                       >
-                        <Send className="w-3 h-3 text-amber-600 shrink-0" />
                         <span>{sentReminders[student.student_nim] ? 'Terkirim' : 'Ingatkan'}</span>
                       </button>
                     )}

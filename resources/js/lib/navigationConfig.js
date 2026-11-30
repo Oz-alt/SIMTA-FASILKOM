@@ -119,7 +119,7 @@ export function getRoleMenuGroups(role) {
           id: 'bimbingan',
           label: 'Manajemen Bimbingan',
           items: [
-            { label: 'Progres Mahasiswa', to: '/dosen/mahasiswa', icon: Users },
+            { label: 'Kemajuan Mahasiswa', to: '/dosen/mahasiswa', icon: Users },
             { label: 'Evaluasi Bimbingan', to: '/dosen/rekap', icon: ClipboardCheck },
           ],
         },
