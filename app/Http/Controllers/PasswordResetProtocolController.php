@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\PasswordResetMail;
 use App\Models\User;
+use App\Support\MailConfigValidator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,15 +53,7 @@ class PasswordResetProtocolController extends Controller
         $resetUrl = "{$baseUrl}/reset-password?token=".urlencode($token).'&email='.urlencode($email);
 
         try {
-            // Cek apakah driver SMTP memiliki kredensial
-            $mailer = config('mail.default');
-            $smtpHost = config('mail.mailers.smtp.host');
-            $smtpUser = config('mail.mailers.smtp.username');
-
-            // Tangani exception jika kredensial SMTP belum diisi dan mailer adalah smtp
-            if ($mailer === 'smtp' && (empty($smtpHost) || empty($smtpUser) || $smtpHost === '127.0.0.1')) {
-                throw new \Exception('Server SMTP belum dikonfigurasi secara lengkap di file .env (MAIL_HOST / MAIL_USERNAME masih kosong atau default 127.0.0.1).');
-            }
+            MailConfigValidator::ensureReady();
 
             Mail::to($email)->send(new PasswordResetMail(
                 name: $name,

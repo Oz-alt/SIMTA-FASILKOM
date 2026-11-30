@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Mail\DefenseScheduleMail;
+use App\Support\MailConfigValidator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -47,13 +48,7 @@ class DefenseScheduleNotificationController extends Controller
         }
 
         try {
-            $mailer = config('mail.default');
-            $smtpHost = config('mail.mailers.smtp.host');
-            $smtpUser = config('mail.mailers.smtp.username');
-
-            if ($mailer === 'smtp' && (empty($smtpHost) || empty($smtpUser) || $smtpHost === '127.0.0.1')) {
-                throw new \Exception('Server SMTP belum dikonfigurasi di file .env (MAIL_HOST / MAIL_USERNAME masih kosong atau 127.0.0.1).');
-            }
+            MailConfigValidator::ensureReady();
 
             Mail::to($email)->send(new DefenseScheduleMail(
                 mhsNama: trim($validated['mhs_nama']),
@@ -96,4 +91,3 @@ class DefenseScheduleNotificationController extends Controller
         }
     }
 }
-

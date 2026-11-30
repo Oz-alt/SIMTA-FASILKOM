@@ -57,6 +57,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   const [editingSchedule, setEditingSchedule] = useState(null);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState('success');
   const [isSendingEmail, setIsSendingEmail] = useState(false);
 
   const isUnsriStudentEmail = (val) => /@student\.unsri\.ac\.id$/i.test(String(val || '').trim());
@@ -101,9 +102,10 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   }, [getAllRegisteredStudents]);
 
   // Handle Toast
-  const showToast = (msg) => {
+  const showToast = (msg, type = 'success') => {
+    setToastType(type);
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 3500);
+    setTimeout(() => setToastMessage(''), type === 'warning' ? 8000 : 4000);
   };
 
   // Buka Halaman Form Tambah
@@ -345,9 +347,9 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
     const emailRes = await sendDefenseScheduleEmail(payload, isUpdateAction);
     if (emailRes.success) {
-      showToast(`Jadwal sidang ${formData.mhs_nama} tersimpan & undangan email terkirim ke ${trimmedEmail}.`);
+      showToast(`Jadwal sidang ${formData.mhs_nama} tersimpan & undangan email terkirim ke ${trimmedEmail}.`, 'success');
     } else {
-      showToast(`Jadwal sidang ${formData.mhs_nama} tersimpan, namun email gagal dikirim: ${emailRes.message}`);
+      showToast(`Jadwal sidang ${formData.mhs_nama} tersimpan, namun email GAGAL dikirim: ${emailRes.message}`, 'warning');
     }
 
     setViewMode('list');
@@ -431,8 +433,18 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center space-x-3 text-xs sm:text-sm font-semibold border border-slate-700 animate-in fade-in slide-in-from-top-4">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+        <div
+          className={`fixed top-20 right-6 z-50 max-w-md px-5 py-3.5 rounded-2xl shadow-2xl flex items-start space-x-3 text-xs sm:text-sm font-semibold border animate-in fade-in slide-in-from-top-4 ${
+            toastType === 'warning'
+              ? 'bg-amber-950 text-amber-100 border-amber-700'
+              : 'bg-slate-900 text-white border-slate-700'
+          }`}
+        >
+          {toastType === 'warning' ? (
+            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          ) : (
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+          )}
           <span>{toastMessage}</span>
         </div>
       )}
