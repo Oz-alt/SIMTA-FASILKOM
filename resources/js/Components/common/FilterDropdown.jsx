@@ -16,7 +16,8 @@ export default function FilterDropdown({
   className = '',
   buttonClassName = '',
   menuClassName = '',
-  accentColor = 'indigo' // 'indigo' | 'blue' | 'emerald'
+  accentColor = 'indigo', // 'indigo' | 'blue' | 'emerald'
+  showCheck = true
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef(null);
@@ -164,7 +165,7 @@ export default function FilterDropdown({
                   )}
                   <span className="truncate">{opt.label}</span>
                 </div>
-                {isSelected && <Check className={`w-3.5 h-3.5 shrink-0 ${accent.checkIcon}`} />}
+                {showCheck && isSelected && <Check className={`w-3.5 h-3.5 shrink-0 ${accent.checkIcon}`} />}
               </button>
             );
           })}

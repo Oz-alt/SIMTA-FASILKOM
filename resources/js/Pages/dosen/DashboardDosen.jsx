@@ -16,7 +16,6 @@ import {
 } from '../../lib/consultationUtils.js';
 import {
   BarChart3,
-  TrendingUp,
   PieChart
 } from 'lucide-react';
 
@@ -70,7 +69,7 @@ export default function DashboardDosen() {
 
     return (thesisTitles || []).filter(t => {
       const isProposed = (cleanNip && (String(t.pembimbing_1_nip || '').trim() === cleanNip || String(t.pembimbing_2_nip || '').trim() === cleanNip)) ||
-                         (cleanNama && ((t.pembimbing_1 && t.pembimbing_1.toLowerCase().includes(cleanNama)) || (t.pembimbing_2 && t.pembimbing_2.toLowerCase().includes(cleanNama))));
+        (cleanNama && ((t.pembimbing_1 && t.pembimbing_1.toLowerCase().includes(cleanNama)) || (t.pembimbing_2 && t.pembimbing_2.toLowerCase().includes(cleanNama))));
       return isProposed && (!t.rekomendasi_dospem_status || t.rekomendasi_dospem_status === 'menunggu_validasi');
     });
   }, [thesisTitles, userNip, userNama]);
@@ -472,11 +471,10 @@ export default function DashboardDosen() {
               onChange={setActivityChartType}
               align="right"
               accentColor="blue"
-              label="Grafik"
-              icon={activityChartType === 'bar' ? BarChart3 : TrendingUp}
+              showCheck={false}
               options={[
-                { value: 'bar', label: 'Diagram Batang', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-                { value: 'line', label: 'Diagram Garis', icon: <TrendingUp className="w-3.5 h-3.5" /> }
+                { value: 'bar', label: 'Diagram Batang' },
+                { value: 'line', label: 'Diagram Garis' }
               ]}
             />
           </div>
@@ -502,9 +500,8 @@ export default function DashboardDosen() {
 
                       <div className="w-full max-w-[38px] h-full bg-slate-100 rounded-lg overflow-hidden flex flex-col justify-end p-0.5">
                         <div
-                          className={`w-full rounded-md transition-all duration-500 flex items-center justify-center shadow-2xs ${
-                            m.count > 0 ? 'bg-gradient-to-t from-blue-600 to-indigo-400' : 'bg-slate-200/70'
-                          }`}
+                          className={`w-full rounded-md transition-all duration-500 flex items-center justify-center shadow-2xs ${m.count > 0 ? 'bg-gradient-to-t from-blue-600 to-indigo-400' : 'bg-slate-200/70'
+                            }`}
                           style={{ height: `${heightPercent}%` }}
                         >
                           {m.count > 0 && (
@@ -581,9 +578,8 @@ export default function DashboardDosen() {
                       x={pt.x}
                       y={trendPoints.baseY + 18}
                       textAnchor="middle"
-                      className={`text-[10.5px] font-medium select-none ${
-                        hoveredMonthKey === pt.key ? 'fill-blue-600' : 'fill-slate-400'
-                      }`}
+                      className={`text-[10.5px] font-medium select-none ${hoveredMonthKey === pt.key ? 'fill-blue-600' : 'fill-slate-400'
+                        }`}
                     >
                       {pt.label}
                     </text>

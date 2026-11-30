@@ -8,7 +8,6 @@ import {
   ChevronRight,
   PieChart,
   BarChart3,
-  TrendingUp,
   Sparkles,
 } from 'lucide-react';
 
@@ -160,9 +159,10 @@ export default function MobileDashboardDosen({
             align="right"
             accentColor="blue"
             buttonClassName="!py-1 !px-2.5 !text-[11px]"
+            showCheck={false}
             options={[
-              { value: 'bar', label: 'Diagram Batang', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-              { value: 'line', label: 'Diagram Garis', icon: <TrendingUp className="w-3.5 h-3.5" /> }
+              { value: 'bar', label: 'Diagram Batang' },
+              { value: 'line', label: 'Diagram Garis' }
             ]}
           />
         </div>
