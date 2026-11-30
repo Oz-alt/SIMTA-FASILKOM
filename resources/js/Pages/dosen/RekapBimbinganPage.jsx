@@ -165,14 +165,6 @@ export default function RekapBimbinganPage() {
     });
   }, [assignedStudents, advisorNameMap, thesisTitles, consultations, studentAccounts, masterStudents, currentUser, MIN_BIMBINGAN]);
 
-  const monitoringSummary = useMemo(() => ({
-    all: rekapData.length,
-    under24: rekapData.filter(s => s.isUnder24).length,
-    overdue30: rekapData.filter(s => s.isOverdue30).length,
-    overdue60: rekapData.filter(s => s.isOverdue60).length,
-    eligible: rekapData.filter(s => s.isEligible).length
-  }), [rekapData]);
-
   const availableAngkatan = useMemo(() => {
     const set = new Set(['2025', '2024', '2023', '2022']);
     rekapData.forEach(s => {
@@ -226,41 +218,6 @@ export default function RekapBimbinganPage() {
         }
       />
 
-      {/* Quick Monitoring Tabs / Summary Cards (dipindah dari Dashboard agar daftar detail terbaca utuh) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 print:hidden">
-        {[
-          { key: 'all', label: 'Semua Mahasiswa', count: monitoringSummary.all, activeCls: 'border-slate-900 bg-slate-900 text-white', badgeCls: 'bg-slate-100 text-slate-700' },
-          { key: 'under_24', label: `Belum ${MIN_BIMBINGAN * 2}x`, count: monitoringSummary.under24, activeCls: 'border-amber-600 bg-amber-600 text-white', badgeCls: 'bg-amber-50 text-amber-700' },
-          { key: 'overdue_30', label: 'Inaktif > 30 Hari', count: monitoringSummary.overdue30, activeCls: 'border-orange-600 bg-orange-600 text-white', badgeCls: 'bg-orange-50 text-orange-700' },
-          { key: 'overdue_60', label: 'Kritis > 60 Hari', count: monitoringSummary.overdue60, activeCls: 'border-rose-600 bg-rose-600 text-white', badgeCls: 'bg-rose-50 text-rose-700' },
-          { key: 'eligible', label: 'Diterima (Siap)', count: monitoringSummary.eligible, activeCls: 'border-emerald-600 bg-emerald-600 text-white', badgeCls: 'bg-emerald-50 text-emerald-700' }
-        ].map(tab => {
-          const isActive = filterStatus === tab.key || (tab.key === 'under_24' && filterStatus === 'ineligible');
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setFilterStatus(tab.key)}
-              className={`text-left rounded-xl p-3 border transition-all cursor-pointer shadow-2xs ${
-                isActive
-                  ? tab.activeCls
-                  : 'bg-white border-slate-200/90 hover:border-slate-300 text-slate-800'
-              }`}
-            >
-              <div className={`text-[11px] font-semibold ${isActive ? 'text-white/85' : 'text-slate-500'}`}>
-                {tab.label}
-              </div>
-              <div className="mt-1 flex items-baseline justify-between">
-                <span className="text-lg font-bold tracking-tight">{tab.count}</span>
-                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${isActive ? 'bg-white/20 text-white' : tab.badgeCls}`}>
-                  Mhs
-                </span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
       {/* Search and Filters */}
       <div className="bg-white border border-slate-200/80 rounded-xl p-3 sm:p-3.5 shadow-xs flex flex-col sm:flex-row gap-3 items-center justify-between print:hidden">
         <div className="relative w-full sm:w-72">
@@ -291,14 +248,14 @@ export default function RekapBimbinganPage() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="flex-1 sm:flex-none sm:w-52 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
+            className="flex-1 sm:flex-none sm:w-48 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
           >
             <option value="all">Semua Status</option>
+            <option value="eligible">Disetujui</option>
+            <option value="ineligible">Belum Memenuhi</option>
             <option value="under_24">Belum {MIN_BIMBINGAN * 2}x Bimbingan</option>
             <option value="overdue_30">Tanpa Bimbingan &gt; 30 Hari</option>
             <option value="overdue_60">Inaktif Kritis &gt; 60 Hari</option>
-            <option value="eligible">Diterima (Siap Sidang)</option>
-            <option value="ineligible">Tidak Diterima</option>
           </select>
         </div>
       </div>
@@ -309,8 +266,8 @@ export default function RekapBimbinganPage() {
           <table className="w-full table-fixed text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 font-semibold text-slate-500 uppercase text-[10px] tracking-wider">
-                <th className="py-3 pl-5 pr-4 w-[19%]">Nama Mahasiswa</th>
-                <th className="py-3 px-3 w-[12%]">NIM</th>
+                <th className="py-3 pl-5 pr-3 w-[13%]">NIM</th>
+                <th className="py-3 px-3 w-[18%]">Nama Mahasiswa</th>
                 <th className="py-3 px-2 text-center w-[8%]">Angkatan</th>
                 <th className="py-3 px-3.5 w-[26%]">Judul</th>
                 <th className="py-3 px-2 text-center w-[18%]">Jumlah Bimbingan</th>
@@ -332,8 +289,13 @@ export default function RekapBimbinganPage() {
 
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors align-middle">
-                      {/* Nama Mahasiswa & Status Aktivitas Terakhir */}
-                      <td className="py-3 pl-5 pr-4 break-words">
+                      {/* NIM */}
+                      <td className="py-3 pl-5 pr-3 font-mono font-medium text-slate-700 text-[10.5px] whitespace-nowrap">
+                        {item.student_nim}
+                      </td>
+
+                      {/* Nama Mahasiswa & Aktivitas Terakhir */}
+                      <td className="py-3 px-3 break-words">
                         <div className="font-medium text-slate-800 text-[10.5px] leading-snug">
                           <StudentWhatsAppLink
                             student={item}
@@ -352,15 +314,10 @@ export default function RekapBimbinganPage() {
                             </span>
                           ) : (
                             <span className="text-slate-500 font-normal">
-                              Terakhir: {item.lastDateFormatted} ({item.inactivityLabel})
+                              {item.lastDateFormatted} ({item.inactivityLabel})
                             </span>
                           )}
                         </div>
-                      </td>
-
-                      {/* NIM */}
-                      <td className="py-3 px-3 font-mono font-medium text-slate-600 text-[10.5px] whitespace-nowrap">
-                        {item.student_nim}
                       </td>
 
                       {/* Angkatan */}
@@ -418,25 +375,16 @@ export default function RekapBimbinganPage() {
                         className="py-3 px-2 text-center whitespace-nowrap"
                         title={`Pembimbing 1: ${item.countPemb1}/${MIN_BIMBINGAN} • Pembimbing 2: ${item.countPemb2}/${MIN_BIMBINGAN}`}
                       >
-                        <div className="inline-flex flex-col items-center gap-1">
+                        <div className="inline-flex items-center justify-center">
                           {item.isEligible ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
-                              <span>Diterima</span>
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
+                              <span>Disetujui</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
-                              <span>Belum Diterima</span>
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
+                              <span>Belum Memenuhi</span>
                             </span>
                           )}
-                          {!item.isEligible && item.isOverdue60 ? (
-                            <span className="text-[9.5px] font-semibold text-rose-600">
-                              {item.daysInactive === null ? '> 60 hari' : `${item.daysInactive} hari (>60h)`}
-                            </span>
-                          ) : !item.isEligible && item.isOverdue30 ? (
-                            <span className="text-[9.5px] font-semibold text-orange-600">
-                              {item.daysInactive} hari (&gt;30h)
-                            </span>
-                          ) : null}
                         </div>
                       </td>
                       <td className="py-3 pl-2 pr-5 text-center whitespace-nowrap">
