@@ -248,14 +248,13 @@ export default function RekapBimbinganPage() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="flex-1 sm:flex-none sm:w-48 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
+            className="flex-1 sm:flex-none sm:w-52 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
           >
             <option value="all">Semua Status</option>
             <option value="eligible">Disetujui</option>
             <option value="ineligible">Belum Memenuhi</option>
-            <option value="under_24">Belum {MIN_BIMBINGAN * 2}x Bimbingan</option>
-            <option value="overdue_30">Tanpa Bimbingan &gt; 30 Hari</option>
-            <option value="overdue_60">Inaktif Kritis &gt; 60 Hari</option>
+            <option value="overdue_30">Belum Bimbingan 30 Hari</option>
+            <option value="overdue_60">Belum Bimbingan 60 Hari</option>
           </select>
         </div>
       </div>
