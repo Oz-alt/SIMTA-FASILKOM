@@ -584,7 +584,7 @@ export default function BimbinganPage() {
             <button
               type="button"
               onClick={handleGoBack}
-              className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-xs font-semibold transition-all cursor-pointer shrink-0 shadow-2xs"
+              className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-semibold transition-all cursor-pointer shrink-0 shadow-2xs"
               title="Kembali ke halaman sebelumnya"
             >
               <span>Kembali</span>
