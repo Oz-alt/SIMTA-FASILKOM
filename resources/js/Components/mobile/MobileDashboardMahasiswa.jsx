@@ -14,6 +14,7 @@ import { calculateBimbinganEligibility } from '../../lib/consultationUtils.js';
 import { normalizeWhatsAppNumber } from '../../lib/whatsappHelper.js';
 import ThesisStepper from '../common/ThesisStepper.jsx';
 import BimbinganTimeline from '../common/BimbinganTimeline.jsx';
+import JadwalSidangCard from '../mahasiswa/JadwalSidangCard.jsx';
 
 export default function MobileDashboardMahasiswa() {
   const {
@@ -23,6 +24,7 @@ export default function MobileDashboardMahasiswa() {
     consultations = [],
     studentAdvisors = [],
     advisors = [],
+    defenseSchedules = [],
     minSessionsRequirement,
   } = useAuth();
 
@@ -297,6 +299,14 @@ export default function MobileDashboardMahasiswa() {
           <ChevronRight className="w-4 h-4" />
         </Link>
       </div>
+
+      {/* Jadwal Sidang Tugas Akhir */}
+      <JadwalSidangCard
+        defenseSchedules={defenseSchedules}
+        thesisTitle={myTitle}
+        nim={nim}
+        variant="mobile"
+      />
 
       {/* Tahapan & Timeline Bimbingan */}
       <ThesisStepper currentTitle={myTitle} stages={myStages} />

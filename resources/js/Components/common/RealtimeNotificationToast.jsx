@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { formatDefenseScheduleDate, formatDefenseTimeRange } from '../../lib/defenseScheduleUtils.js';
 import { 
   BellRing, 
   GraduationCap, 
@@ -11,7 +12,8 @@ import {
   Clock,
   BookOpen,
   CalendarDays,
-  MessageSquare
+  MessageSquare,
+  MapPin
 } from 'lucide-react';
 
 export default function RealtimeNotificationToast() {
@@ -61,13 +63,20 @@ export default function RealtimeNotificationToast() {
   const userRole = currentUser?.role || 'mahasiswa';
 
   // Check relevance to active user
+  const isMahasiswa = userRole === 'mahasiswa';
   const isDosen = userRole === 'dosen';
   const isKaprodi = userRole === 'kaprodi';
   const isAdmin = userRole === 'admin';
 
-  if (!isDosen && !isKaprodi && !isAdmin) return null;
+  if (!isMahasiswa && !isDosen && !isKaprodi && !isAdmin) return null;
 
-  // Filter out mismatched roles and ensure lecturer-specific targeting
+  // Filter out mismatched roles and ensure user-specific targeting
+  if (isMahasiswa) {
+    if (notif.recipient_role && notif.recipient_role !== 'mahasiswa') return null;
+    const myNim = String(currentUser?.nim || '').trim();
+    const targetNim = String(notif.recipient_nim || notif.student_nim || notif.mhs_nim || '').trim();
+    if (!myNim || !targetNim || myNim !== targetNim) return null;
+  }
   if (isDosen) {
     if (notif.recipient_role && notif.recipient_role !== 'dosen') return null;
     const cleanNip = String(currentUser?.nip || currentUser?.nim || '').trim();
@@ -98,7 +107,7 @@ export default function RealtimeNotificationToast() {
       const nim = notif.mhs_nim || notif.recipient_nim || notif.student_nim || '';
       targetUrl = nim ? `/dosen/validasi?nim=${nim}` : '/dosen/validasi';
     } else if (isDefense) {
-      targetUrl = isDosen ? '/dosen/jadwal-sidang' : '/kaprodi/defense-schedules';
+      targetUrl = isMahasiswa ? '/dashboard' : (isDosen ? '/dosen/jadwal-sidang' : '/kaprodi/defense-schedules');
     } else if (isThesisTitleForDosen) {
       targetUrl = '/dosen/validasi-judul';
     } else {
@@ -141,13 +150,15 @@ export default function RealtimeNotificationToast() {
     IconComponent = BookOpen;
     gradientColors = 'from-amber-600 to-orange-700';
   } else if (isDefense) {
-    bannerHeader = 'Real-Time Penugasan Sidang TA';
-    bannerSub = 'Penugasan Jadwal Sidang';
+    bannerHeader = isMahasiswa ? 'Jadwal Sidang Anda Ditetapkan' : 'Real-Time Penugasan Sidang TA';
+    bannerSub = notif.jenis_sidang || 'Penugasan Jadwal Sidang';
     statusBadge = 'Ditetapkan oleh Kaprodi';
-    actionButtonText = 'Buka Jadwal Sidang';
+    actionButtonText = isMahasiswa ? 'Lihat Jadwal Sidang' : 'Buka Jadwal Sidang';
     IconComponent = CalendarDays;
     gradientColors = 'from-indigo-600 to-violet-700';
   }
+
+  const hasDefenseDetails = isDefense && (notif.tanggal || notif.ruangan || notif.waktu_mulai);
 
   return (
     <aside
@@ -209,11 +220,31 @@ export default function RealtimeNotificationToast() {
           </div>
 
           {/* Message / Title Box */}
-          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 leading-relaxed font-medium">
-            <p className="italic text-slate-700 line-clamp-3">
-              "{notif.message || notif.thesis_title || notif.title}"
-            </p>
-          </div>
+          {hasDefenseDetails ? (
+            <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200/80 text-xs text-slate-800 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span className="text-slate-500">Kapan:</span>
+                <span className="font-bold text-slate-900">{formatDefenseScheduleDate(notif.tanggal)}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Clock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span className="text-slate-500">Jam:</span>
+                <span className="font-bold text-slate-900">{formatDefenseTimeRange(notif.waktu_mulai, notif.waktu_selesai)}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <MapPin className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span className="text-slate-500">Dimana:</span>
+                <span className="font-bold text-slate-900">{notif.ruangan || '-'}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 leading-relaxed font-medium">
+              <p className="italic text-slate-700 line-clamp-3">
+                "{notif.message || notif.thesis_title || notif.title}"
+              </p>
+            </div>
+          )}
 
           {/* Status Note */}
           <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">

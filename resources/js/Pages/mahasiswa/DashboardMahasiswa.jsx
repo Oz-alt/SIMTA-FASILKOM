@@ -6,6 +6,7 @@ import { Link } from '@inertiajs/react';
 import ThesisStepper from '../../Components/common/ThesisStepper.jsx';
 import BimbinganReminderBanner from '../../Components/common/BimbinganReminderBanner.jsx';
 import BimbinganTimeline from '../../Components/common/BimbinganTimeline.jsx';
+import JadwalSidangCard from '../../Components/mahasiswa/JadwalSidangCard.jsx';
 import { calculateBimbinganReminder } from '../../lib/bimbinganReminder.js';
 import { MOCK_ADVISORS } from '../../services/mockData.js';
 import { 
@@ -33,13 +34,12 @@ function WhatsAppIcon({ className = "w-3.5 h-3.5" }) {
 }
 
 export default function DashboardMahasiswa() {
-  const { currentUser, thesisTitles, thesisStages, bookings, getStudentAdvisors, consultations, advisors } = useAuth();
+  const { currentUser, thesisTitles, thesisStages, defenseSchedules, getStudentAdvisors, consultations, advisors } = useAuth();
   const { isMobileMode } = useDevice();
 
   // Get current student's title dynamically
   const myTitle = thesisTitles.find(t => (currentUser?.id && t.profile_id === currentUser.id) || (currentUser?.nim && t.mhs_nim === currentUser.nim)) || null;
   const myStages = myTitle ? thesisStages.filter(s => s.thesis_title_id === myTitle.id) : [];
-  const myBookings = bookings.filter(b => currentUser?.nim && b.mhs_nim === currentUser.nim);
 
   // Automated Bimbingan Reminder (Minimal 2x per bulan)
   const reminderStatus = useMemo(() => {
@@ -354,44 +354,13 @@ export default function DashboardMahasiswa() {
           </div>
         </div>
 
-        {/* Room Defense Booking Card */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Status Ruang Sidang</span>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
-              {myBookings.length} Pengajuan
-            </span>
-          </div>
-
-          {myBookings.length > 0 ? (
-            <div className="space-y-2">
-              {myBookings.slice(0, 2).map(b => (
-                <div key={b.id} className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">{b.stage_label || b.purpose}</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">{b.room_name} • {b.booking_date} ({b.start_time}-{b.end_time})</div>
-                  </div>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full capitalize ${
-                    b.status === 'disetujui' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                  }`}>
-                    {b.status.replace('_', ' ')}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-6 text-xs text-slate-400">
-              Belum ada peminjaman ruangan diajukan.
-            </div>
-          )}
-
-          <div className="pt-2">
-            <Link href="/booking/status" className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center space-x-1">
-              <span>Lihat Riwayat Peminjaman Ruang</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
+        {/* Defense Schedule Card */}
+        <JadwalSidangCard
+          defenseSchedules={defenseSchedules}
+          thesisTitle={myTitle}
+          nim={currentUser?.nim}
+          variant="desktop"
+        />
 
       </div>
 

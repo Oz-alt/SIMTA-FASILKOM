@@ -749,7 +749,9 @@ export default function Navbar() {
 
     // 2. Notifikasi jadwal sidang
     if (n.related_type === 'defense_schedule' || n.related_type === 'defense') {
-      if (userRole === 'dosen') {
+      if (userRole === 'mahasiswa') {
+        router.visit('/dashboard');
+      } else if (userRole === 'dosen') {
         router.visit('/dosen/jadwal-sidang');
       } else if (userRole === 'kaprodi' || userRole === 'admin') {
         router.visit('/kaprodi/defense-schedules');

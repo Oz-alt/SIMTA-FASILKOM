@@ -98,6 +98,13 @@ import {
   resetCredentialCache
 } from '../services/studentCredentials.js';
 import { isValidNonDummyPhone } from '../lib/whatsappHelper.js';
+import {
+  buildStudentDefenseNotification,
+  isAssignedDefenseSchedule,
+  normalizeDefenseScheduleRecord,
+  normalizeDefenseScheduleStatus,
+  getPrimaryStudentDefenseSchedule
+} from '../lib/defenseScheduleUtils.js';
 
 const VALID_SIMTA_ROLES = new Set(['mahasiswa', 'dosen', 'kaprodi', 'admin']);
 
@@ -1584,6 +1591,9 @@ export function AuthProvider({ children }) {
     return [];
   });
 
+  const thesisTitlesRef = useRef(thesisTitles);
+  thesisTitlesRef.current = thesisTitles;
+
   useEffect(() => {
     try {
       localStorage.setItem('simta_thesis_titles', JSON.stringify(thesisTitles));
@@ -1859,6 +1869,9 @@ export function AuthProvider({ children }) {
   }, [submissionBroadcastLogs]);
 
   // ── Manajemen Jadwal Sidang (Kaprodi / Dosen / Mahasiswa) ────────────────
+  const [adminCmsHydrated, setAdminCmsHydrated] = useState(!isSupabaseConfigured || !supabase);
+  const shownDefenseToastIdsRef = useRef(new Set());
+
   const [defenseSchedules, setDefenseSchedules] = useState(() => {
     try {
       const saved = localStorage.getItem('simta_defense_schedules');
@@ -1867,52 +1880,224 @@ export function AuthProvider({ children }) {
         if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed
             .filter(s => s && s.id !== 'sch-1' && s.id !== 'sch-2')
-            .map(s => {
-              const rawStatus = String(s.status || '').toLowerCase().trim();
-              let normStatus = rawStatus;
-              if (rawStatus === 'terjadwal') {
-                normStatus = s.tanggal ? 'dijadwalkan' : 'diajukan';
-              }
-              return {
-                ...s,
-                status: normStatus
-              };
-            });
+            .map(normalizeDefenseScheduleRecord)
+            .filter(Boolean);
         }
       }
     } catch { }
     return [];
   });
 
-  const addDefenseSchedule = (data) => {
-    const newSchedule = {
-      id: `sch-${Date.now()}`,
-      created_at: new Date().toISOString(),
-      status: data.status || 'terjadwal',
-      ...data
-    };
-    setDefenseSchedules(prev => {
-      const updated = [newSchedule, ...prev];
-      try { localStorage.setItem('simta_defense_schedules', JSON.stringify(updated)); } catch { }
-      return updated;
+  const defenseSchedulesRef = useRef(defenseSchedules);
+  defenseSchedulesRef.current = defenseSchedules;
+
+  const defenseScheduleFingerprint = (list) =>
+    (list || [])
+      .map((s) => `${s.id}|${s.mhs_nim}|${s.status}|${s.tanggal || ''}|${s.waktu_mulai || ''}|${s.waktu_selesai || ''}|${s.ruangan || ''}|${s.updated_at || ''}`)
+      .sort()
+      .join('||');
+
+  const mergeRemoteDefenseSchedules = (prevList = [], remoteList = []) => {
+    const nowMs = Date.now();
+    const normalizedRemote = (remoteList || [])
+      .filter(s => s && s.id !== 'sch-1' && s.id !== 'sch-2')
+      .map(normalizeDefenseScheduleRecord)
+      .filter(Boolean);
+
+    const remoteIds = new Set(normalizedRemote.map(s => String(s.id)));
+    const remoteScheduledNims = new Set(
+      normalizedRemote.filter(isAssignedDefenseSchedule).map(s => String(s.mhs_nim || '').trim())
+    );
+
+    const merged = normalizedRemote.map(remoteItem => {
+      const localMatch = (prevList || []).find(p => String(p.id) === String(remoteItem.id));
+      if (localMatch && localMatch._localUpdatedAt && (nowMs - localMatch._localUpdatedAt) < 15000) {
+        return { ...remoteItem, ...localMatch };
+      }
+      return remoteItem;
     });
+
+    (prevList || []).forEach(localItem => {
+      if (!localItem || localItem.id === 'sch-1' || localItem.id === 'sch-2') return;
+      const localId = String(localItem.id || '');
+      if (remoteIds.has(localId)) return;
+
+      const recentlyEdited = localItem._localUpdatedAt && (nowMs - localItem._localUpdatedAt) < 15000;
+      const isAutoPlaceholder = localId.startsWith('sch-auto-') && !remoteScheduledNims.has(String(localItem.mhs_nim || '').trim());
+      if (recentlyEdited || isAutoPlaceholder) {
+        merged.push(localItem);
+      }
+    });
+
+    return merged;
+  };
+
+  const persistDefenseSchedulesToServer = async (schedulesList) => {
+    if (!isSupabaseConfigured || !supabase) return;
+    try {
+      const cleanList = (schedulesList || [])
+        .filter(s => s && s.id !== 'sch-1' && s.id !== 'sch-2')
+        .map(({ _localUpdatedAt, ...rest }) => rest);
+
+      await supabase.from('admin_cms').upsert([{
+        id: 'system_defense_schedules',
+        judul: 'Daftar Jadwal Sidang TA',
+        kategori: 'system_defense_schedules',
+        isi: JSON.stringify(cleanList),
+        status: 'Published',
+        penulis: currentUserRef.current?.nama || 'Kaprodi',
+        updated_at: new Date().toISOString()
+      }], { onConflict: 'id' });
+    } catch (err) {
+      console.warn('Gagal menyimpan defense_schedules ke admin_cms:', err);
+    }
+  };
+
+  const syncScheduleToThesisTitle = (schedule, remove = false) => {
+    const cleanNim = String(schedule?.mhs_nim || '').trim();
+    if (!cleanNim) return;
+
+    const currentTitles = thesisTitlesRef.current || [];
+    const targetTitle = currentTitles.find(t => String(t.mhs_nim || '').trim() === cleanNim);
+    if (!targetTitle) return;
+
+    const nextJadwal = remove
+      ? null
+      : {
+          id: schedule.id,
+          jenis_sidang: schedule.jenis_sidang || 'Sidang Akhir',
+          tanggal: schedule.tanggal || '',
+          waktu_mulai: schedule.waktu_mulai || '',
+          waktu_selesai: schedule.waktu_selesai || '',
+          ruangan: schedule.ruangan || '',
+          status: schedule.status || 'dijadwalkan',
+          ketua_penguji_nama: schedule.ketua_penguji_nama || '',
+          sekretaris_nama: schedule.sekretaris_nama || '',
+          penguji1_nama: schedule.penguji1_nama || '',
+          penguji2_nama: schedule.penguji2_nama || '',
+          catatan: schedule.catatan || '',
+          link_berkas: schedule.link_berkas || '',
+          updated_at: schedule.updated_at || new Date().toISOString()
+        };
+
+    const updatedTitle = {
+      ...targetTitle,
+      status_sidang: remove ? 'bimbingan' : (schedule.status === 'selesai' ? 'selesai' : 'dijadwalkan'),
+      jadwal_sidang: nextJadwal,
+      updated_at: new Date().toISOString()
+    };
+
+    setThesisTitles(prev => {
+      const next = prev.map(t => (String(t.id) === String(targetTitle.id) ? updatedTitle : t));
+      thesisTitlesRef.current = next;
+      try { localStorage.setItem('simta_thesis_titles', JSON.stringify(next)); } catch { }
+      return next;
+    });
+
+    persistThesisTitle(updatedTitle);
+  };
+
+  const dispatchDefenseScheduleEvents = (schedule, isUpdate = false, isDeleted = false) => {
+    const incomingNotifs = [];
+    if (!isDeleted && isAssignedDefenseSchedule(schedule)) {
+      const mhsNotif = buildStudentDefenseNotification(schedule, isUpdate);
+      if (mhsNotif) {
+        incomingNotifs.push(mhsNotif);
+        setNotifications(prev => {
+          if (prev.some(n => String(n.id) === String(mhsNotif.id))) {
+            return prev;
+          }
+          const next = [mhsNotif, ...prev];
+          try { localStorage.setItem('simta_notifications', JSON.stringify(next)); } catch { }
+          return next;
+        });
+
+        const activeUser = currentUserRef.current;
+        if (activeUser?.role === 'mahasiswa' && String(activeUser.nim || '').trim() === String(mhsNotif.recipient_nim || '').trim()) {
+          if (!shownDefenseToastIdsRef.current.has(mhsNotif.id)) {
+            shownDefenseToastIdsRef.current.add(mhsNotif.id);
+            triggerRealtimeToast(mhsNotif, `defense-toast:${mhsNotif.id}`);
+          }
+        }
+      }
+    }
+
+    const eventType = isDeleted
+      ? 'DEFENSE_SCHEDULE_DELETED'
+      : (isUpdate ? 'DEFENSE_SCHEDULE_UPDATED' : 'DEFENSE_SCHEDULE_CREATED');
+
+    broadcastRealtimeNotification(eventType, {
+      schedule,
+      deletedId: isDeleted ? schedule?.id : null,
+      notifs: incomingNotifs,
+      isUpdate,
+    });
+  };
+
+  const addDefenseSchedule = (data) => {
+    const nowIso = new Date().toISOString();
+    const newSchedule = normalizeDefenseScheduleRecord({
+      id: `sch-${Date.now()}`,
+      created_at: nowIso,
+      updated_at: nowIso,
+      _localUpdatedAt: Date.now(),
+      ...data,
+      status: normalizeDefenseScheduleStatus(data?.status, Boolean(data?.tanggal && data?.ruangan))
+    });
+
+    const currentList = Array.isArray(defenseSchedulesRef.current) ? defenseSchedulesRef.current : [];
+    const updated = [newSchedule, ...currentList.filter(s => String(s.id) !== String(newSchedule.id))];
+    defenseSchedulesRef.current = updated;
+    setDefenseSchedules(updated);
+    try { localStorage.setItem('simta_defense_schedules', JSON.stringify(updated)); } catch { }
+
+    persistDefenseSchedulesToServer(updated);
+    syncScheduleToThesisTitle(newSchedule, false);
+    dispatchDefenseScheduleEvents(newSchedule, false, false);
     return newSchedule;
   };
 
   const updateDefenseSchedule = (id, fields) => {
-    setDefenseSchedules(prev => {
-      const updated = prev.map(s => s.id === id ? { ...s, ...fields, updated_at: new Date().toISOString() } : s);
-      try { localStorage.setItem('simta_defense_schedules', JSON.stringify(updated)); } catch { }
-      return updated;
+    const currentList = Array.isArray(defenseSchedulesRef.current) ? defenseSchedulesRef.current : [];
+    const existingItem = currentList.find(s => String(s.id) === String(id)) || null;
+    if (!existingItem) return null;
+
+    const wasAlreadyAssigned = isAssignedDefenseSchedule(existingItem);
+    const mergedRaw = {
+      ...existingItem,
+      ...fields,
+      updated_at: new Date().toISOString(),
+      _localUpdatedAt: Date.now()
+    };
+    const updatedSchedule = normalizeDefenseScheduleRecord({
+      ...mergedRaw,
+      status: normalizeDefenseScheduleStatus(mergedRaw.status, Boolean(mergedRaw.tanggal && mergedRaw.ruangan))
     });
+
+    const updated = currentList.map(s => (String(s.id) === String(id) ? updatedSchedule : s));
+    defenseSchedulesRef.current = updated;
+    setDefenseSchedules(updated);
+    try { localStorage.setItem('simta_defense_schedules', JSON.stringify(updated)); } catch { }
+
+    persistDefenseSchedulesToServer(updated);
+    syncScheduleToThesisTitle(updatedSchedule, updatedSchedule.status === 'dibatalkan');
+    dispatchDefenseScheduleEvents(updatedSchedule, wasAlreadyAssigned, false);
+    return updatedSchedule;
   };
 
   const deleteDefenseSchedule = (id) => {
-    setDefenseSchedules(prev => {
-      const updated = prev.filter(s => s.id !== id);
-      try { localStorage.setItem('simta_defense_schedules', JSON.stringify(updated)); } catch { }
-      return updated;
-    });
+    const currentList = Array.isArray(defenseSchedulesRef.current) ? defenseSchedulesRef.current : [];
+    const targetItem = currentList.find(s => String(s.id) === String(id)) || null;
+    const updated = currentList.filter(s => String(s.id) !== String(id));
+    defenseSchedulesRef.current = updated;
+    setDefenseSchedules(updated);
+    try { localStorage.setItem('simta_defense_schedules', JSON.stringify(updated)); } catch { }
+
+    persistDefenseSchedulesToServer(updated);
+    if (targetItem) {
+      syncScheduleToThesisTitle(targetItem, true);
+      dispatchDefenseScheduleEvents(targetItem, false, true);
+    }
   };
 
   // ── Admin SIMTA: Dokumen, CMS, Template ─────────────────────────────────
@@ -3481,9 +3666,10 @@ export function AuthProvider({ children }) {
             if (forceFull || (nowTick - lastSecondarySyncMs) >= 12000) {
               lastSecondarySyncMs = nowTick;
 
-              const [titlesRes, saRes] = await Promise.all([
+              const [titlesRes, saRes, schedRes] = await Promise.all([
                 supabase.from('thesis_titles').select('*').order('created_at', { ascending: false }),
                 supabase.from('student_advisors').select('*'),
+                supabase.from('admin_cms').select('id,isi,updated_at').eq('id', 'system_defense_schedules'),
               ]);
 
               if (!saRes.error && Array.isArray(saRes.data) && saRes.data.length > 0) {
@@ -3510,9 +3696,28 @@ export function AuthProvider({ children }) {
                   if (titleFingerprint(prev) === titleFingerprint(normalizedTitles)) {
                     return prev;
                   }
+                  thesisTitlesRef.current = normalizedTitles;
                   try { localStorage.setItem('simta_thesis_titles', JSON.stringify(normalizedTitles)); } catch { }
                   return normalizedTitles;
                 });
+              }
+
+              if (!schedRes.error && Array.isArray(schedRes.data) && schedRes.data.length > 0) {
+                try {
+                  const schedRow = schedRes.data[0];
+                  const parsedSched = typeof schedRow?.isi === 'string' ? JSON.parse(schedRow.isi) : schedRow?.isi;
+                  if (Array.isArray(parsedSched)) {
+                    setDefenseSchedules(prev => {
+                      const merged = mergeRemoteDefenseSchedules(prev, parsedSched);
+                      if (defenseScheduleFingerprint(prev) === defenseScheduleFingerprint(merged)) {
+                        return prev;
+                      }
+                      defenseSchedulesRef.current = merged;
+                      try { localStorage.setItem('simta_defense_schedules', JSON.stringify(merged)); } catch { }
+                      return merged;
+                    });
+                  }
+                } catch {}
               }
             }
           } catch {
@@ -3983,6 +4188,25 @@ export function AuthProvider({ children }) {
               }
             } catch {}
 
+            // Hidrasi jadwal sidang terpusat dari Supabase admin_cms jika tersedia
+            try {
+              const schedRow = data.find(r => r && (r.id === 'system_defense_schedules' || r.kategori === 'system_defense_schedules') && r.isi);
+              if (schedRow && schedRow.isi) {
+                const parsedSched = typeof schedRow.isi === 'string' ? JSON.parse(schedRow.isi) : schedRow.isi;
+                if (Array.isArray(parsedSched)) {
+                  setDefenseSchedules(prev => {
+                    const merged = mergeRemoteDefenseSchedules(prev, parsedSched);
+                    if (defenseScheduleFingerprint(prev) === defenseScheduleFingerprint(merged)) {
+                      return prev;
+                    }
+                    defenseSchedulesRef.current = merged;
+                    try { localStorage.setItem('simta_defense_schedules', JSON.stringify(merged)); } catch {}
+                    return merged;
+                  });
+                }
+              }
+            } catch {}
+
             // Filter KETAT konten CMS: Pisahkan total metadata internal sistem & autentikasi
             const internalCategories = [
               'student_profile_meta',
@@ -3990,7 +4214,9 @@ export function AuthProvider({ children }) {
               'account_credential',
               'notification_read_ids',
               'system_activity_logs',
-              'system_activities'
+              'system_activities',
+              'system_defense_schedules',
+              'system_settings_min_bimbingan'
             ];
             const cmsItems = data.filter(row => {
               if (!row) return false;
@@ -4003,7 +4229,9 @@ export function AuthProvider({ children }) {
                 idStr.startsWith('auth-cred-') ||
                 idStr.startsWith('simta_read_notif_ids_') ||
                 idStr.startsWith('notif-read-') ||
-                idStr.startsWith('system-activity-')
+                idStr.startsWith('system-activity-') ||
+                idStr === 'system_defense_schedules' ||
+                idStr === 'settings_min_bimbingan'
               ) {
                 return false;
               }
@@ -4013,6 +4241,10 @@ export function AuthProvider({ children }) {
               setAdminCmsContents(cmsItems);
             }
           }
+          setAdminCmsHydrated(true);
+        })
+        .catch(() => {
+          setAdminCmsHydrated(true);
         });
       supabase.from('admin_templates').select('*').order('updated_at', { ascending: false })
         .then(({ data, error }) => {
@@ -4130,6 +4362,83 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const handleIncomingDefenseScheduleEvent = ({ schedule, deletedId, notifs, eventType }) => {
+    const isDelete = eventType === 'DEFENSE_SCHEDULE_DELETED' || Boolean(deletedId && !schedule);
+    if (isDelete && deletedId) {
+      setDefenseSchedules(prev => {
+        const next = prev.filter(s => String(s.id) !== String(deletedId));
+        defenseSchedulesRef.current = next;
+        try { localStorage.setItem('simta_defense_schedules', JSON.stringify(next)); } catch {}
+        return next;
+      });
+    } else if (schedule) {
+      const normalized = normalizeDefenseScheduleRecord(schedule);
+      if (normalized) {
+        setDefenseSchedules(prev => {
+          const cleanNim = String(normalized.mhs_nim || '').trim();
+          const idx = prev.findIndex(s =>
+            String(s.id) === String(normalized.id) ||
+            (cleanNim && String(s.id) === `sch-auto-${cleanNim}` && isAssignedDefenseSchedule(normalized))
+          );
+          const next = idx >= 0
+            ? prev.map((s, i) => (i === idx ? normalized : s))
+            : [normalized, ...prev];
+          defenseSchedulesRef.current = next;
+          try { localStorage.setItem('simta_defense_schedules', JSON.stringify(next)); } catch {}
+          return next;
+        });
+      }
+    }
+
+    if (Array.isArray(notifs) && notifs.length > 0) {
+      setNotifications(prev => {
+        const next = [...prev];
+        let changed = false;
+        notifs.forEach(n => {
+          if (n && !next.some(x => String(x.id) === String(n.id))) {
+            next.unshift(n);
+            changed = true;
+          }
+        });
+        if (changed) {
+          try { localStorage.setItem('simta_notifications', JSON.stringify(next)); } catch {}
+          return next;
+        }
+        return prev;
+      });
+
+      const activeUser = currentUserRef.current;
+      if (activeUser?.role === 'mahasiswa') {
+        const activeNim = String(activeUser.nim || '').trim();
+        const readIds = getReadNotificationIds(activeUser);
+        const matched = notifs.find(n =>
+          n &&
+          (!n.recipient_role || n.recipient_role === 'mahasiswa') &&
+          activeNim &&
+          String(n.recipient_nim || n.student_nim || '').trim() === activeNim
+        );
+        if (matched && !readIds.has(String(matched.id)) && !shownDefenseToastIdsRef.current.has(matched.id)) {
+          shownDefenseToastIdsRef.current.add(matched.id);
+          triggerRealtimeToast(matched, `defense-toast:${matched.id}`);
+        }
+      } else if (activeUser?.role === 'dosen') {
+        const activeNip = String(activeUser.nip || activeUser.nim || '').trim();
+        const activeNama = (activeUser.nama || '').toLowerCase().trim();
+        const matched = notifs.find(n => {
+          if (!n || (n.recipient_role && n.recipient_role !== 'dosen')) return false;
+          const notifNip = String(n.recipient_nip || '').trim();
+          const notifNama = (n.dosen_nama || '').toLowerCase().trim();
+          return (!notifNip && !notifNama) ||
+            (activeNip && notifNip && activeNip === notifNip) ||
+            (activeNama && notifNama && (notifNama.includes(activeNama) || activeNama.includes(notifNama)));
+        });
+        if (matched) {
+          triggerRealtimeToast(matched, `defense:${schedule?.id || matched.id}:${eventType}`);
+        }
+      }
+    }
+  };
+
   // Multi-transport Real-time Bus Listener (BroadcastChannel, Storage Events & Supabase WebSocket)
   useEffect(() => {
     const unsubscribe = subscribeToRealtimeNotifications((envelope) => {
@@ -4192,6 +4501,8 @@ export function AuthProvider({ children }) {
         handleIncomingBimbinganResponded(envelope.payload || {});
       } else if (envelope.type === 'BIMBINGAN_ENTRY_SUBMITTED') {
         handleIncomingBimbinganSubmitted(envelope.payload || {});
+      } else if (envelope.type === 'DEFENSE_SCHEDULE_CREATED' || envelope.type === 'DEFENSE_SCHEDULE_UPDATED' || envelope.type === 'DEFENSE_SCHEDULE_DELETED') {
+        handleIncomingDefenseScheduleEvent({ ...(envelope.payload || {}), eventType: envelope.type });
       } else if (envelope.type === 'BIMBINGAN_ENTRY_UPDATED' || envelope.type === 'CONSULTATION_UPDATED') {
         const { consultation } = envelope.payload || {};
         if (consultation) {
@@ -4243,43 +4554,8 @@ export function AuthProvider({ children }) {
                 return [notif, ...prev];
               });
             }
-          } else if (event.data?.type === 'DEFENSE_SCHEDULE_CREATED' || event.data?.type === 'DEFENSE_SCHEDULE_UPDATED') {
-            const { schedule, notifs } = event.data;
-            if (schedule) {
-              setDefenseSchedules(prev => {
-                const idx = prev.findIndex(s => s.id === schedule.id);
-                if (idx >= 0) {
-                  const updated = [...prev];
-                  updated[idx] = schedule;
-                  return updated;
-                }
-                return [schedule, ...prev];
-              });
-            }
-            if (Array.isArray(notifs) && notifs.length > 0) {
-              setNotifications(prev => {
-                const next = [...prev];
-                notifs.forEach(n => {
-                  if (!next.some(x => x.id === n.id)) next.unshift(n);
-                });
-                return next;
-              });
-              const activeUser = currentUserRef.current;
-              if (activeUser?.role === 'dosen') {
-                const activeNip = String(activeUser.nip || activeUser.nim || '').trim();
-                const activeNama = (activeUser.nama || '').toLowerCase().trim();
-                const matched = notifs.find(n => {
-                  const notifNip = String(n.recipient_nip || '').trim();
-                  const notifNama = (n.dosen_nama || '').toLowerCase().trim();
-                  return (!notifNip && !notifNama) || 
-                         (activeNip && notifNip && activeNip === notifNip) || 
-                         (activeNama && notifNama && (notifNama.includes(activeNama) || activeNama.includes(notifNama)));
-                });
-                if (matched) {
-                  triggerRealtimeToast(matched, `defense:${schedule?.id || matched.id}:${event.data?.type}`);
-                }
-              }
-            }
+          } else if (event.data?.type === 'DEFENSE_SCHEDULE_CREATED' || event.data?.type === 'DEFENSE_SCHEDULE_UPDATED' || event.data?.type === 'DEFENSE_SCHEDULE_DELETED') {
+            handleIncomingDefenseScheduleEvent({ ...(event.data || {}), eventType: event.data?.type });
           }
 
           if (event.data?.type === 'BIMBINGAN_ENTRY_SUBMITTED') {
@@ -9667,6 +9943,47 @@ export function AuthProvider({ children }) {
       }
     }
   }, [thesisTitles, currentUser, studentAdvisors, advisors]);
+
+  // Reset per-session defense toast cache when active user switches
+  useEffect(() => {
+    shownDefenseToastIdsRef.current.clear();
+  }, [currentUser?.id, currentUser?.nim, currentUser?.nip, currentUser?.role]);
+
+  // Auto-reconcile student defense schedule notification & popup on login / schedule sync
+  useEffect(() => {
+    if (!adminCmsHydrated || currentUser?.role !== 'mahasiswa') return;
+    const studentNim = String(currentUser.nim || '').trim();
+    if (!studentNim) return;
+
+    const studentTitle = (thesisTitles || []).find(t => String(t.mhs_nim || '').trim() === studentNim) || null;
+    const { primary, isAssigned } = getPrimaryStudentDefenseSchedule({
+      defenseSchedules,
+      thesisTitle: studentTitle,
+      nim: studentNim,
+    });
+
+    if (!isAssigned || !primary || primary.status === 'selesai') return;
+
+    const notifItem = buildStudentDefenseNotification(primary, false);
+    if (!notifItem) return;
+
+    const readIds = getReadNotificationIds(currentUser);
+    if (readIds.has(String(notifItem.id))) return;
+
+    setNotifications(currNotifs => {
+      if (currNotifs.some(n => String(n.id) === String(notifItem.id))) {
+        return currNotifs;
+      }
+      const next = [notifItem, ...currNotifs];
+      try { localStorage.setItem('simta_notifications', JSON.stringify(next)); } catch {}
+      return next;
+    });
+
+    if (!shownDefenseToastIdsRef.current.has(notifItem.id)) {
+      shownDefenseToastIdsRef.current.add(notifItem.id);
+      triggerRealtimeToast(notifItem, `defense-toast:${notifItem.id}`);
+    }
+  }, [adminCmsHydrated, currentUser, defenseSchedules, thesisTitles]);
 
   return (
     <AuthContext.Provider value={{
