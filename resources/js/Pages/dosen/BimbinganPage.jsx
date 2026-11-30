@@ -989,11 +989,6 @@ export default function BimbinganPage() {
                             </button>
 
                           </div>
-                          {isAuthorized && !isEligibleForDiterima && (
-                            <p className="text-[11px] text-slate-500 mt-2">
-                              Tombol <strong>Diterima</strong> terkunci hingga mahasiswa mencapai minimal {TARGET_TERVALIDASI} sesi khusus <strong>{activeAdvisorRole}</strong> (saat ini: <span className="font-mono font-semibold text-slate-700">{activeAdvisorBimbinganCount}/{TARGET_TERVALIDASI}</span> sesi).
-                            </p>
-                          )}
                         </div>
                       )}
                     </div>
