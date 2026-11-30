@@ -459,21 +459,11 @@ export default function DashboardDosen() {
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-semibold text-slate-900 flex items-center space-x-2 tracking-tight">
-                {activityChartType === 'bar' ? (
-                  <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
-                ) : (
-                  <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
-                )}
-                <span>
-                  {activityChartType === 'bar'
-                    ? 'Aktivitas Bimbingan per Bulan'
-                    : 'Tren Aktivitas Bimbingan'}
-                </span>
+                <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
+                <span>Aktivitas Bimbingan per Bulan</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5 font-normal">
-                {activityChartType === 'bar'
-                  ? 'Frekuensi konsultasi mahasiswa bimbingan Anda selama 6 bulan terakhir.'
-                  : 'Pergerakan grafik konsultasi tugas akhir selama 6 bulan terakhir.'}
+                Frekuensi konsultasi mahasiswa bimbingan Anda selama 6 bulan terakhir.
               </p>
             </div>
 
