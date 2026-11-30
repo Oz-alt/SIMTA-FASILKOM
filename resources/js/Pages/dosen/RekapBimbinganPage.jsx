@@ -7,7 +7,6 @@ import {
   buildAdvisorNameMap,
   calculateBimbinganEligibility,
   filterStudentsAssignedToDosen,
-  getAdvisorCountBadgeClass,
   getConsultationInactivity,
   getDosenRoleForStudent,
   getMinSessionsPerAdvisor,
@@ -261,23 +260,22 @@ export default function RekapBimbinganPage() {
 
       {/* Table Rekapitulasi */}
       <div className="bg-white border border-slate-200/80 rounded-xl shadow-xs overflow-hidden">
-        <div className="w-full">
-          <table className="w-full table-fixed text-left border-collapse text-xs">
+        <div className="w-full overflow-x-auto">
+          <table className="w-full min-w-[700px] table-fixed text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 font-semibold text-slate-500 uppercase text-[10px] tracking-wider">
-                <th className="py-3 pl-5 pr-3 w-[13%]">NIM</th>
-                <th className="py-3 px-3 w-[18%]">Nama Mahasiswa</th>
-                <th className="py-3 px-2 text-center w-[8%]">Angkatan</th>
-                <th className="py-3 px-3.5 w-[26%]">Judul</th>
-                <th className="py-3 px-2 text-center w-[18%]">Jumlah Bimbingan</th>
-                <th className="py-3 px-2 text-center w-[10%]">Status</th>
-                <th className="py-3 pl-2 pr-5 text-center w-[7%]">Aksi</th>
+                <th className="py-3.5 pl-6 pr-3 w-[14%]">NIM</th>
+                <th className="py-3.5 px-4 w-[24%]">Nama Mahasiswa</th>
+                <th className="py-3.5 px-3 text-center w-[10%]">Angkatan</th>
+                <th className="py-3.5 px-4 w-[32%]">Judul</th>
+                <th className="py-3.5 px-3 text-center w-[12%]">Status</th>
+                <th className="py-3.5 pl-2 pr-6 text-center w-[8%]">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredRekap.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500 text-xs">
+                  <td colSpan={6} className="py-8 text-center text-slate-500 text-xs">
                     Tidak ada data yang sesuai.
                   </td>
                 </tr>
@@ -289,18 +287,18 @@ export default function RekapBimbinganPage() {
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors align-middle">
                       {/* NIM */}
-                      <td className="py-3 pl-5 pr-3 font-mono font-medium text-slate-700 text-[10.5px] whitespace-nowrap">
+                      <td className="py-3.5 pl-6 pr-3 font-mono font-medium text-slate-700 text-[10.5px] whitespace-nowrap">
                         {item.student_nim}
                       </td>
 
                       {/* Nama Mahasiswa & Aktivitas Terakhir */}
-                      <td className="py-3 px-3 break-words">
-                        <div className="font-medium text-slate-800 text-[10.5px] leading-snug">
+                      <td className="py-3.5 px-4 break-words">
+                        <div className="font-medium text-slate-800 text-[11px] leading-snug">
                           <StudentWhatsAppLink
                             student={item}
                             nim={item.student_nim}
                             nama={item.student_nama}
-                            className="text-slate-800 font-medium hover:text-emerald-700 text-[10.5px] leading-snug"
+                            className="text-slate-800 font-medium hover:text-emerald-700 text-[11px] leading-snug"
                             showIcon={false}
                           >
                             {item.student_nama}
@@ -320,15 +318,15 @@ export default function RekapBimbinganPage() {
                       </td>
 
                       {/* Angkatan */}
-                      <td className="py-3 px-2 text-center whitespace-nowrap">
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[10px] border border-slate-200/80">
+                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
+                        <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[10px] border border-slate-200/80">
                           {item.angkatan}
                         </span>
                       </td>
 
                       {/* Judul & Similarity */}
-                      <td className="py-3 px-3.5 break-words">
-                        <div className="space-y-1">
+                      <td className="py-3.5 px-4 break-words">
+                        <div className="space-y-1.5">
                           <p className="text-slate-700 font-normal text-[11px] leading-snug">
                             {item.thesisTitle}
                           </p>
@@ -348,48 +346,26 @@ export default function RekapBimbinganPage() {
                         </div>
                       </td>
 
-                      <td className="py-3 px-2 text-center whitespace-nowrap">
-                        <div className="inline-flex flex-col gap-1 items-stretch min-w-[126px]">
-                          <span
-                            title={item.dospem1Nama ? `Pembimbing 1: ${item.dospem1Nama}` : 'Pembimbing 1'}
-                            className={`inline-flex items-center justify-between gap-2 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${getAdvisorCountBadgeClass(item.countPemb1, MIN_BIMBINGAN)} ${item.selfAdvisorRole === 1 ? 'ring-1 ring-blue-300' : ''}`}
-                          >
-                            <span>{item.selfAdvisorRole === 1 ? 'Dosen 1 (Anda)' : 'Dosen 1'}</span>
-                            <span className="font-mono">
-                              {item.countPemb1}/{MIN_BIMBINGAN}
-                            </span>
-                          </span>
-                          <span
-                            title={item.dospem2Nama ? `Pembimbing 2: ${item.dospem2Nama}` : 'Pembimbing 2'}
-                            className={`inline-flex items-center justify-between gap-2 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${getAdvisorCountBadgeClass(item.countPemb2, MIN_BIMBINGAN)} ${item.selfAdvisorRole === 2 ? 'ring-1 ring-blue-300' : ''}`}
-                          >
-                            <span>{item.selfAdvisorRole === 2 ? 'Dosen 2 (Anda)' : 'Dosen 2'}</span>
-                            <span className="font-mono">
-                              {item.countPemb2}/{MIN_BIMBINGAN}
-                            </span>
-                          </span>
-                        </div>
-                      </td>
-                      <td
-                        className="py-3 px-2 text-center whitespace-nowrap"
-                        title={`Pembimbing 1: ${item.countPemb1}/${MIN_BIMBINGAN} • Pembimbing 2: ${item.countPemb2}/${MIN_BIMBINGAN}`}
-                      >
-                        <div className="inline-flex items-center justify-center">
+                      {/* Status */}
+                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center">
                           {item.isEligible ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
+                            <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
                               <span>Disetujui</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
+                            <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
                               <span>Belum Memenuhi</span>
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="py-3 pl-2 pr-5 text-center whitespace-nowrap">
+
+                      {/* Aksi */}
+                      <td className="py-3.5 pl-2 pr-6 text-center whitespace-nowrap">
                         <Link
                           href={`/dosen/validasi?nim=${item.student_nim}`}
-                          className="inline-flex items-center justify-center text-blue-700 hover:text-blue-900 font-semibold bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition-colors text-[10.5px] whitespace-nowrap"
+                          className="inline-flex items-center justify-center text-blue-700 hover:text-blue-900 font-semibold bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors text-[10.5px] whitespace-nowrap shadow-2xs"
                         >
                           <span>Log</span>
                         </Link>
