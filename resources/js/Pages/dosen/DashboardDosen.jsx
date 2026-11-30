@@ -9,17 +9,28 @@ import {
   getConsultationInactivity,
   getDosenRoleForStudent,
   getMinTotalSessionsDefense,
-  getMinSessionsPerAdvisor
+  getMinSessionsPerAdvisor,
+  resolveConsultationAdvisorSlot
 } from '../../lib/consultationUtils.js';
 import {
   BarChart3,
   TrendingUp,
   PieChart,
-  ArrowRight
+  ArrowRight,
+  Layers,
+  CheckCircle2
 } from 'lucide-react';
 
 export default function DashboardDosen() {
-  const { currentUser, studentAdvisors = [], thesisTitles = [], thesisStages = [], consultations = [], minSessionsRequirement } = useAuth();
+  const {
+    currentUser,
+    studentAdvisors = [],
+    thesisTitles = [],
+    thesisStages = [],
+    defenseSchedules = [],
+    consultations = [],
+    minSessionsRequirement
+  } = useAuth();
   const { isMobileMode } = useDevice();
 
   const minTotalDefense = minSessionsRequirement?.minTotal || getMinTotalSessionsDefense();
@@ -29,6 +40,8 @@ export default function DashboardDosen() {
   const userNama = currentUser?.nama || '';
 
   const [hoveredDonutSlice, setHoveredDonutSlice] = useState(null);
+  const [hoveredMonthKey, setHoveredMonthKey] = useState(null);
+  const [bottomRightTab, setBottomRightTab] = useState('stages'); // 'stages' | 'validation'
 
   // 1. Find students assigned to this dosen (dospem 1 or dospem 2)
   const myStudents = useMemo(() => {
@@ -147,10 +160,28 @@ export default function DashboardDosen() {
       if (title?.status === 'disetujui') currentStage = 'Seminar Proposal';
       const stages = (thesisStages || []).filter(s => s.thesis_title_id === title?.id);
       if (stages.length > 0) {
+        const sempro = stages.find(s => s.stage_type === 'seminar_proposal');
         const semhas = stages.find(s => s.stage_type === 'seminar_hasil');
         const sidang = stages.find(s => s.stage_type === 'sidang_akhir');
         if (sidang?.status === 'disetujui' || sidang?.status === 'selesai') currentStage = 'Sidang Akhir';
         else if (semhas?.status === 'disetujui' || semhas?.status === 'selesai') currentStage = 'Seminar Hasil';
+        else if (sempro?.status === 'disetujui' || sempro?.status === 'selesai') currentStage = 'Seminar Proposal';
+      }
+      const studentSchedules = (defenseSchedules || []).filter(
+        sch => String(sch.mhs_nim || '').trim() === studentNim
+      );
+      if (studentSchedules.some(sch => /sidang/i.test(String(sch.jenis_sidang || '')))) {
+        currentStage = 'Sidang Akhir';
+      } else if (
+        currentStage !== 'Sidang Akhir' &&
+        studentSchedules.some(sch => /hasil/i.test(String(sch.jenis_sidang || '')))
+      ) {
+        currentStage = 'Seminar Hasil';
+      } else if (
+        currentStage === 'Penyusunan Proposal' &&
+        studentSchedules.some(sch => /proposal/i.test(String(sch.jenis_sidang || '')))
+      ) {
+        currentStage = 'Seminar Proposal';
       }
 
       return {
@@ -175,7 +206,7 @@ export default function DashboardDosen() {
         currentStage
       };
     });
-  }, [myStudents, myConsultations, consultations, thesisTitles, thesisStages, currentUser, minPerAdvisor, minTotalDefense]);
+  }, [myStudents, myConsultations, consultations, thesisTitles, thesisStages, defenseSchedules, currentUser, minPerAdvisor, minTotalDefense]);
 
   const under24List = useMemo(() => monitoredStudents.filter(s => s.isUnder24), [monitoredStudents]);
   const overdueList = useMemo(() => monitoredStudents.filter(s => s.isOverdue), [monitoredStudents]);
@@ -272,7 +303,7 @@ export default function DashboardDosen() {
     return { total, slices, radius };
   }, [monitoredStudents, readyList.length, overdue60List.length]);
 
-  // 6. Grouped Bar Chart Data: Evaluasi Bimbingan Dosen 1 vs Dosen 2 breakdown
+  // 6. Vertical Grouped Column Chart Data: Evaluasi Bimbingan Dosen 1 vs Dosen 2 breakdown
   const advisorEvalChartData = useMemo(() => {
     const total = monitoredStudents.length || 1;
     const halfThreshold = Math.max(1, Math.floor(minPerAdvisor / 2));
@@ -292,6 +323,8 @@ export default function DashboardDosen() {
     const categories = [
       {
         label: `Memenuhi Target (${minPerAdvisor}+ Sesi)`,
+        shortLabel: `Target ${minPerAdvisor}+`,
+        subLabel: `${minPerAdvisor}+ Sesi`,
         p1: p1Complete,
         p2: p2Complete,
         p1Pct: Math.round((p1Complete / total) * 100),
@@ -301,6 +334,8 @@ export default function DashboardDosen() {
       },
       {
         label: `Tahap Lanjut (${halfThreshold}–${minPerAdvisor - 1} Sesi)`,
+        shortLabel: 'Tahap Lanjut',
+        subLabel: `${halfThreshold}–${minPerAdvisor - 1} Sesi`,
         p1: p1Mid,
         p2: p2Mid,
         p1Pct: Math.round((p1Mid / total) * 100),
@@ -310,6 +345,8 @@ export default function DashboardDosen() {
       },
       {
         label: `Tahap Awal (1–${Math.max(1, halfThreshold - 1)} Sesi)`,
+        shortLabel: 'Tahap Awal',
+        subLabel: `1–${Math.max(1, halfThreshold - 1)} Sesi`,
         p1: p1Early,
         p2: p2Early,
         p1Pct: Math.round((p1Early / total) * 100),
@@ -319,6 +356,8 @@ export default function DashboardDosen() {
       },
       {
         label: 'Belum Bimbingan (0 Sesi)',
+        shortLabel: 'Belum Mulai',
+        subLabel: '0 Sesi',
         p1: p1Zero,
         p2: p2Zero,
         p1Pct: Math.round((p1Zero / total) * 100),
@@ -328,9 +367,15 @@ export default function DashboardDosen() {
       }
     ];
 
+    const rawMax = Math.max(4, ...categories.flatMap(c => [c.p1, c.p2]));
+    const yMax = Math.ceil(rawMax / 4) * 4;
+    const ticks = [yMax, Math.round(yMax * 0.75), Math.round(yMax * 0.5), Math.round(yMax * 0.25), 0];
+
     return {
       totalStudents: monitoredStudents.length,
       categories,
+      yMax,
+      ticks,
       avgP1: monitoredStudents.length > 0
         ? (monitoredStudents.reduce((acc, s) => acc + s.countPemb1, 0) / monitoredStudents.length).toFixed(1)
         : '0.0',
@@ -340,7 +385,7 @@ export default function DashboardDosen() {
     };
   }, [monitoredStudents, minPerAdvisor]);
 
-  // 7. Dynamic Monthly Activity Bar Chart Data (last 6 calendar months)
+  // 7. Combo Monthly Activity + Trend Data (last 6 calendar months)
   const monthlyData = useMemo(() => {
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     const now = new Date();
@@ -354,9 +399,15 @@ export default function DashboardDosen() {
         key: `${yyyy}-${mm}`,
         label: monthNames[d.getMonth()],
         count: 0,
+        countD1: 0,
+        countD2: 0,
         disetujui: 0
       });
     }
+
+    const advisorByNim = new Map(
+      monitoredStudents.map(s => [String(s.student_nim || '').trim(), s])
+    );
 
     myConsultations.forEach(c => {
       const rawDate = c.tanggal || c.created_at || '';
@@ -364,43 +415,185 @@ export default function DashboardDosen() {
       const match = months.find(m => m.key === monthPrefix);
       if (match) {
         match.count += 1;
-        if (c.status === 'disetujui') match.disetujui += 1;
+        const sa = advisorByNim.get(String(c.mhs_nim || c.nim || '').trim()) || null;
+        const slot = resolveConsultationAdvisorSlot(c, sa);
+        if (slot === 2) {
+          match.countD2 += 1;
+        } else {
+          match.countD1 += 1;
+        }
+        const statusLower = String(c.status || '').toLowerCase().trim();
+        const jenisLower = String(c.jenis_revisi || '').toLowerCase().trim();
+        if (statusLower === 'disetujui' || jenisLower === 'diterima') {
+          match.disetujui += 1;
+        }
       }
     });
 
-    const maxCount = Math.max(...months.map(m => m.count), 6);
-    return { months, maxCount };
-  }, [myConsultations]);
+    const rawMax = Math.max(...months.map(m => m.count), 4);
+    const yMax = Math.ceil(rawMax / 4) * 4;
+    const ticks = [yMax, Math.round(yMax * 0.75), Math.round(yMax * 0.5), Math.round(yMax * 0.25), 0];
+    return { months, maxCount: yMax, ticks };
+  }, [myConsultations, monitoredStudents]);
 
-  // 8. Trend points for continuous line curve
-  const trendPoints = useMemo(() => {
+  // 8. Unified Combo SVG Geometry (aligned Bar + Trend Curve in one coordinate space)
+  const comboChart = useMemo(() => {
     const data = monthlyData.months;
     const max = Math.max(monthlyData.maxCount, 1);
-    const width = 500;
-    const height = 140;
-    const paddingX = 40;
-    const paddingY = 25;
-    const stepX = (width - paddingX * 2) / (data.length - 1);
+    const width = 560;
+    const height = 215;
+    const padTop = 26;
+    const padBottom = 32;
+    const padLeft = 32;
+    const padRight = 14;
+    const plotWidth = width - padLeft - padRight;
+    const plotHeight = height - padTop - padBottom;
+    const slotWidth = plotWidth / Math.max(data.length, 1);
+    const barWidth = 34;
 
-    const points = data.map((d, idx) => {
-      const x = paddingX + idx * stepX;
-      const y = height - paddingY - (d.count / max) * (height - paddingY * 2);
-      return { x, y, count: d.count, label: d.label };
+    const bars = data.map((d, idx) => {
+      const cx = padLeft + slotWidth * idx + slotWidth / 2;
+      const ratio = d.count / max;
+      const barHeight = d.count > 0 ? Math.max(10, ratio * plotHeight) : 0;
+      const y = padTop + plotHeight - barHeight;
+      return {
+        ...d,
+        cx,
+        barX: cx - barWidth / 2,
+        barWidth,
+        y,
+        barHeight
+      };
     });
 
-    const pathD = points.reduce((acc, pt, idx) => {
-      return idx === 0 ? `M ${pt.x} ${pt.y}` : `${acc} L ${pt.x} ${pt.y}`;
+    const pathD = bars.reduce((acc, pt, idx) => {
+      return idx === 0 ? `M ${pt.cx} ${pt.y}` : `${acc} L ${pt.cx} ${pt.y}`;
     }, '');
 
-    const areaD = points.length > 0
-      ? `${pathD} L ${points[points.length - 1].x} ${height - paddingY} L ${points[0].x} ${height - paddingY} Z`
+    const baseY = padTop + plotHeight;
+    const areaD = bars.length > 0
+      ? `${pathD} L ${bars[bars.length - 1].cx} ${baseY} L ${bars[0].cx} ${baseY} Z`
       : '';
 
-    return { points, pathD, areaD, width, height };
+    const gridLines = monthlyData.ticks.map(val => ({
+      val,
+      y: padTop + plotHeight - (val / max) * plotHeight
+    }));
+
+    return { bars, pathD, areaD, gridLines, width, height, baseY, padLeft, rightEdge: width - padRight };
   }, [monthlyData]);
+
+  // 9. New Metric Chart A: Pipeline Tahapan Tugas Akhir Mahasiswa
+  const stageChartData = useMemo(() => {
+    const total = monitoredStudents.length || 1;
+    const defs = [
+      {
+        id: 'sidang',
+        label: 'Sidang Akhir / Selesai',
+        match: 'Sidang Akhir',
+        barClass: 'bg-emerald-500',
+        pillClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      },
+      {
+        id: 'semhas',
+        label: 'Seminar Hasil',
+        match: 'Seminar Hasil',
+        barClass: 'bg-violet-500',
+        pillClass: 'bg-violet-50 text-violet-700 border-violet-200'
+      },
+      {
+        id: 'sempro',
+        label: 'Seminar Proposal',
+        match: 'Seminar Proposal',
+        barClass: 'bg-blue-500',
+        pillClass: 'bg-blue-50 text-blue-700 border-blue-200'
+      },
+      {
+        id: 'proposal',
+        label: 'Penyusunan Proposal',
+        match: 'Penyusunan Proposal',
+        barClass: 'bg-slate-400',
+        pillClass: 'bg-slate-100 text-slate-700 border-slate-200'
+      }
+    ];
+
+    return defs.map(def => {
+      const count = monitoredStudents.filter(s => s.currentStage === def.match).length;
+      return {
+        ...def,
+        count,
+        pct: Math.round((count / total) * 100)
+      };
+    });
+  }, [monitoredStudents]);
+
+  // 10. New Metric Chart B: Komposisi Hasil Validasi Bimbingan
+  const validationChartData = useMemo(() => {
+    let accepted = 0;
+    let minor = 0;
+    let major = 0;
+    let pending = 0;
+
+    myConsultations.forEach(c => {
+      const status = String(c.status || '').toLowerCase().trim();
+      const jenis = String(c.jenis_revisi || '').toLowerCase().trim();
+
+      if (status === 'disetujui' || jenis === 'diterima') {
+        accepted += 1;
+      } else if (jenis === 'mayor') {
+        major += 1;
+      } else if (jenis === 'minor' || (!jenis && status === 'perlu_revisi')) {
+        minor += 1;
+      } else {
+        pending += 1;
+      }
+    });
+
+    const total = Math.max(myConsultations.length, 1);
+    const items = [
+      {
+        id: 'accepted',
+        label: 'Diterima (ACC)',
+        count: accepted,
+        pct: Math.round((accepted / total) * 100),
+        barClass: 'bg-emerald-500',
+        pillClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      },
+      {
+        id: 'minor',
+        label: 'Revisi Minor',
+        count: minor,
+        pct: Math.round((minor / total) * 100),
+        barClass: 'bg-blue-500',
+        pillClass: 'bg-blue-50 text-blue-700 border-blue-200'
+      },
+      {
+        id: 'major',
+        label: 'Revisi Mayor',
+        count: major,
+        pct: Math.round((major / total) * 100),
+        barClass: 'bg-rose-500',
+        pillClass: 'bg-rose-50 text-rose-700 border-rose-200'
+      },
+      {
+        id: 'pending',
+        label: 'Menunggu Tanggapan',
+        count: pending,
+        pct: Math.round((pending / total) * 100),
+        barClass: 'bg-amber-500',
+        pillClass: 'bg-amber-50 text-amber-700 border-amber-200'
+      }
+    ];
+
+    return { totalCount: myConsultations.length, items };
+  }, [myConsultations]);
 
   const activeSlice = hoveredDonutSlice
     ? statusDonutData.slices.find(s => s.id === hoveredDonutSlice)
+    : null;
+
+  const activeMonth = hoveredMonthKey
+    ? monthlyData.months.find(m => m.key === hoveredMonthKey)
     : null;
 
   if (isMobileMode) {
@@ -416,6 +609,9 @@ export default function DashboardDosen() {
         pendingValidationsList={pendingValidationsList}
         statusDonutData={statusDonutData}
         advisorEvalChartData={advisorEvalChartData}
+        monthlyData={monthlyData}
+        stageChartData={stageChartData}
+        validationChartData={validationChartData}
         minTotalDefense={minTotalDefense}
         minPerAdvisor={minPerAdvisor}
       />
@@ -586,8 +782,8 @@ export default function DashboardDosen() {
           </div>
         </div>
 
-        {/* ── KANAN: CHART EVALUASI BIMBINGAN (DOSEN 1 vs DOSEN 2) ── */}
-        <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs flex flex-col justify-between space-y-5">
+        {/* ── KANAN: VERTICAL GROUPED COLUMN CHART EVALUASI BIMBINGAN (DOSEN 1 vs DOSEN 2) ── */}
+        <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
             <div>
               <h3 className="text-sm font-semibold text-slate-900 flex items-center space-x-2 tracking-tight">
@@ -595,7 +791,7 @@ export default function DashboardDosen() {
                 <span>Ringkasan Evaluasi Bimbingan (Dosen 1 &amp; Dosen 2)</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5 font-normal">
-                Sebaran jumlah sesi tervalidasi mahasiswa pada masing-masing pembimbing (target {minPerAdvisor}x per dosen).
+                Perbandingan jumlah mahasiswa per kategori sesi tervalidasi pada masing-masing pembimbing (target {minPerAdvisor}x).
               </p>
             </div>
             <Link
@@ -607,51 +803,115 @@ export default function DashboardDosen() {
             </Link>
           </div>
 
-          {/* Grouped Horizontal Bar Chart */}
-          <div className="space-y-4 my-auto">
-            {advisorEvalChartData.categories.map(cat => (
-              <div key={cat.label} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-700">{cat.label}</span>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    D1: <strong className="text-slate-800">{cat.p1}</strong> mhs ({cat.p1Pct}%) &bull; D2: <strong className="text-slate-800">{cat.p2}</strong> mhs ({cat.p2Pct}%)
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="w-12 text-[10px] font-semibold text-slate-500 shrink-0">Dosen 1</span>
-                    <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${cat.barP1}`}
-                        style={{ width: `${cat.p1 > 0 ? Math.max(cat.p1Pct, 4) : 0}%` }}
-                      />
-                    </div>
+          {/* Legend & Y-Axis Unit */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-4">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 text-[11px]">
+                <span className="w-3 h-3 rounded-xs bg-blue-600 shadow-2xs" />
+                Dosen 1 (P1)
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 text-[11px]">
+                <span className="w-3 h-3 rounded-xs bg-violet-500 shadow-2xs" />
+                Dosen 2 (P2)
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-400 font-medium">
+              Sumbu Y: Mahasiswa (Total {advisorEvalChartData.totalStudents})
+            </span>
+          </div>
+
+          {/* Vertical Grouped Column Chart with Y-Axis Gridlines */}
+          <div className="pt-2 my-auto space-y-2">
+            <div className="relative h-44">
+              {/* Horizontal Y-Axis Gridlines */}
+              <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                {advisorEvalChartData.ticks.map((val, idx) => (
+                  <div
+                    key={`eval-tick-${idx}`}
+                    className={`flex items-center w-full border-b ${
+                      idx === advisorEvalChartData.ticks.length - 1 ? 'border-slate-200' : 'border-slate-100 border-dashed'
+                    }`}
+                  >
+                    <span className="w-6 text-[10px] font-mono text-slate-400 bg-white pr-1 -mb-1.5 leading-none">
+                      {val}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-12 text-[10px] font-semibold text-slate-500 shrink-0">Dosen 2</span>
-                    <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${cat.barP2}`}
-                        style={{ width: `${cat.p2 > 0 ? Math.max(cat.p2Pct, 4) : 0}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
+                ))}
               </div>
-            ))}
+
+              {/* Plot Area Columns (100% aligns with 0..yMax gridlines) */}
+              <div className="absolute inset-0 pl-7 flex items-end justify-around gap-3 sm:gap-5">
+                {advisorEvalChartData.categories.map(cat => {
+                  const heightP1 = cat.p1 > 0
+                    ? Math.max(5, Math.round((cat.p1 / advisorEvalChartData.yMax) * 100))
+                    : 0;
+                  const heightP2 = cat.p2 > 0
+                    ? Math.max(5, Math.round((cat.p2 / advisorEvalChartData.yMax) * 100))
+                    : 0;
+
+                  return (
+                    <div
+                      key={cat.label}
+                      className="flex-1 flex items-end justify-center gap-2 sm:gap-2.5 h-full group min-w-[60px]"
+                      title={`${cat.label}\n• Dosen 1: ${cat.p1} mhs (${cat.p1Pct}%)\n• Dosen 2: ${cat.p2} mhs (${cat.p2Pct}%)`}
+                    >
+                      {/* Dosen 1 Vertical Bar */}
+                      <div className="relative w-6 sm:w-7 h-full flex items-end justify-center">
+                        <div
+                          className={`relative w-full rounded-t-md transition-all duration-500 shadow-2xs ${
+                            cat.p1 > 0
+                              ? 'bg-gradient-to-t from-blue-600 to-blue-400 group-hover:from-blue-700 group-hover:to-blue-500'
+                              : 'h-0.5 bg-slate-200'
+                          }`}
+                          style={cat.p1 > 0 ? { height: `${heightP1}%` } : undefined}
+                        >
+                          <span className={`absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-bold font-mono whitespace-nowrap ${cat.p1 > 0 ? 'text-blue-700' : 'text-slate-400'}`}>
+                            {cat.p1}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Dosen 2 Vertical Bar */}
+                      <div className="relative w-6 sm:w-7 h-full flex items-end justify-center">
+                        <div
+                          className={`relative w-full rounded-t-md transition-all duration-500 shadow-2xs ${
+                            cat.p2 > 0
+                              ? 'bg-gradient-to-t from-violet-600 to-violet-400 group-hover:from-violet-700 group-hover:to-violet-500'
+                              : 'h-0.5 bg-slate-200'
+                          }`}
+                          style={cat.p2 > 0 ? { height: `${heightP2}%` } : undefined}
+                        >
+                          <span className={`absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-bold font-mono whitespace-nowrap ${cat.p2 > 0 ? 'text-violet-700' : 'text-slate-400'}`}>
+                            {cat.p2}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* X-Axis Category Labels Below Plot Area */}
+            <div className="pl-7 flex items-start justify-around gap-3 sm:gap-5 pt-1">
+              {advisorEvalChartData.categories.map(cat => (
+                <div key={`xlabel-${cat.label}`} className="flex-1 text-center min-w-[60px]">
+                  <div className="text-[11px] font-semibold text-slate-800 leading-tight truncate">
+                    {cat.shortLabel}
+                  </div>
+                  <div className="text-[10px] text-slate-400 leading-tight truncate">
+                    {cat.subLabel}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Bottom Chart Legend & Average Summary */}
           <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <div className="flex items-center gap-4">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-blue-600" />
-                <span>Rata-rata Dosen 1: <strong className="text-slate-900">{advisorEvalChartData.avgP1}</strong> sesi</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-indigo-500" />
-                <span>Rata-rata Dosen 2: <strong className="text-slate-900">{advisorEvalChartData.avgP2}</strong> sesi</span>
-              </span>
+              <span>Rata-rata Dosen 1: <strong className="text-slate-900">{advisorEvalChartData.avgP1}</strong> sesi</span>
+              <span>Rata-rata Dosen 2: <strong className="text-slate-900">{advisorEvalChartData.avgP2}</strong> sesi</span>
             </div>
             <span className="text-[11px] text-slate-400">
               {readyList.length} dari {myStudents.length} memenuhi kedua pembimbing
@@ -661,137 +921,314 @@ export default function DashboardDosen() {
 
       </div>
 
-      {/* ── 4. CHARTS: AKTIVITAS BIMBINGAN BULANAN & TREN WAKTU ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* ── 4. CHARTS BAWAH: COMBO AKTIVITAS & TREN BULANAN + TAHAPAN TA / HASIL VALIDASI ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
 
-        {/* Aktivitas Bimbingan per Bulan (7 Cols) */}
-        <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-4">
+        {/* Kiri (7 Cols): Gabungan Combo Bar + Line Chart Aktivitas & Tren 6 Bulan */}
+        <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-900 flex items-center space-x-2 tracking-tight">
-                <BarChart3 className="w-4 h-4 text-blue-600" />
-                <span>Aktivitas Bimbingan per Bulan</span>
+                <TrendingUp className="w-4 h-4 text-blue-600" />
+                <span>Aktivitas &amp; Tren Bimbingan (6 Bulan Terakhir)</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5 leading-relaxed font-normal">
-                Frekuensi konsultasi mahasiswa bimbingan Anda selama 6 bulan terakhir.
+                Kombinasi grafik batang volume konsultasi dan garis tren pergerakan bulanan.
               </p>
             </div>
-          </div>
-
-          {/* Bar Chart Visual */}
-          <div className="pt-2 space-y-3">
-            <div className="h-44 flex items-end justify-between gap-3 px-2 border-b border-slate-200 pb-2">
-              {monthlyData.months.map(m => {
-                const heightPercent = m.count > 0 ? Math.max(12, Math.round((m.count / monthlyData.maxCount) * 100)) : 6;
-                return (
-                  <div key={m.key} className="flex-1 flex flex-col items-center justify-end group cursor-default h-full">
-                    <div className="opacity-0 group-hover:opacity-100 transition-opacity mb-1 px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-semibold shadow-md pointer-events-none text-center">
-                      {m.count} Sesi
-                    </div>
-
-                    <div className="w-full max-w-[38px] h-full bg-slate-100 rounded-lg overflow-hidden flex flex-col justify-end p-0.5">
-                      <div
-                        className={`w-full rounded-md transition-all duration-500 flex items-center justify-center shadow-2xs ${
-                          m.count > 0 ? 'bg-gradient-to-t from-blue-600 to-indigo-400' : 'bg-slate-200/70'
-                        }`}
-                        style={{ height: `${heightPercent}%` }}
-                      >
-                        {m.count > 0 && (
-                          <span className="text-[11px] font-medium text-white">{m.count}</span>
-                        )}
-                      </div>
-                    </div>
-
-                    <span className="text-xs font-medium text-slate-600 mt-2 group-hover:text-blue-600 transition-colors">
-                      {m.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
-              <span className="flex items-center space-x-1.5">
-                <span className="w-2 h-2 rounded bg-blue-600" />
-                <span>Konsultasi Terlaksana</span>
+            <div className="flex items-center gap-3 text-[11px] text-slate-600 font-medium shrink-0">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-blue-500" />
+                Volume Sesi
               </span>
-              <span className="text-xs text-slate-400 font-normal">Sinkronisasi Real-Time</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-0.5 bg-emerald-600 rounded-full" />
+                Garis Tren
+              </span>
             </div>
           </div>
-        </div>
 
-        {/* Tren Aktivitas Bimbingan Line Chart (5 Cols) */}
-        <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-4">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="text-sm font-semibold text-slate-900 flex items-center space-x-2 tracking-tight">
-              <TrendingUp className="w-4 h-4 text-emerald-600" />
-              <span>Tren Aktivitas Bimbingan</span>
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5 leading-relaxed font-normal">
-              Pergerakan grafik konsultasi tugas akhir.
-            </p>
-          </div>
-
-          {/* SVG Line / Area Curve */}
-          <div className="w-full overflow-x-auto pt-2">
+          {/* Unified Combo Bar + Trend SVG */}
+          <div className="w-full overflow-x-auto pt-1 my-auto">
             <svg
-              viewBox={`0 0 ${trendPoints.width} ${trendPoints.height}`}
-              className="w-full h-36 max-h-40 overflow-visible"
+              viewBox={`0 0 ${comboChart.width} ${comboChart.height}`}
+              className="w-full h-52 overflow-visible"
             >
               <defs>
-                <linearGradient id="dosenTrendGradientNew" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2563eb" stopOpacity="0.25" />
-                  <stop offset="100%" stopColor="#2563eb" stopOpacity="0.0" />
+                <linearGradient id="dosenComboBarGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#3b82f6" />
+                  <stop offset="100%" stopColor="#6366f1" />
+                </linearGradient>
+                <linearGradient id="dosenComboAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.16" />
+                  <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
                 </linearGradient>
               </defs>
 
-              <line x1="40" y1="25" x2="460" y2="25" stroke="#f1f5f9" strokeDasharray="3 3" />
-              <line x1="40" y1="65" x2="460" y2="65" stroke="#f1f5f9" strokeDasharray="3 3" />
-              <line x1="40" y1="115" x2="460" y2="115" stroke="#e2e8f0" />
+              {/* Y-Axis Gridlines & Labels */}
+              {comboChart.gridLines.map((gl, idx) => (
+                <g key={`combo-grid-${idx}`}>
+                  <line
+                    x1={comboChart.padLeft}
+                    y1={gl.y}
+                    x2={comboChart.rightEdge}
+                    y2={gl.y}
+                    stroke={idx === comboChart.gridLines.length - 1 ? '#e2e8f0' : '#f1f5f9'}
+                    strokeDasharray={idx === comboChart.gridLines.length - 1 ? undefined : '3 3'}
+                  />
+                  <text
+                    x={comboChart.padLeft - 6}
+                    y={gl.y + 3}
+                    textAnchor="end"
+                    className="text-[10px] font-mono fill-slate-400 select-none"
+                  >
+                    {gl.val}
+                  </text>
+                </g>
+              ))}
 
-              {trendPoints.areaD && (
-                <path d={trendPoints.areaD} fill="url(#dosenTrendGradientNew)" />
+              {/* Trend Area Shading */}
+              {comboChart.areaD && (
+                <path d={comboChart.areaD} fill="url(#dosenComboAreaGrad)" />
               )}
 
-              {trendPoints.pathD && (
+              {/* Monthly Bars */}
+              {comboChart.bars.map(bar => (
+                <g
+                  key={bar.key}
+                  onMouseEnter={() => setHoveredMonthKey(bar.key)}
+                  onMouseLeave={() => setHoveredMonthKey(null)}
+                  className="cursor-pointer"
+                >
+                  <rect
+                    x={bar.barX}
+                    y={26}
+                    width={bar.barWidth}
+                    height={comboChart.baseY - 26}
+                    rx="6"
+                    fill={hoveredMonthKey === bar.key ? '#eef2ff' : '#f8fafc'}
+                  />
+                  {bar.count > 0 && (
+                    <rect
+                      x={bar.barX}
+                      y={bar.y}
+                      width={bar.barWidth}
+                      height={bar.barHeight}
+                      rx="6"
+                      fill="url(#dosenComboBarGrad)"
+                      opacity={hoveredMonthKey && hoveredMonthKey !== bar.key ? 0.65 : 0.92}
+                    />
+                  )}
+                </g>
+              ))}
+
+              {/* Trend Polyline */}
+              {comboChart.pathD && (
                 <path
-                  d={trendPoints.pathD}
+                  d={comboChart.pathD}
                   fill="none"
-                  stroke="#2563eb"
+                  stroke="#059669"
                   strokeWidth="2.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
               )}
 
-              {trendPoints.points.map((pt, i) => (
-                <g key={i}>
+              {/* Data Nodes & X-Axis Labels */}
+              {comboChart.bars.map(bar => (
+                <g
+                  key={`node-${bar.key}`}
+                  onMouseEnter={() => setHoveredMonthKey(bar.key)}
+                  onMouseLeave={() => setHoveredMonthKey(null)}
+                  className="cursor-pointer"
+                >
                   <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r="4.5"
+                    cx={bar.cx}
+                    cy={bar.y}
+                    r={hoveredMonthKey === bar.key ? '5.5' : '4'}
                     fill="#ffffff"
-                    stroke="#1d4ed8"
-                    strokeWidth="2"
+                    stroke="#059669"
+                    strokeWidth="2.2"
                   />
                   <text
-                    x={pt.x}
-                    y={pt.y - 8}
+                    x={bar.cx}
+                    y={bar.y - 9}
                     textAnchor="middle"
-                    className="text-[10px] font-bold fill-slate-700 select-none"
+                    className={`text-[10px] font-bold select-none ${
+                      bar.count > 0 ? 'fill-slate-800' : 'fill-slate-400'
+                    }`}
                   >
-                    {pt.count}
+                    {bar.count}
                   </text>
                   <text
-                    x={pt.x}
-                    y="132"
+                    x={bar.cx}
+                    y={comboChart.baseY + 18}
                     textAnchor="middle"
-                    className="text-[10px] font-medium fill-slate-400 select-none"
+                    className={`text-[11px] font-semibold select-none ${
+                      hoveredMonthKey === bar.key ? 'fill-blue-700' : 'fill-slate-500'
+                    }`}
                   >
-                    {pt.label}
+                    {bar.label}
                   </text>
+                  <rect
+                    x={bar.barX - 10}
+                    y={20}
+                    width={bar.barWidth + 20}
+                    height={comboChart.baseY + 16}
+                    fill="transparent"
+                  />
                 </g>
               ))}
             </svg>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-2 border-t border-slate-100">
+            <span>
+              {activeMonth ? (
+                <>
+                  <strong className="text-slate-900">{activeMonth.label}: {activeMonth.count} sesi</strong>
+                  {' '} (D1: {activeMonth.countD1} &bull; D2: {activeMonth.countD2} &bull; ACC: {activeMonth.disetujui})
+                </>
+              ) : (
+                <>Total 6 bulan: <strong className="text-slate-900">{monthlyData.months.reduce((a, b) => a + b.count, 0)}</strong> sesi bimbingan</>
+              )}
+            </span>
+            <span className="text-[11px] text-slate-400 font-normal">Arahkan kursor ke bulan untuk rincian</span>
+          </div>
+        </div>
+
+        {/* Kanan (5 Cols): Chart Metrik Baru — Tahapan Tugas Akhir & Hasil Validasi */}
+        <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs flex flex-col justify-between space-y-4">
+          <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 flex items-center space-x-2 tracking-tight">
+                {bottomRightTab === 'stages' ? (
+                  <Layers className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-indigo-600" />
+                )}
+                <span>{bottomRightTab === 'stages' ? 'Sebaran Tahapan Tugas Akhir' : 'Hasil Validasi Bimbingan'}</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5 font-normal">
+                {bottomRightTab === 'stages'
+                  ? 'Posisi progres tahapan TA seluruh mahasiswa bimbingan.'
+                  : 'Komposisi status tanggapan sesi bimbingan mahasiswa.'}
+              </p>
+            </div>
+
+            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200/80 shrink-0">
+              <button
+                type="button"
+                onClick={() => setBottomRightTab('stages')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                  bottomRightTab === 'stages'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Tahapan TA
+              </button>
+              <button
+                type="button"
+                onClick={() => setBottomRightTab('validation')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                  bottomRightTab === 'validation'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Validasi
+              </button>
+            </div>
+          </div>
+
+          {bottomRightTab === 'stages' ? (
+            <div className="space-y-4 my-auto">
+              {/* Multi-segment Horizontal Pipeline Bar */}
+              <div className="space-y-1.5">
+                <div className="h-3.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                  {stageChartData.map(item => (
+                    item.count > 0 ? (
+                      <div
+                        key={`seg-${item.id}`}
+                        className={`${item.barClass} h-full transition-all duration-500`}
+                        style={{ width: `${Math.max(4, item.pct)}%` }}
+                        title={`${item.label}: ${item.count} mhs (${item.pct}%)`}
+                      />
+                    ) : null
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {stageChartData.map(item => (
+                  <div key={item.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-700">{item.label}</span>
+                      <span className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold ${item.pillClass}`}>
+                        {item.count} mhs ({item.pct}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${item.barClass}`}
+                        style={{ width: `${item.count > 0 ? Math.max(item.pct, 4) : 0}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 my-auto">
+              {/* Segmented Validation Proportion Bar */}
+              <div className="h-3.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                {validationChartData.items.map(item => (
+                  item.count > 0 ? (
+                    <div
+                      key={`vseg-${item.id}`}
+                      className={`${item.barClass} h-full transition-all duration-500`}
+                      style={{ width: `${Math.max(4, item.pct)}%` }}
+                      title={`${item.label}: ${item.count} sesi (${item.pct}%)`}
+                    />
+                  ) : null
+                ))}
+              </div>
+
+              <div className="space-y-3">
+                {validationChartData.items.map(item => (
+                  <div key={item.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-700">{item.label}</span>
+                      <span className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold ${item.pillClass}`}>
+                        {item.count} sesi ({item.pct}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${item.barClass}`}
+                        style={{ width: `${item.count > 0 ? Math.max(item.pct, 4) : 0}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>
+              {bottomRightTab === 'stages'
+                ? `${myStudents.length} Mahasiswa Bimbingan`
+                : `${validationChartData.totalCount} Total Sesi Konsultasi`}
+            </span>
+            <Link
+              href={bottomRightTab === 'stages' ? '/dosen/mahasiswa' : '/dosen/validasi'}
+              className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-semibold"
+            >
+              <span>{bottomRightTab === 'stages' ? 'Progres Mahasiswa' : 'Antrean Validasi'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
         </div>
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from '@inertiajs/react';
 import {
   Users,
@@ -7,6 +7,8 @@ import {
   ChevronRight,
   PieChart,
   BarChart3,
+  TrendingUp,
+  Layers,
   Sparkles,
 } from 'lucide-react';
 
@@ -19,10 +21,17 @@ export default function MobileDashboardDosen({
   overdue60List = [],
   pendingValidationsList = [],
   statusDonutData = { total: 0, slices: [], radius: 64 },
-  advisorEvalChartData = { totalStudents: 0, categories: [], avgP1: '0.0', avgP2: '0.0' },
+  advisorEvalChartData = { totalStudents: 0, categories: [], ticks: [4, 3, 2, 1, 0], yMax: 4, avgP1: '0.0', avgP2: '0.0' },
+  monthlyData = { months: [], maxCount: 4 },
+  stageChartData = [],
+  validationChartData = { totalCount: 0, items: [] },
   minTotalDefense = 24,
   minPerAdvisor = 12,
 }) {
+  const [rightTab, setRightTab] = useState('stages');
+  const yMax = Math.max(advisorEvalChartData.yMax || 4, 1);
+  const evalTicks = advisorEvalChartData.ticks || [yMax, Math.round(yMax * 0.5), 0];
+
   return (
     <div className="space-y-4">
       {/* Compact Lecturer Banner */}
@@ -157,40 +166,81 @@ export default function MobileDashboardDosen({
         </div>
       </div>
 
-      {/* Chart 2: Ringkasan Evaluasi Dosen 1 vs Dosen 2 */}
+      {/* Chart 2: Vertical Grouped Column Chart Evaluasi Dosen 1 vs Dosen 2 */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
             <BarChart3 className="w-4 h-4 text-indigo-600" />
             <span>Evaluasi D1 vs D2 (Target {minPerAdvisor}x)</span>
           </h2>
+          <div className="flex items-center gap-2 text-[10px] font-bold">
+            <span className="inline-flex items-center gap-1 text-blue-700">
+              <span className="w-2 h-2 rounded-xs bg-blue-600" /> D1
+            </span>
+            <span className="inline-flex items-center gap-1 text-violet-700">
+              <span className="w-2 h-2 rounded-xs bg-violet-500" /> D2
+            </span>
+          </div>
         </div>
 
-        <div className="space-y-3">
-          {advisorEvalChartData.categories.map((cat) => (
-            <div key={cat.label} className="space-y-1">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-slate-700">{cat.label}</span>
-                <span className="font-mono text-[10px] text-slate-500">
-                  D1: {cat.p1} • D2: {cat.p2}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${cat.barP1}`}
-                    style={{ width: `${cat.p1 > 0 ? Math.max(cat.p1Pct, 6) : 0}%` }}
-                  />
+        <div className="pt-2 space-y-1.5">
+          <div className="relative h-32">
+            <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+              {evalTicks.map((val, idx) => (
+                <div
+                  key={`m-tick-${idx}`}
+                  className={`flex items-center w-full border-b ${
+                    idx === evalTicks.length - 1 ? 'border-slate-200' : 'border-slate-100 border-dashed'
+                  }`}
+                >
+                  <span className="w-5 text-[9px] font-mono text-slate-400 bg-white pr-1 -mb-1 leading-none">
+                    {val}
+                  </span>
                 </div>
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${cat.barP2}`}
-                    style={{ width: `${cat.p2 > 0 ? Math.max(cat.p2Pct, 6) : 0}%` }}
-                  />
-                </div>
-              </div>
+              ))}
             </div>
-          ))}
+
+            <div className="absolute inset-0 pl-5 flex items-end justify-around gap-2">
+              {advisorEvalChartData.categories.map((cat) => {
+                const h1 = cat.p1 > 0 ? Math.max(7, Math.round((cat.p1 / yMax) * 100)) : 0;
+                const h2 = cat.p2 > 0 ? Math.max(7, Math.round((cat.p2 / yMax) * 100)) : 0;
+                return (
+                  <div key={cat.label} className="flex-1 flex items-end justify-center gap-1.5 h-full">
+                    <div className="relative w-4 h-full flex items-end justify-center">
+                      <div
+                        className={`relative w-full rounded-t-sm ${cat.p1 > 0 ? 'bg-blue-600' : 'h-0.5 bg-slate-200'}`}
+                        style={cat.p1 > 0 ? { height: `${h1}%` } : undefined}
+                      >
+                        <span className={`absolute -top-3.5 left-1/2 -translate-x-1/2 text-[9px] font-bold font-mono ${cat.p1 > 0 ? 'text-blue-700' : 'text-slate-400'}`}>
+                          {cat.p1}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="relative w-4 h-full flex items-end justify-center">
+                      <div
+                        className={`relative w-full rounded-t-sm ${cat.p2 > 0 ? 'bg-violet-500' : 'h-0.5 bg-slate-200'}`}
+                        style={cat.p2 > 0 ? { height: `${h2}%` } : undefined}
+                      >
+                        <span className={`absolute -top-3.5 left-1/2 -translate-x-1/2 text-[9px] font-bold font-mono ${cat.p2 > 0 ? 'text-violet-700' : 'text-slate-400'}`}>
+                          {cat.p2}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pl-5 flex items-start justify-around gap-2 pt-0.5">
+            {advisorEvalChartData.categories.map((cat) => (
+              <div key={`m-lbl-${cat.label}`} className="flex-1 text-center min-w-0">
+                <div className="text-[10px] font-semibold text-slate-700 truncate">
+                  {cat.shortLabel || cat.label}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
         <Link
@@ -200,6 +250,84 @@ export default function MobileDashboardDosen({
           <span>Lihat Daftar Lengkap di Evaluasi Bimbingan</span>
           <ChevronRight className="w-4 h-4" />
         </Link>
+      </div>
+
+      {/* Chart 3: Aktivitas & Tren Bulanan (6 Bulan) */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+          <TrendingUp className="w-4 h-4 text-blue-600" />
+          <span>Aktivitas &amp; Tren (6 Bulan)</span>
+        </h2>
+
+        <div className="space-y-1.5">
+          <div className="h-24 flex items-end justify-between gap-2 px-1 border-b border-slate-200">
+            {(monthlyData.months || []).map((m) => {
+              const pct = m.count > 0 ? Math.max(16, Math.round((m.count / Math.max(monthlyData.maxCount || 4, 1)) * 100)) : 6;
+              return (
+                <div key={m.key} className="flex-1 flex items-end justify-center h-full">
+                  <div
+                    className={`w-full max-w-[26px] rounded-t-md flex items-start justify-center pt-0.5 ${
+                      m.count > 0 ? 'bg-gradient-to-t from-blue-600 to-indigo-400' : 'bg-slate-200/70'
+                    }`}
+                    style={{ height: `${pct}%` }}
+                  >
+                    {m.count > 0 && <span className="text-[9px] font-bold text-white">{m.count}</span>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-2 px-1">
+            {(monthlyData.months || []).map((m) => (
+              <span key={`mlbl-${m.key}`} className="flex-1 text-center text-[10px] font-medium text-slate-500">
+                {m.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Chart 4: Sebaran Tahapan TA / Hasil Validasi */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-emerald-600" />
+            <span>{rightTab === 'stages' ? 'Tahapan Tugas Akhir' : 'Hasil Validasi'}</span>
+          </h2>
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setRightTab('stages')}
+              className={`px-2 py-0.5 rounded text-[10px] font-bold ${rightTab === 'stages' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'}`}
+            >
+              Tahapan
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightTab('validation')}
+              className={`px-2 py-0.5 rounded text-[10px] font-bold ${rightTab === 'validation' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'}`}
+            >
+              Validasi
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          {(rightTab === 'stages' ? stageChartData : validationChartData.items).map((item) => (
+            <div key={item.id} className="space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-slate-700">{item.label}</span>
+                <span className="font-mono font-bold text-slate-800">{item.count} ({item.pct}%)</span>
+              </div>
+              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${item.barClass}`}
+                  style={{ width: `${item.count > 0 ? Math.max(item.pct, 5) : 0}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
