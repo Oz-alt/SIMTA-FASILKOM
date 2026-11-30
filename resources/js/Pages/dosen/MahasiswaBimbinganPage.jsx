@@ -305,7 +305,7 @@ export default function MahasiswaBimbinganPage() {
             className="w-full md:w-48 h-10 px-3 bg-slate-50/70 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors cursor-pointer"
           >
             <option value="all">Semua</option>
-            <option value="active">Aktif</option>
+            <option value="active">Sudah Bimbingan</option>
             <option value="none">Belum Bimbingan</option>
           </select>
         </div>
