@@ -247,8 +247,8 @@ export default function MobileDashboardDosen({
             accentColor="blue"
             buttonClassName="!py-1 !px-2.5 !text-[11px]"
             options={[
-              { value: 'bar', label: 'Aktivitas per Bulan', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-              { value: 'line', label: 'Tren Aktivitas', icon: <TrendingUp className="w-3.5 h-3.5" /> }
+              { value: 'bar', label: 'Diagram Batang', icon: <BarChart3 className="w-3.5 h-3.5" /> },
+              { value: 'line', label: 'Diagram Garis', icon: <TrendingUp className="w-3.5 h-3.5" /> }
             ]}
           />
         </div>
