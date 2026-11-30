@@ -87,6 +87,10 @@ export default function Navbar() {
   const [currentTime, setCurrentTime] = useState(() => new Date());
   const notifRef = useRef(null);
 
+  const normalizedRole = String(currentUser?.role || '').toLowerCase().trim();
+  const userRole = normalizedRole === 'admin_sarana' ? 'admin' : normalizedRole;
+  const isDosen = userRole === 'dosen' || (typeof url === 'string' && url.startsWith('/dosen'));
+
   useEffect(() => {
     setAvatarError(false);
   }, [currentUser?.avatar_url]);
@@ -490,11 +494,14 @@ export default function Navbar() {
   const unreadCount = unreadNotifications.length;
 
   const displayedNotifications = useMemo(() => {
+    if (isDosen) {
+      return userNotifications;
+    }
     if (notifFilter === 'unread') {
       return unreadNotifications;
     }
     return userNotifications;
-  }, [notifFilter, unreadNotifications, userNotifications]);
+  }, [notifFilter, unreadNotifications, userNotifications, isDosen]);
 
   // Helper render ikon dinamis kategori notifikasi
   const renderNotifIcon = (iconType, isRead) => {
@@ -693,11 +700,8 @@ export default function Navbar() {
     admin: { label: 'Admin SIMONITA', color: 'bg-rose-100 text-rose-800 border-rose-300', icon: Building2 }
   };
 
-  const normalizedRole = String(currentUser?.role || '').toLowerCase().trim();
-  const userRole = normalizedRole === 'admin_sarana' ? 'admin' : normalizedRole;
   const currentRoleBadge = roleBadges[userRole] || roleBadges.mahasiswa;
   const RoleIcon = currentRoleBadge.icon;
-  const isDosen = userRole === 'dosen' || (typeof url === 'string' && url.startsWith('/dosen'));
 
   const handleNotificationClick = (n) => {
     setShowNotif(false);
@@ -862,50 +866,52 @@ export default function Navbar() {
                       <button 
                         type="button"
                         onClick={handleMarkAllAsRead}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[10.5px] text-indigo-700 hover:text-indigo-900 hover:bg-indigo-50 font-bold cursor-pointer transition-colors border border-indigo-100 shadow-2xs"
+                        className={`inline-flex items-center ${!isDosen ? 'space-x-1' : ''} px-2.5 py-1 rounded-lg text-[10.5px] text-indigo-700 hover:text-indigo-900 hover:bg-indigo-50 font-bold cursor-pointer transition-colors border border-indigo-100 shadow-2xs`}
                         title="Tandai seluruh notifikasi sebagai sudah dibaca"
                       >
-                        <CheckCheck className="w-3.5 h-3.5" />
+                        {!isDosen && <CheckCheck className="w-3.5 h-3.5" />}
                         <span>Tandai Semua Dibaca</span>
                       </button>
                     ) : (
-                      <span className="inline-flex items-center space-x-1 text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
-                        <Check className="w-3 h-3 text-emerald-600" />
+                      <span className={`inline-flex items-center ${!isDosen ? 'space-x-1' : ''} text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60`}>
+                        {!isDosen && <Check className="w-3 h-3 text-emerald-600" />}
                         <span>Semua Dibaca</span>
                       </span>
                     )}
                   </div>
 
                   {/* Filter Tab Switcher (Semua vs Belum Dibaca) */}
-                  <div className="flex items-center px-3 py-1.5 gap-1.5 border-b border-slate-100 bg-slate-50/70">
-                    <button
-                      type="button"
-                      onClick={() => setNotifFilter('all')}
-                      className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                        notifFilter === 'all'
-                          ? 'bg-white text-indigo-700 shadow-2xs border border-slate-200'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-                      }`}
-                    >
-                      Semua ({userNotifications.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNotifFilter('unread')}
-                      className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-                        notifFilter === 'unread'
-                          ? 'bg-white text-indigo-700 shadow-2xs border border-slate-200'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-                      }`}
-                    >
-                      <span>Belum Dibaca</span>
-                      {unreadCount > 0 && (
-                        <span className="px-1.5 py-0.2 min-w-[16px] h-4 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center">
-                          {unreadCount}
-                        </span>
-                      )}
-                    </button>
-                  </div>
+                  {!isDosen && (
+                    <div className="flex items-center px-3 py-1.5 gap-1.5 border-b border-slate-100 bg-slate-50/70">
+                      <button
+                        type="button"
+                        onClick={() => setNotifFilter('all')}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          notifFilter === 'all'
+                            ? 'bg-white text-indigo-700 shadow-2xs border border-slate-200'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                        }`}
+                      >
+                        Semua ({userNotifications.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNotifFilter('unread')}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
+                          notifFilter === 'unread'
+                            ? 'bg-white text-indigo-700 shadow-2xs border border-slate-200'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                        }`}
+                      >
+                        <span>Belum Dibaca</span>
+                        {unreadCount > 0 && (
+                          <span className="px-1.5 py-0.2 min-w-[16px] h-4 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center">
+                            {unreadCount}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  )}
 
                   {/* Scrollable Notification List */}
                   <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100">
@@ -1154,12 +1160,12 @@ export default function Navbar() {
                                   <span className="px-1.5 py-0.5 rounded text-[8.5px] font-black bg-rose-100 text-rose-700 uppercase tracking-wider">
                                     Baru
                                   </span>
-                                ) : (
+                                ) : !isDosen ? (
                                   <span className="px-1.5 py-0.5 rounded text-[8.5px] font-semibold bg-slate-100 text-slate-500 flex items-center space-x-0.5">
                                     <Check className="w-2.5 h-2.5 text-slate-400" />
                                     <span>Dibaca</span>
                                   </span>
-                                )}
+                                ) : null}
 
                                 {!n.is_read && (
                                   <button
