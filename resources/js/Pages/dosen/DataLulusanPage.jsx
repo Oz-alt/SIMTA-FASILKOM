@@ -187,9 +187,6 @@ export default function DataLulusanPage() {
                       <p className="text-xs font-medium text-slate-600">
                         Belum ada data mahasiswa bimbingan yang dinyatakan lulus.
                       </p>
-                      <p className="text-[11px] text-slate-400 max-w-sm">
-                        Mahasiswa yang telah lulus ujian sidang akhir akan otomatis dipindahkan dan ditampilkan di halaman ini.
-                      </p>
                     </div>
                   </td>
                 </tr>
