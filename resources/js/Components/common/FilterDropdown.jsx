@@ -153,7 +153,15 @@ export default function FilterDropdown({
                 }`}
               >
                 <div className="flex items-center gap-2 truncate mr-2">
-                  {opt.icon && <span className="shrink-0">{opt.icon}</span>}
+                  {opt.icon && (
+                    <span className="shrink-0 flex items-center">
+                      {React.isValidElement(opt.icon)
+                        ? opt.icon
+                        : (typeof opt.icon === 'function' || (typeof opt.icon === 'object' && opt.icon !== null && opt.icon.$$typeof))
+                          ? React.createElement(opt.icon, { className: 'w-3.5 h-3.5 shrink-0' })
+                          : opt.icon}
+                    </span>
+                  )}
                   <span className="truncate">{opt.label}</span>
                 </div>
                 {isSelected && <Check className={`w-3.5 h-3.5 shrink-0 ${accent.checkIcon}`} />}

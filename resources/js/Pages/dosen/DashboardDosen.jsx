@@ -465,8 +465,8 @@ export default function DashboardDosen() {
               label="Grafik"
               icon={statusChartType === 'donut' ? PieChart : BarChart3}
               options={[
-                { value: 'donut', label: 'Donut Chart', icon: PieChart },
-                { value: 'bar', label: 'Diagram Batang', icon: BarChart3 }
+                { value: 'donut', label: 'Donut Chart', icon: <PieChart className="w-3.5 h-3.5" /> },
+                { value: 'bar', label: 'Diagram Batang', icon: <BarChart3 className="w-3.5 h-3.5" /> }
               ]}
             />
           </div>
@@ -630,8 +630,8 @@ export default function DashboardDosen() {
               label="Grafik"
               icon={activityChartType === 'bar' ? BarChart3 : TrendingUp}
               options={[
-                { value: 'bar', label: 'Aktivitas per Bulan', icon: BarChart3 },
-                { value: 'line', label: 'Tren Aktivitas', icon: TrendingUp }
+                { value: 'bar', label: 'Aktivitas per Bulan', icon: <BarChart3 className="w-3.5 h-3.5" /> },
+                { value: 'line', label: 'Tren Aktivitas', icon: <TrendingUp className="w-3.5 h-3.5" /> }
               ]}
             />
           </div>
