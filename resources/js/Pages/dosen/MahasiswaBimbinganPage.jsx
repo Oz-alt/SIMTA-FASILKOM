@@ -340,28 +340,28 @@ export default function MahasiswaBimbinganPage() {
               {/* Baris Konten: Nama, Judul & Kartu Pembimbing (Kiri) & Progres Bimbingan di atas Tombol Log (Kanan) */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 
-                {/* Kolom Kiri: Nama Mahasiswa, Judul TA, dan Kartu Pembimbing 1 & 2 */}
-                <div className="flex-1 min-w-0 space-y-1">
+                {/* Kolom Kiri: Nama Mahasiswa, Judul TA di Tengah, dan Kartu Pembimbing 1 & 2 */}
+                <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                     {/* Nama Mahasiswa (Tautan WhatsApp bersih tanpa ikon) */}
                     <StudentWhatsAppLink
                       student={student}
                       nim={student.student_nim}
                       nama={student.student_nama}
-                      className="font-medium text-xs text-slate-900 tracking-tight hover:text-emerald-700"
+                      className="font-medium text-[11px] text-slate-900 tracking-tight hover:text-emerald-700 leading-tight"
                       showIcon={false}
                     >
                       {student.student_nama}
                     </StudentWhatsAppLink>
 
                     {/* NIM */}
-                    <span className="font-mono text-[11px] text-slate-500 bg-slate-100/90 border border-slate-200/60 px-1.5 py-0.5 rounded font-medium">
+                    <span className="font-mono text-[9.5px] text-slate-500 bg-slate-100/90 border border-slate-200/60 px-1.5 py-0.5 rounded font-medium leading-none">
                       {student.student_nim}
                     </span>
                   </div>
 
-                  {/* Judul Tugas Akhir ditampilkan LANGSUNG berdekatan dengan nama */}
-                  <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed font-normal" title={student.thesisTitle}>
+                  {/* Judul Tugas Akhir di tengah antara Nama Mahasiswa dan Dosen Pembimbing */}
+                  <p className="text-[11px] text-slate-600 leading-relaxed font-normal" title={student.thesisTitle}>
                     {student.thesisTitle}
                   </p>
 
@@ -372,7 +372,7 @@ export default function MahasiswaBimbinganPage() {
                     countPemb1={student.countPemb1}
                     countPemb2={student.countPemb2}
                     minPerAdvisor={minPerAdvisor}
-                    className="pt-3.5"
+                    className="pt-0.5"
                   />
                 </div>
 

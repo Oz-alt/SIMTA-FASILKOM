@@ -36,33 +36,33 @@ export default function AdvisorProgressCards({
     <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${className}`.trim()}>
       {/* Pembimbing 1 */}
       <div className="min-w-0">
-        <div className="text-[9px] leading-tight">
+        <div className="text-[8px] leading-tight">
           <span className={hasName1 ? 'font-medium text-slate-700' : 'font-normal italic text-slate-400'}>
             {name1}
           </span>{' '}
-          <span className="font-normal text-slate-500 whitespace-nowrap">
+          <span className="font-normal text-slate-400 whitespace-nowrap">
             ({c1}/{target})
           </span>
         </div>
-        <div className="text-[8px] text-slate-400 font-normal mt-0.5">
+        <div className="text-[7.5px] text-slate-400 font-normal mt-0.5">
           Pembimbing 1
         </div>
       </div>
 
       {/* Garis Pemisah Vertikal */}
-      <div className="hidden sm:block w-px h-3.5 bg-slate-300 shrink-0 self-center" />
+      <div className="hidden sm:block w-px h-3 bg-slate-300 shrink-0 self-center" />
 
       {/* Pembimbing 2 */}
       <div className="min-w-0">
-        <div className="text-[9px] leading-tight">
+        <div className="text-[8px] leading-tight">
           <span className={hasName2 ? 'font-medium text-slate-700' : 'font-normal italic text-slate-400'}>
             {name2}
           </span>{' '}
-          <span className="font-normal text-slate-500 whitespace-nowrap">
+          <span className="font-normal text-slate-400 whitespace-nowrap">
             ({c2}/{target})
           </span>
         </div>
-        <div className="text-[8px] text-slate-400 font-normal mt-0.5">
+        <div className="text-[7.5px] text-slate-400 font-normal mt-0.5">
           Pembimbing 2
         </div>
       </div>
