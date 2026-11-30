@@ -18,12 +18,27 @@ import {
 } from 'lucide-react';
 
 export default function MahasiswaBimbinganPage() {
-  const { currentUser, studentAdvisors, thesisTitles, consultations, minSessionsRequirement } = useAuth();
+  const { currentUser, advisors, studentAdvisors, thesisTitles, consultations, minSessionsRequirement } = useAuth();
   const minPerAdvisor = minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor();
   const targetTotal = minSessionsRequirement?.minTotal || getMinTotalSessionsDefense();
 
   const userNip = currentUser?.nip || currentUser?.nim || '';
   const userNama = currentUser?.nama || '';
+
+  const advisorNameMap = useMemo(() => {
+    const map = new Map();
+    if (String(userNip).trim() && String(userNama).trim()) {
+      map.set(String(userNip).trim(), String(userNama).trim());
+    }
+    (advisors || []).forEach((adv) => {
+      const nip = String(adv?.nip || '').trim();
+      const nama = String(adv?.nama || '').trim();
+      if (nip && nama) {
+        map.set(nip, nama);
+      }
+    });
+    return map;
+  }, [advisors, userNip, userNama]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterHealth, setFilterHealth] = useState('all'); // 'all' | 'new' | 'active' | 'warning'
@@ -211,6 +226,31 @@ export default function MahasiswaBimbinganPage() {
       // Inaktif jika > 21 hari tanpa bimbingan
       const isInactive = daysInactive > 21;
 
+      const cleanText = (val) => {
+        const text = String(val || '').trim();
+        return text && text !== '-' ? text : '';
+      };
+
+      const resolveAdvisorName = (nip, directName, titleName, titleFallback, roleMatcher) => {
+        const cleanNip = cleanText(nip);
+        const fromMaster = cleanNip ? advisorNameMap.get(cleanNip) : '';
+        const fromConsultation = mhsConsultations.find(
+          (c) => String(c.pembimbing || '').toLowerCase().includes(roleMatcher) && cleanText(c.dosen_nama)
+        )?.dosen_nama;
+
+        return (
+          cleanText(fromMaster) ||
+          cleanText(directName) ||
+          cleanText(titleName) ||
+          cleanText(titleFallback) ||
+          cleanText(fromConsultation) ||
+          (cleanNip ? `NIP ${cleanNip}` : '')
+        );
+      };
+
+      const dospem1Nip = student.dospem1_nip || title?.pembimbing_1_nip || '';
+      const dospem2Nip = student.dospem2_nip || title?.pembimbing_2_nip || '';
+
       return {
         ...student,
         thesisTitle: title?.judul || (!isDummyTitle(student.judul_ta) ? student.judul_ta : '-'),
@@ -219,8 +259,8 @@ export default function MahasiswaBimbinganPage() {
         countPemb1: stats.countPemb1,
         countPemb2: stats.countPemb2,
         selfAdvisorRole,
-        dospem1Nama: student.dospem1_nama || title?.pembimbing_1_nama || title?.pembimbing_1 || '',
-        dospem2Nama: student.dospem2_nama || title?.pembimbing_2_nama || title?.pembimbing_2 || '',
+        dospem1Nama: resolveAdvisorName(dospem1Nip, student.dospem1_nama, title?.pembimbing_1_nama, title?.pembimbing_1, '1'),
+        dospem2Nama: resolveAdvisorName(dospem2Nip, student.dospem2_nama, title?.pembimbing_2_nama, title?.pembimbing_2, '2'),
         pendingCount,
         pendingConsultationsList: pendingConsultations,
         hasNewSubmission,
@@ -231,7 +271,7 @@ export default function MahasiswaBimbinganPage() {
         isReadyForDefense: stats.isEligibleForDefense
       };
     });
-  }, [assignedStudents, thesisTitles, consultations, seenStudentMap, seenConsultationIds, currentUser, minPerAdvisor, targetTotal]);
+  }, [assignedStudents, advisorNameMap, thesisTitles, consultations, seenStudentMap, seenConsultationIds, currentUser, minPerAdvisor, targetTotal]);
 
   // 3. Filter dan Pengurutan Otomatis:
   // Data mahasiswa yang memiliki pengajuan baru (hasNewSubmission) diprioritaskan di urutan paling atas!
