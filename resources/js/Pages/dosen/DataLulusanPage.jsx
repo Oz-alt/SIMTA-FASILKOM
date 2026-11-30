@@ -6,14 +6,14 @@ import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
 import {
   filterStudentsAssignedToDosen,
   isStudentGraduated,
-  getStudentAngkatan
+  getStudentAngkatan,
+  getStudentReportUrl
 } from '../../lib/consultationUtils.js';
 import {
   GraduationCap,
   Search,
   Printer,
-  CheckCircle2,
-  FileText
+  Eye
 } from 'lucide-react';
 
 export default function DataLulusanPage() {
@@ -24,7 +24,9 @@ export default function DataLulusanPage() {
     consultations,
     studentAccounts = [],
     masterStudents = [],
-    defenseSchedules = []
+    defenseSchedules = [],
+    thesisRepositories = [],
+    thesisArchives = []
   } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,22 +64,31 @@ export default function DataLulusanPage() {
         const title = thesisTitles.find((t) => String(t.mhs_nim || '').trim() === studentNim);
         const angkatan = getStudentAngkatan(studentNim, title, masterStudents, studentAccounts);
         const realTitle = title?.judul || (!isDummyTitle(student.judul_ta) ? student.judul_ta : '-');
+        const studentNama = student.student_nama || title?.mhs_nama || '-';
         const studentConsultations = consultations.filter(
           (c) => String(c.mhs_nim || c.nim || '').trim() === studentNim
+        );
+        const reportUrl = getStudentReportUrl(
+          studentNim,
+          studentNama,
+          title,
+          thesisRepositories,
+          thesisArchives
         );
 
         return {
           ...student,
           studentNim,
-          studentNama: student.student_nama || title?.mhs_nama || '-',
+          studentNama,
           angkatan,
           thesisTitle: realTitle,
           tanggalLulus: title?.tanggal_lulus || null,
           nilaiSidang: title?.nilai_sidang || null,
-          totalConsultations: studentConsultations.length
+          totalConsultations: studentConsultations.length,
+          reportUrl
         };
       });
-  }, [assignedStudents, thesisTitles, defenseSchedules, masterStudents, studentAccounts, consultations]);
+  }, [assignedStudents, thesisTitles, defenseSchedules, masterStudents, studentAccounts, consultations, thesisRepositories, thesisArchives]);
 
   // Daftar angkatan unik untuk dropdown filter
   const availableAngkatan = useMemo(() => {
@@ -164,14 +175,13 @@ export default function DataLulusanPage() {
                 <th className="py-3 px-4">Nama</th>
                 <th className="py-3 px-3 text-center w-28">Angkatan</th>
                 <th className="py-3 px-4">Judul Tugas Akhir</th>
-                <th className="py-3 px-3 text-center w-28">Status</th>
-                <th className="py-3 px-2 pr-6 text-center w-24">Aksi</th>
+                <th className="py-3 px-3 text-center w-20">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredList.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-16 text-center text-slate-400">
+                  <td colSpan={6} className="py-16 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center space-y-2">
                       <GraduationCap className="w-9 h-9 text-slate-300 stroke-[1.5]" />
                       <p className="text-xs font-medium text-slate-600">
@@ -229,24 +239,17 @@ export default function DataLulusanPage() {
                       )}
                     </td>
 
-                    {/* Status */}
+                    {/* Aksi: Tautan Laporan */}
                     <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600 mr-1" />
-                        <span>Lulus</span>
-                      </span>
-                    </td>
-
-                    {/* Aksi */}
-                    <td className="py-3.5 px-2 pr-6 text-center whitespace-nowrap">
-                      <Link
-                        href={`/dosen/validasi?nim=${item.studentNim}`}
-                        className="inline-flex items-center justify-center text-blue-700 hover:text-blue-900 font-semibold bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors text-[10.5px] whitespace-nowrap shadow-2xs gap-1"
-                        title="Lihat riwayat catatan bimbingan"
+                      <a
+                        href={item.reportUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition-all shadow-2xs border border-blue-200/70 hover:shadow-xs cursor-pointer"
+                        title={`Buka Tautan Laporan (${item.studentNama})`}
                       >
-                        <FileText className="w-3 h-3 text-blue-600" />
-                        <span>Catatan</span>
-                      </Link>
+                        <Eye className="w-4 h-4" />
+                      </a>
                     </td>
                   </tr>
                 ))

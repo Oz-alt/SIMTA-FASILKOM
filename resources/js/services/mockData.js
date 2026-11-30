@@ -6881,6 +6881,8 @@ export const MOCK_THESIS_TITLES = [
     nilai_sidang: '88.5 (A)',
     tanggal_lulus: '2026-09-28',
     no_sk_lulus: '0482/UN9.1.8/AK/2026',
+    file_pdf_url: 'http://repository.unsri.ac.id/200395/',
+    link_repo_unsri: 'http://repository.unsri.ac.id/200395/',
     jadwal_sidang: {
       tanggal: '2026-09-28',
       waktu: '09:00 - 10:30',
@@ -7193,6 +7195,8 @@ export const MOCK_THESIS_TITLES = [
     nilai_sidang: '85.5 (A)',
     tanggal_lulus: '2026-09-25',
     no_sk_lulus: '0479/UN9.1.8/AK/2026',
+    file_pdf_url: 'http://repository.unsri.ac.id/207332/',
+    link_repo_unsri: 'http://repository.unsri.ac.id/207332/',
     jadwal_sidang: {
       tanggal: '2026-09-25',
       waktu: '13:00 - 14:30',
@@ -7251,6 +7255,8 @@ export const MOCK_THESIS_TITLES = [
     nilai_sidang: '83.0 (A-)',
     tanggal_lulus: '2026-09-22',
     no_sk_lulus: '0471/UN9.1.8/AK/2026',
+    file_pdf_url: 'http://repository.unsri.ac.id/201686/',
+    link_repo_unsri: 'http://repository.unsri.ac.id/201686/',
     jadwal_sidang: {
       tanggal: '2026-09-22',
       waktu: '10:00 - 11:30',

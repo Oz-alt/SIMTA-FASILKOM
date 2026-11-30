@@ -481,6 +481,52 @@ export function getStudentAngkatan(nim, titleObj = null, masterStudents = [], st
   return '-';
 }
 
+/**
+ * Mengambil tautan laporan tugas akhir mahasiswa berdasarkan identitas/NIM atau data repositori/arsip.
+ * Setiap mahasiswa memiliki tautan laporan masing-masing berdasarkan nama atau identitasnya.
+ *
+ * @param {string} nim
+ * @param {string} [nama]
+ * @param {Object|null} [titleObj]
+ * @param {Array} [thesisRepositories]
+ * @param {Array} [thesisArchives]
+ * @returns {string}
+ */
+export function getStudentReportUrl(nim, nama = '', titleObj = null, thesisRepositories = [], thesisArchives = []) {
+  const cleanNim = String(nim || '').trim();
+  const cleanNama = String(nama || '').trim().toLowerCase();
+
+  // 1. Cek langsung dari objek judul TA jika tersedia
+  if (titleObj?.file_pdf_url) return titleObj.file_pdf_url;
+  if (titleObj?.link_repo_unsri) return titleObj.link_repo_unsri;
+  if (titleObj?.link_laporan) return titleObj.link_laporan;
+  if (titleObj?.file_laporan) return titleObj.file_laporan;
+
+  // 2. Cek dari repositori tugas akhir yang diunggah mahasiswa
+  const repo = (thesisRepositories || []).find((r) => {
+    const rNim = String(r?.penulis_nim || r?.nim || '').trim();
+    const rNama = String(r?.penulis_nama || r?.nama || '').trim().toLowerCase();
+    return (cleanNim && rNim === cleanNim) || (cleanNama && rNama === cleanNama);
+  });
+  if (repo?.file_pdf_url) return repo.file_pdf_url;
+  if (repo?.link_repo_unsri) return repo.link_repo_unsri;
+
+  // 3. Cek dari arsip repositori tugas akhir
+  const arch = (thesisArchives || []).find((a) => {
+    const aNim = String(a?.penulis_nim || a?.nim || '').trim();
+    const aNama = String(a?.penulis_nama || a?.nama || '').trim().toLowerCase();
+    return (cleanNim && aNim === cleanNim) || (cleanNama && aNama === cleanNama);
+  });
+  if (arch?.file_pdf_url) return arch.file_pdf_url;
+  if (arch?.link_repo_unsri) return arch.link_repo_unsri;
+
+  // 4. Default tautan individual spesifik per mahasiswa di Repositori UNSRI berdasarkan identitas / NIM atau nama
+  if (cleanNim) {
+    return `http://repository.unsri.ac.id/cgi/search/archive/simple?q=${encodeURIComponent(cleanNim)}`;
+  }
+  return `http://repository.unsri.ac.id/cgi/search/archive/simple?q=${encodeURIComponent(cleanNama)}`;
+}
+
 const stripNameTitles = (value = '') =>
   String(value || '')
     .split(',')[0]
