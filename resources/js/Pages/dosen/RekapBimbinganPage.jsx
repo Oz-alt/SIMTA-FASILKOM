@@ -380,17 +380,7 @@ export default function RekapBimbinganPage() {
 
         {/* Total Mahasiswa di Bawah Kiri */}
         <div className="px-6 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
-          <p>
-            Total Mahasiswa{' '}
-            <span className="font-semibold text-slate-900 font-mono">
-              {filteredRekap.length}
-            </span>
-            {filteredRekap.length !== rekapData.length && (
-              <span className="text-slate-400 font-normal">
-                {' '}(dari {rekapData.length})
-              </span>
-            )}
-          </p>
+          <p>Total Mahasiswa {filteredRekap.length}</p>
         </div>
       </div>
 

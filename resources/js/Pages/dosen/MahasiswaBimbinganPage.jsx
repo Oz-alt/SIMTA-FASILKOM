@@ -411,17 +411,7 @@ export default function MahasiswaBimbinganPage() {
 
       {/* Total Mahasiswa di Bawah Kiri */}
       <div className="flex items-center justify-between text-xs text-slate-500 px-1 pt-1">
-        <p>
-          Total Mahasiswa{' '}
-          <span className="font-semibold text-slate-900 font-mono">
-            {filteredStudents.length}
-          </span>
-          {filteredStudents.length !== enrichedStudents.length && (
-            <span className="text-slate-400 font-normal">
-              {' '}(dari {enrichedStudents.length})
-            </span>
-          )}
-        </p>
+        <p>Total Mahasiswa {filteredStudents.length}</p>
       </div>
 
     </div>
