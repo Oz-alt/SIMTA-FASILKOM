@@ -121,7 +121,7 @@ export default function MobileDashboardDosen({
               r={statusDonutData.radius}
               fill="transparent"
               stroke="#f1f5f9"
-              strokeWidth="28"
+              strokeWidth="26"
             />
             {statusDonutData.slices.map((slice) => (
               slice.count > 0 ? (
@@ -132,7 +132,7 @@ export default function MobileDashboardDosen({
                   r={statusDonutData.radius}
                   fill="transparent"
                   stroke={slice.color}
-                  strokeWidth="28"
+                  strokeWidth="26"
                   strokeDasharray={slice.dashArray}
                   strokeDashoffset={slice.dashOffset}
                   onClick={() => router.visit(`/dosen/rekap?filter=${slice.filter}`)}
@@ -140,9 +140,9 @@ export default function MobileDashboardDosen({
               ) : null
             ))}
           </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <span className="text-2xl font-extrabold text-slate-900 leading-none">{statusDonutData.total}</span>
-            <span className="text-[10px] font-semibold text-slate-500 mt-1">Mahasiswa</span>
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none">
+            <span className="text-xl font-bold text-slate-900 leading-none">{statusDonutData.total}</span>
+            <span className="text-[9.5px] font-medium text-slate-500 mt-1">Mahasiswa</span>
           </div>
         </div>
       </div>

@@ -407,7 +407,7 @@ export default function DashboardDosen() {
           <div className="relative flex items-center justify-center py-6 my-auto">
             <svg
               viewBox="0 0 200 200"
-              className="w-44 h-44 sm:w-52 sm:h-52 transform -rotate-90 drop-shadow-xs"
+              className="w-44 h-44 sm:w-48 sm:h-48 transform -rotate-90 drop-shadow-xs"
             >
               <circle
                 cx="100"
@@ -415,7 +415,7 @@ export default function DashboardDosen() {
                 r={statusDonutData.radius}
                 fill="transparent"
                 stroke="#f1f5f9"
-                strokeWidth="30"
+                strokeWidth="26"
               />
               {statusDonutData.slices.map(slice => (
                 slice.count > 0 ? (
@@ -426,7 +426,7 @@ export default function DashboardDosen() {
                     r={statusDonutData.radius}
                     fill="transparent"
                     stroke={slice.color}
-                    strokeWidth={hoveredDonutSlice === slice.id ? '34' : '30'}
+                    strokeWidth={hoveredDonutSlice === slice.id ? '29' : '26'}
                     strokeDasharray={slice.dashArray}
                     strokeDashoffset={slice.dashOffset}
                     className="transition-all duration-300 cursor-pointer"
@@ -438,16 +438,18 @@ export default function DashboardDosen() {
               ))}
             </svg>
 
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-8">
-              <span className="text-3xl font-bold text-slate-900 tracking-tight leading-none">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none select-none px-6">
+              <span className="text-2xl font-bold text-slate-900 tracking-tight leading-none">
                 {activeSlice ? activeSlice.count : statusDonutData.total}
               </span>
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mt-1">
-                {activeSlice ? `${activeSlice.pct}%` : 'Mahasiswa'}
+              <span className="text-[10px] font-medium text-slate-500 mt-1 max-w-[84px] truncate leading-tight">
+                {activeSlice ? activeSlice.shortLabel : 'Mahasiswa'}
               </span>
-              <span className="text-[11px] font-semibold text-slate-700 mt-0.5 line-clamp-2">
-                {activeSlice ? activeSlice.label : 'Total Bimbingan'}
-              </span>
+              {activeSlice && (
+                <span className="text-[9px] font-mono font-medium text-slate-400 mt-0.5 leading-none">
+                  {activeSlice.pct}%
+                </span>
+              )}
             </div>
           </div>
         </div>
