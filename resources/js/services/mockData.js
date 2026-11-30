@@ -15804,26 +15804,6 @@ export const MOCK_STUDENT_ADVISORS = [
     "dospem2_nip": "198201022024211001",
     "status_pembagian": "lengkap",
     "updated_at": "2026-09-24T04:21:37.035421+00:00"
-  },
-  {
-    "student_nim": "09010582428095",
-    "student_nama": "ALDURRA HADI PRAMANTYO",
-    "prodi": "D3 Manajemen Informatika",
-    "judul_ta": "",
-    "dospem1_nip": "198410012009121005",
-    "dospem2_nip": "198201022024211001",
-    "status_pembagian": "lengkap",
-    "updated_at": "2026-09-24T04:21:37.035421+00:00"
-  },
-  {
-    "student_nim": "09010582428096",
-    "student_nama": "ALIEF RIDOVI PANJAITAN",
-    "prodi": "D3 Manajemen Informatika",
-    "judul_ta": "",
-    "dospem1_nip": "198410012009121005",
-    "dospem2_nip": "198201022024211001",
-    "status_pembagian": "lengkap",
-    "updated_at": "2026-09-24T04:21:37.035421+00:00"
   }
 ];
 

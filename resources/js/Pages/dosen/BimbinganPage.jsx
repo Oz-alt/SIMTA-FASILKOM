@@ -3,17 +3,23 @@ import { usePage, router } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
+import AdvisorProgressCards from '../../Components/common/AdvisorProgressCards.jsx';
 import {
+  buildAdvisorNameMap,
   calculateBimbinganEligibility,
-  getAdvisorCountBadgeClass,
-  getDosenRoleForStudent,
+  resolveAdvisorDisplayName,
   sortConsultationsChronologically,
   getMinSessionsPerAdvisor
 } from '../../lib/consultationUtils.js';
 
 export default function BimbinganPage() {
-  const { currentUser, studentAdvisors, consultations, thesisTitles, reviewConsultation, notifications, markNotificationAsRead, minSessionsRequirement } = useAuth();
+  const { currentUser, advisors, studentAdvisors, consultations, thesisTitles, reviewConsultation, notifications, markNotificationAsRead, minSessionsRequirement } = useAuth();
   const { url } = usePage();
+
+  const advisorNameMap = useMemo(
+    () => buildAdvisorNameMap(advisors, currentUser),
+    [advisors, currentUser]
+  );
 
   const [feedbackState, setFeedbackState] = useState({});
   const [savingId, setSavingId] = useState(null);
@@ -69,18 +75,35 @@ export default function BimbinganPage() {
 
     return targetNims.map(nim => {
       const sa = studentAdvisors.find(s => String(s.student_nim) === nim);
-      const cons = consultations.find(c => String(c.mhs_nim) === nim);
+      const studentConsList = consultations.filter(c => String(c.mhs_nim) === nim);
+      const cons = studentConsList[0];
       const tt = thesisTitles?.find(t => String(t.mhs_nim) === nim);
       return {
         id: `std-${nim}`,
         student_nim: nim,
         student_nama: sa?.student_nama || cons?.mhs_nama || tt?.mhs_nama || `Mahasiswa (${nim})`,
         judul_ta: tt?.judul || (!isDummyTitle(sa?.judul_ta) ? sa.judul_ta : '-'),
-        dospem1: sa?.dospem1_nama || tt?.pembimbing_1_nama || 'Dosen Pembimbing 1',
-        dospem2: sa?.dospem2_nama || tt?.pembimbing_2_nama || 'Dosen Pembimbing 2'
+        dospem1: resolveAdvisorDisplayName({
+          nip: sa?.dospem1_nip || tt?.pembimbing_1_nip,
+          directName: sa?.dospem1_nama,
+          titleName: tt?.pembimbing_1_nama,
+          titleFallback: tt?.pembimbing_1,
+          studentConsultations: studentConsList,
+          roleSlot: 1,
+          advisorNameMap,
+        }) || 'Dosen Pembimbing 1',
+        dospem2: resolveAdvisorDisplayName({
+          nip: sa?.dospem2_nip || tt?.pembimbing_2_nip,
+          directName: sa?.dospem2_nama,
+          titleName: tt?.pembimbing_2_nama,
+          titleFallback: tt?.pembimbing_2,
+          studentConsultations: studentConsList,
+          roleSlot: 2,
+          advisorNameMap,
+        }) || 'Dosen Pembimbing 2'
       };
     });
-  }, [studentAdvisors, consultations, thesisTitles, currentUser]);
+  }, [studentAdvisors, advisorNameMap, consultations, thesisTitles, currentUser]);
 
   // Ekstrak parameter ?nim=... dari Inertia URL atau window.location
   const nimFromUrl = useMemo(() => {
@@ -112,7 +135,8 @@ export default function BimbinganPage() {
     if (!selectedNim) return null;
 
     const sa = studentAdvisors.find(s => String(s.student_nim) === String(selectedNim));
-    const cons = consultations.find(c => String(c.mhs_nim) === String(selectedNim));
+    const studentConsList = consultations.filter(c => String(c.mhs_nim).trim() === String(selectedNim).trim());
+    const cons = studentConsList[0];
     const tt = thesisTitles?.find(t => String(t.mhs_nim) === String(selectedNim));
     const fromList = myStudents.find(s => String(s.student_nim) === String(selectedNim));
 
@@ -129,17 +153,36 @@ export default function BimbinganPage() {
       );
     };
 
+    const dospem1Nip = sa?.dospem1_nip || tt?.pembimbing_1_nip || '';
+    const dospem2Nip = sa?.dospem2_nip || tt?.pembimbing_2_nip || '';
+
     return {
       nim: selectedNim,
       nama: sa?.student_nama || cons?.mhs_nama || tt?.mhs_nama || fromList?.student_nama || `Mahasiswa (${selectedNim})`,
       judul: tt?.judul || (!isDummyTitle(sa?.judul_ta) ? sa.judul_ta : (!isDummyTitle(fromList?.judul_ta) ? fromList.judul_ta : '-')),
       prodi: sa?.prodi || 'D3 Manajemen Informatika',
-      dospem1_nip: sa?.dospem1_nip || tt?.pembimbing_1_nip || '',
-      dospem1_nama: sa?.dospem1_nama || tt?.pembimbing_1_nama || tt?.pembimbing_1 || '',
-      dospem2_nip: sa?.dospem2_nip || tt?.pembimbing_2_nip || '',
-      dospem2_nama: sa?.dospem2_nama || tt?.pembimbing_2_nama || tt?.pembimbing_2 || ''
+      dospem1_nip: dospem1Nip,
+      dospem1_nama: resolveAdvisorDisplayName({
+        nip: dospem1Nip,
+        directName: sa?.dospem1_nama,
+        titleName: tt?.pembimbing_1_nama,
+        titleFallback: tt?.pembimbing_1,
+        studentConsultations: studentConsList,
+        roleSlot: 1,
+        advisorNameMap,
+      }),
+      dospem2_nip: dospem2Nip,
+      dospem2_nama: resolveAdvisorDisplayName({
+        nip: dospem2Nip,
+        directName: sa?.dospem2_nama,
+        titleName: tt?.pembimbing_2_nama,
+        titleFallback: tt?.pembimbing_2,
+        studentConsultations: studentConsList,
+        roleSlot: 2,
+        advisorNameMap,
+      })
     };
-  }, [selectedNim, studentAdvisors, consultations, thesisTitles, myStudents]);
+  }, [selectedNim, studentAdvisors, advisorNameMap, consultations, thesisTitles, myStudents]);
 
   // HANYA bimbingan mahasiswa yang diklik itu saja!
   // Diurutkan kronologis (terlama di atas) supaya nomor "Pertemuan" mengikuti
@@ -240,10 +283,6 @@ export default function BimbinganPage() {
       studentAdvisor: currentStudent
     }),
     [studentConsultations, selectedNim, TARGET_TERVALIDASI, currentStudent]
-  );
-  const selfAdvisorRole = useMemo(
-    () => getDosenRoleForStudent(currentStudent, null, currentUser),
-    [currentStudent, currentUser]
   );
 
   // Dapatkan data terkini dari sesi yang sedang dibuka di modal detail
@@ -539,8 +578,8 @@ export default function BimbinganPage() {
       {/* Main Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         
-        {/* Top Bar: Navigasi Kembali & Info Mahasiswa (NIM langsung tanpa label, tanpa ikon, tanpa total sesi/tervalidasi/menunggu/kelayakan) */}
-        <div className="p-4 sm:px-6 sm:py-3.5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {/* Top Bar: Navigasi Kembali, Info Mahasiswa & Kartu Pembimbing */}
+        <div className="p-4 sm:px-6 sm:py-3.5 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="flex items-center space-x-3 min-w-0">
             <button
               type="button"
@@ -577,22 +616,15 @@ export default function BimbinganPage() {
           </div>
 
           {currentStudent && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <span
-                title={currentStudent.dospem1_nama ? `Pembimbing 1: ${currentStudent.dospem1_nama}` : 'Pembimbing 1'}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${getAdvisorCountBadgeClass(evaluatedBreakdown.countPemb1, TARGET_TERVALIDASI)} ${selfAdvisorRole === 1 ? 'ring-1 ring-blue-300' : ''}`}
-              >
-                <span>{selfAdvisorRole === 1 ? 'Dosen 1 (Anda):' : 'Dosen 1:'}</span>
-                <span className="font-mono">{evaluatedBreakdown.countPemb1}/{TARGET_TERVALIDASI}</span>
-              </span>
-              <span
-                title={currentStudent.dospem2_nama ? `Pembimbing 2: ${currentStudent.dospem2_nama}` : 'Pembimbing 2'}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${getAdvisorCountBadgeClass(evaluatedBreakdown.countPemb2, TARGET_TERVALIDASI)} ${selfAdvisorRole === 2 ? 'ring-1 ring-blue-300' : ''}`}
-              >
-                <span>{selfAdvisorRole === 2 ? 'Dosen 2 (Anda):' : 'Dosen 2:'}</span>
-                <span className="font-mono">{evaluatedBreakdown.countPemb2}/{TARGET_TERVALIDASI}</span>
-              </span>
-            </div>
+            <AdvisorProgressCards
+              dospem1Nama={currentStudent.dospem1_nama}
+              dospem2Nama={currentStudent.dospem2_nama}
+              countPemb1={evaluatedBreakdown.countPemb1}
+              countPemb2={evaluatedBreakdown.countPemb2}
+              minPerAdvisor={TARGET_TERVALIDASI}
+              compact
+              className="shrink-0 xl:min-w-[500px]"
+            />
           )}
         </div>
 

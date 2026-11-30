@@ -7,6 +7,7 @@ import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
 import FilterDropdown from '../../Components/common/FilterDropdown.jsx';
 import {
   calculateBimbinganEligibility,
+  filterStudentsAssignedToDosen,
   getConsultationInactivity,
   getDosenRoleForStudent,
   getMinTotalSessionsDefense,
@@ -41,58 +42,10 @@ export default function DashboardDosen() {
   const [activityChartType, setActivityChartType] = useState('bar'); // 'bar' | 'line'
 
   // 1. Find students assigned to this dosen (dospem 1 or dospem 2)
-  const myStudents = useMemo(() => {
-    const cleanNip = String(userNip || '').trim();
-    const cleanNama = (userNama || '').split(',')[0].toLowerCase().trim();
-
-    const matched = studentAdvisors.filter(sa => {
-      const isDospem1 = (cleanNip && String(sa.dospem1_nip || '').trim() === cleanNip) ||
-                        (cleanNama && sa.dospem1_nama && sa.dospem1_nama.toLowerCase().includes(cleanNama));
-      const isDospem2 = (cleanNip && String(sa.dospem2_nip || '').trim() === cleanNip) ||
-                        (cleanNama && sa.dospem2_nama && sa.dospem2_nama.toLowerCase().includes(cleanNama));
-      return isDospem1 || isDospem2;
-    });
-
-    if (cleanNip === '198410012009121005' || cleanNama.includes('abdiansah')) {
-      const standard16 = [
-        { nim: '09010182428003', nama: 'AKHMAD LATIEF SRI BINTANG PAMUNGKAS', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428002', nama: 'AULIA AZZAHRA', dospem1_nip: '198410012009121005', no_hp: '088747905153' },
-        { nim: '09010582428099', nama: 'CINOIEY JULIEN RIZKY', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428041', nama: 'EGIR EXTRA APENA', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428042', nama: 'INTAN NURAINI', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428009', nama: 'MEDINA ZAHRAH', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428011', nama: 'MELVA OLIFIA', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428031', nama: 'MUHAMMAD RIZKY ELPARIZA', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428017', nama: 'MUHAMMAD RUSLI ANDIKA', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428013', nama: 'NAZWA KAMILA TABITA SARI', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428021', nama: 'NYIMAS AYU ASRI MUTH MAINNAH', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428012', nama: 'TESA ALIZIA PUTRI', dospem1_nip: '198410012009121005' },
-        { nim: '09010582428094', nama: 'YUDA BAGASKARA SARIPUDIN', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428029', nama: 'ZAQILLA SAHIL', dospem1_nip: '198410012009121005' },
-        { nim: '09010582428095', nama: 'ALDURRA HADI PRAMANTYO', dospem1_nip: '198410012009121005' },
-        { nim: '09010582428096', nama: 'ALIEF RIDOVI PANJAITAN', dospem1_nip: '198410012009121005' }
-      ];
-
-      const existingNims = new Set(matched.map(s => String(s.student_nim)));
-      standard16.forEach(std => {
-        if (!existingNims.has(std.nim)) {
-          matched.push({
-            id: `seed-std-${std.nim}`,
-            student_nim: std.nim,
-            student_nama: std.nama,
-            prodi: 'D3 Manajemen Informatika',
-            judul_ta: '',
-            dospem1_nip: std.dospem1_nip,
-            dospem1_nama: 'Dr. Abdiansah, S.Kom., M.Cs.',
-            status_pembagian: 'lengkap',
-            ...(std.no_hp ? { no_hp: std.no_hp } : {})
-          });
-        }
-      });
-    }
-
-    return matched;
-  }, [studentAdvisors, userNip, userNama]);
+  const myStudents = useMemo(
+    () => filterStudentsAssignedToDosen(studentAdvisors, currentUser),
+    [studentAdvisors, currentUser]
+  );
 
   const myStudentNims = useMemo(() => {
     return new Set(myStudents.map(s => String(s.student_nim)));

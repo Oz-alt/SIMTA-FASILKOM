@@ -3,18 +3,21 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { Link } from '@inertiajs/react';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
+import AdvisorProgressCards from '../../Components/common/AdvisorProgressCards.jsx';
 import {
+  buildAdvisorNameMap,
   calculateBimbinganEligibility,
+  filterStudentsAssignedToDosen,
   getDosenRoleForStudent,
   getMinSessionsPerAdvisor,
-  getMinTotalSessionsDefense
+  getMinTotalSessionsDefense,
+  resolveAdvisorDisplayName
 } from '../../lib/consultationUtils.js';
 import { 
   Users, 
   Search, 
   MessageSquare, 
-  Send,
-  CheckCircle2
+  Send
 } from 'lucide-react';
 
 export default function MahasiswaBimbinganPage() {
@@ -22,23 +25,10 @@ export default function MahasiswaBimbinganPage() {
   const minPerAdvisor = minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor();
   const targetTotal = minSessionsRequirement?.minTotal || getMinTotalSessionsDefense();
 
-  const userNip = currentUser?.nip || currentUser?.nim || '';
-  const userNama = currentUser?.nama || '';
-
-  const advisorNameMap = useMemo(() => {
-    const map = new Map();
-    if (String(userNip).trim() && String(userNama).trim()) {
-      map.set(String(userNip).trim(), String(userNama).trim());
-    }
-    (advisors || []).forEach((adv) => {
-      const nip = String(adv?.nip || '').trim();
-      const nama = String(adv?.nama || '').trim();
-      if (nip && nama) {
-        map.set(nip, nama);
-      }
-    });
-    return map;
-  }, [advisors, userNip, userNama]);
+  const advisorNameMap = useMemo(
+    () => buildAdvisorNameMap(advisors, currentUser),
+    [advisors, currentUser]
+  );
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterHealth, setFilterHealth] = useState('all'); // 'all' | 'new' | 'active' | 'warning'
@@ -94,59 +84,10 @@ export default function MahasiswaBimbinganPage() {
   };
 
   // 1. Filter students assigned to this dosen
-  const assignedStudents = useMemo(() => {
-    const cleanNip = String(userNip || '').trim();
-    const cleanNama = (userNama || '').split(',')[0].toLowerCase().trim();
-
-    const matched = studentAdvisors.filter(sa => {
-      const isDospem1 = (cleanNip && String(sa.dospem1_nip || '').trim() === cleanNip) ||
-                        (cleanNama && sa.dospem1_nama && sa.dospem1_nama.toLowerCase().includes(cleanNama));
-      const isDospem2 = (cleanNip && String(sa.dospem2_nip || '').trim() === cleanNip) ||
-                        (cleanNama && sa.dospem2_nama && sa.dospem2_nama.toLowerCase().includes(cleanNama));
-      return isDospem1 || isDospem2;
-    });
-
-    // Ensure all 16 students from standard cohort are present for Dr. Abdiansah if localStorage only had 14
-    if (cleanNip === '198410012009121005' || cleanNama.includes('abdiansah')) {
-      const standard16 = [
-        { nim: '09010182428003', nama: 'AKHMAD LATIEF SRI BINTANG PAMUNGKAS', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428002', nama: 'AULIA AZZAHRA', dospem1_nip: '198410012009121005', no_hp: '088747905153' },
-        { nim: '09010582428099', nama: 'CINOIEY JULIEN RIZKY', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428041', nama: 'EGIR EXTRA APENA', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428042', nama: 'INTAN NURAINI', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428009', nama: 'MEDINA ZAHRAH', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428011', nama: 'MELVA OLIFIA', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428031', nama: 'MUHAMMAD RIZKY ELPARIZA', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428017', nama: 'MUHAMMAD RUSLI ANDIKA', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428013', nama: 'NAZWA KAMILA TABITA SARI', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428021', nama: 'NYIMAS AYU ASRI MUTH MAINNAH', dospem1_nip: '198410012009121005' },
-        { nim: '09010182428012', nama: 'TESA ALIZIA PUTRI', dospem1_nip: '198410012009121005' },
-        { nim: '09010582428094', nama: 'YUDA BAGASKARA SARIPUDIN', dospem1_nip: '198410012009121005' },
-        { nim: '09010282428029', nama: 'ZAQILLA SAHIL', dospem1_nip: '198410012009121005' },
-        { nim: '09010582428095', nama: 'ALDURRA HADI PRAMANTYO', dospem1_nip: '198410012009121005' },
-        { nim: '09010582428096', nama: 'ALIEF RIDOVI PANJAITAN', dospem1_nip: '198410012009121005' }
-      ];
-
-      const existingNims = new Set(matched.map(s => String(s.student_nim)));
-      standard16.forEach(std => {
-        if (!existingNims.has(std.nim)) {
-          matched.push({
-            id: `seed-std-${std.nim}`,
-            student_nim: std.nim,
-            student_nama: std.nama,
-            prodi: 'D3 Manajemen Informatika',
-            judul_ta: '',
-            dospem1_nip: std.dospem1_nip,
-            dospem1_nama: 'Dr. Abdiansah, S.Kom., M.Cs.',
-            status_pembagian: 'lengkap',
-            ...(std.no_hp ? { no_hp: std.no_hp } : {})
-          });
-        }
-      });
-    }
-
-    return matched;
-  }, [studentAdvisors, userNip, userNama]);
+  const assignedStudents = useMemo(
+    () => filterStudentsAssignedToDosen(studentAdvisors, currentUser),
+    [studentAdvisors, currentUser]
+  );
 
   const isDummyTitle = (val) => {
     const clean = String(val || '').trim();
@@ -226,28 +167,6 @@ export default function MahasiswaBimbinganPage() {
       // Inaktif jika > 21 hari tanpa bimbingan
       const isInactive = daysInactive > 21;
 
-      const cleanText = (val) => {
-        const text = String(val || '').trim();
-        return text && text !== '-' ? text : '';
-      };
-
-      const resolveAdvisorName = (nip, directName, titleName, titleFallback, roleMatcher) => {
-        const cleanNip = cleanText(nip);
-        const fromMaster = cleanNip ? advisorNameMap.get(cleanNip) : '';
-        const fromConsultation = mhsConsultations.find(
-          (c) => String(c.pembimbing || '').toLowerCase().includes(roleMatcher) && cleanText(c.dosen_nama)
-        )?.dosen_nama;
-
-        return (
-          cleanText(fromMaster) ||
-          cleanText(directName) ||
-          cleanText(titleName) ||
-          cleanText(titleFallback) ||
-          cleanText(fromConsultation) ||
-          (cleanNip ? `NIP ${cleanNip}` : '')
-        );
-      };
-
       const dospem1Nip = student.dospem1_nip || title?.pembimbing_1_nip || '';
       const dospem2Nip = student.dospem2_nip || title?.pembimbing_2_nip || '';
 
@@ -259,8 +178,24 @@ export default function MahasiswaBimbinganPage() {
         countPemb1: stats.countPemb1,
         countPemb2: stats.countPemb2,
         selfAdvisorRole,
-        dospem1Nama: resolveAdvisorName(dospem1Nip, student.dospem1_nama, title?.pembimbing_1_nama, title?.pembimbing_1, '1'),
-        dospem2Nama: resolveAdvisorName(dospem2Nip, student.dospem2_nama, title?.pembimbing_2_nama, title?.pembimbing_2, '2'),
+        dospem1Nama: resolveAdvisorDisplayName({
+          nip: dospem1Nip,
+          directName: student.dospem1_nama,
+          titleName: title?.pembimbing_1_nama,
+          titleFallback: title?.pembimbing_1,
+          studentConsultations: mhsConsultations,
+          roleSlot: 1,
+          advisorNameMap,
+        }),
+        dospem2Nama: resolveAdvisorDisplayName({
+          nip: dospem2Nip,
+          directName: student.dospem2_nama,
+          titleName: title?.pembimbing_2_nama,
+          titleFallback: title?.pembimbing_2,
+          studentConsultations: mhsConsultations,
+          roleSlot: 2,
+          advisorNameMap,
+        }),
         pendingCount,
         pendingConsultationsList: pendingConsultations,
         hasNewSubmission,
@@ -416,66 +351,14 @@ export default function MahasiswaBimbinganPage() {
                   </p>
 
                   {/* Kartu Pembimbing 1 & Pembimbing 2 */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
-                    {[
-                      {
-                        roleLabel: 'Pembimbing 1',
-                        rawName: student.dospem1Nama,
-                        count: student.countPemb1,
-                        dotClass: 'bg-indigo-500',
-                        countClass: 'text-indigo-700',
-                      },
-                      {
-                        roleLabel: 'Pembimbing 2',
-                        rawName: student.dospem2Nama,
-                        count: student.countPemb2,
-                        dotClass: 'bg-purple-500',
-                        countClass: 'text-purple-700',
-                      },
-                    ].map((advisor) => {
-                      const cleanName = String(advisor.rawName || '').trim();
-                      const hasName = Boolean(cleanName && cleanName !== '-' && cleanName.toLowerCase() !== 'belum ditetapkan');
-                      const displayName = hasName ? cleanName : 'Belum ditetapkan';
-                      const isComplete = advisor.count >= minPerAdvisor;
-
-                      return (
-                        <div
-                          key={advisor.roleLabel}
-                          className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2.5 min-w-0"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${advisor.dotClass}`} />
-                            <div className="min-w-0 leading-tight">
-                              <span
-                                title={displayName}
-                                className={`block text-xs leading-snug ${
-                                  hasName ? 'font-bold text-slate-800' : 'font-medium italic text-slate-400'
-                                }`}
-                              >
-                                {displayName}
-                              </span>
-                              <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
-                                {advisor.roleLabel}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                            <span className={`font-extrabold text-xs ${advisor.countClass}`}>
-                              {advisor.count}/{minPerAdvisor}
-                            </span>
-                            {isComplete ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                            ) : (
-                              <span className="text-[11px] text-amber-600 font-semibold">
-                                (Kurang {minPerAdvisor - advisor.count})
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <AdvisorProgressCards
+                    dospem1Nama={student.dospem1Nama}
+                    dospem2Nama={student.dospem2Nama}
+                    countPemb1={student.countPemb1}
+                    countPemb2={student.countPemb2}
+                    minPerAdvisor={minPerAdvisor}
+                    className="pt-2"
+                  />
                 </div>
 
                 {/* Kolom Kanan: Progres Bimbingan di ATAS Tombol Buka Log Bimbingan */}

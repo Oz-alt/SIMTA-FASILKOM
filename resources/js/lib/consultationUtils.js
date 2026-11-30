@@ -239,6 +239,107 @@ export function getAdvisorCountBadgeClass(count = 0, minTarget = DEFAULT_MIN_SES
   return 'bg-slate-50 text-slate-600 border-slate-200';
 }
 
+const cleanAdvisorText = (value) => {
+  const text = String(value || '').trim();
+  return text && text !== '-' ? text : '';
+};
+
+/**
+ * Membangun peta NIP -> nama dosen dari data master pembimbing dan user aktif.
+ *
+ * @param {Array} advisors
+ * @param {Object|null} currentUser
+ * @returns {Map<string, string>}
+ */
+export function buildAdvisorNameMap(advisors = [], currentUser = null) {
+  const map = new Map();
+  const userNip = cleanAdvisorText(currentUser?.nip || currentUser?.nim);
+  const userNama = cleanAdvisorText(currentUser?.nama);
+  if (userNip && userNama) {
+    map.set(userNip, userNama);
+  }
+
+  (advisors || []).forEach((adv) => {
+    const nip = cleanAdvisorText(adv?.nip);
+    const nama = cleanAdvisorText(adv?.nama);
+    if (nip && nama) {
+      map.set(nip, nama);
+    }
+  });
+
+  return map;
+}
+
+/**
+ * Menyelesaikan nama dosen pembimbing dari master advisors berdasarkan NIP,
+ * data record mahasiswa, judul TA, atau riwayat bimbingan mahasiswa terkait.
+ *
+ * @param {Object} params
+ * @returns {string}
+ */
+export function resolveAdvisorDisplayName({
+  nip = '',
+  directName = '',
+  titleName = '',
+  titleFallback = '',
+  studentConsultations = [],
+  roleSlot = 1,
+  advisorNameMap = null,
+} = {}) {
+  const cleanNip = cleanAdvisorText(nip);
+  const fromMaster = cleanNip && advisorNameMap ? cleanAdvisorText(advisorNameMap.get(cleanNip)) : '';
+  const slotToken = String(roleSlot) === '2' ? '2' : '1';
+  const fromConsultation = cleanAdvisorText(
+    (studentConsultations || []).find(
+      (c) => String(c?.pembimbing || '').toLowerCase().includes(slotToken) && cleanAdvisorText(c?.dosen_nama)
+    )?.dosen_nama
+  );
+
+  return (
+    fromMaster ||
+    cleanAdvisorText(directName) ||
+    cleanAdvisorText(titleName) ||
+    cleanAdvisorText(titleFallback) ||
+    fromConsultation ||
+    (cleanNip ? `NIP ${cleanNip}` : '')
+  );
+}
+
+/**
+ * Memfilter daftar alokasi mahasiswa yang dibimbing oleh dosen yang sedang login
+ * dengan deduplikasi NIM untuk mencegah baris ganda.
+ *
+ * @param {Array} studentAdvisors
+ * @param {Object|null} currentUser
+ * @returns {Array}
+ */
+export function filterStudentsAssignedToDosen(studentAdvisors = [], currentUser = null) {
+  const cleanNip = String(currentUser?.nip || currentUser?.nim || '').trim();
+  const cleanNama = String(currentUser?.nama || '').split(',')[0].toLowerCase().trim();
+  const seenNims = new Set();
+
+  return (studentAdvisors || []).filter((sa) => {
+    const nim = String(sa?.student_nim || '').trim();
+    if (!nim || seenNims.has(nim)) {
+      return false;
+    }
+
+    const isDospem1 =
+      (cleanNip && String(sa.dospem1_nip || '').trim() === cleanNip) ||
+      (cleanNama && sa.dospem1_nama && sa.dospem1_nama.toLowerCase().includes(cleanNama));
+    const isDospem2 =
+      (cleanNip && String(sa.dospem2_nip || '').trim() === cleanNip) ||
+      (cleanNama && sa.dospem2_nama && sa.dospem2_nama.toLowerCase().includes(cleanNama));
+
+    if (!isDospem1 && !isDospem2) {
+      return false;
+    }
+
+    seenNims.add(nim);
+    return true;
+  });
+}
+
 const stripNameTitles = (value = '') =>
   String(value || '')
     .split(',')[0]
