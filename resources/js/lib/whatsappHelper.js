@@ -287,10 +287,15 @@ export function openStudentWhatsAppChat({ student, currentUser, context = {}, on
     return false;
   }
 
+  // Format nama mahasiswa menjadi Title Case (misal: "ZAQILLA SAHIL" -> "Zaqilla Sahil")
+  const formattedStudentNama = String(studentNama || 'Mahasiswa')
+    .trim()
+    .replace(/\b\w+/g, (txt) => txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase());
+
   // Susun teks pembuka yang sopan dan jelas
-  const dosenNama = currentUser?.nama || 'Dosen Pembimbing';
+  const dosenNama = currentUser?.nama || currentUser?.name || 'Dosen Pembimbing';
   const greetingText = customMessage ||
-    `Halo ${studentNama}, saya ${dosenNama} (Dosen Pembimbing Tugas Akhir Anda di SIMONITA FASILKOM UNSRI).`;
+    `Halo, ${formattedStudentNama}. Saya ${dosenNama}, dosen pembimbing Tugas Akhir Anda.`;
 
   const encodedText = encodeURIComponent(greetingText);
   const waUrl = `https://wa.me/${validation.cleanNumber}?text=${encodedText}`;
