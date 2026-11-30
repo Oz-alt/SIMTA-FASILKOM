@@ -104,128 +104,46 @@ export default function MobileDashboardDosen({
         </Link>
       </div>
 
-      {/* Diagram 1: Distribusi Status (Donut vs Diagram Batang) */}
+      {/* Diagram 1: Distribusi Status (Donut Chart) */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-            {statusChartType === 'donut' ? (
-              <PieChart className="w-4 h-4 text-rose-600" />
-            ) : (
-              <BarChart3 className="w-4 h-4 text-rose-600" />
-            )}
+            <PieChart className="w-4 h-4 text-rose-600" />
             <span>Distribusi Status</span>
           </h2>
-          <FilterDropdown
-            value={statusChartType}
-            onChange={setStatusChartType}
-            align="right"
-            accentColor="blue"
-            buttonClassName="!py-1 !px-2.5 !text-[11px]"
-            options={[
-              { value: 'donut', label: 'Donut Chart', icon: <PieChart className="w-3.5 h-3.5" /> },
-              { value: 'bar', label: 'Diagram Batang', icon: <BarChart3 className="w-3.5 h-3.5" /> }
-            ]}
-          />
         </div>
 
-        {statusChartType === 'donut' ? (
-          <div className="relative flex items-center justify-center py-2">
-            <svg viewBox="0 0 200 200" className="w-36 h-36 transform -rotate-90">
-              <circle
-                cx="100"
-                cy="100"
-                r={statusDonutData.radius}
-                fill="transparent"
-                stroke="#f1f5f9"
-                strokeWidth="28"
-              />
-              {statusDonutData.slices.map((slice) => (
-                slice.count > 0 ? (
-                  <circle
-                    key={slice.id}
-                    cx="100"
-                    cy="100"
-                    r={statusDonutData.radius}
-                    fill="transparent"
-                    stroke={slice.color}
-                    strokeWidth="28"
-                    strokeDasharray={slice.dashArray}
-                    strokeDashoffset={slice.dashOffset}
-                    onClick={() => router.visit(`/dosen/rekap?filter=${slice.filter}`)}
-                  />
-                ) : null
-              ))}
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-2xl font-extrabold text-slate-900 leading-none">{statusDonutData.total}</span>
-              <span className="text-[10px] font-semibold text-slate-500 mt-1">Mahasiswa</span>
-            </div>
+        <div className="relative flex items-center justify-center py-2">
+          <svg viewBox="0 0 200 200" className="w-36 h-36 transform -rotate-90">
+            <circle
+              cx="100"
+              cy="100"
+              r={statusDonutData.radius}
+              fill="transparent"
+              stroke="#f1f5f9"
+              strokeWidth="28"
+            />
+            {statusDonutData.slices.map((slice) => (
+              slice.count > 0 ? (
+                <circle
+                  key={slice.id}
+                  cx="100"
+                  cy="100"
+                  r={statusDonutData.radius}
+                  fill="transparent"
+                  stroke={slice.color}
+                  strokeWidth="28"
+                  strokeDasharray={slice.dashArray}
+                  strokeDashoffset={slice.dashOffset}
+                  onClick={() => router.visit(`/dosen/rekap?filter=${slice.filter}`)}
+                />
+              ) : null
+            ))}
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <span className="text-2xl font-extrabold text-slate-900 leading-none">{statusDonutData.total}</span>
+            <span className="text-[10px] font-semibold text-slate-500 mt-1">Mahasiswa</span>
           </div>
-        ) : (
-          <div className="pt-2 space-y-1.5">
-            <div className="relative h-32">
-              <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
-                {statusTicks.map((val, idx) => (
-                  <div
-                    key={`ms-tick-${idx}`}
-                    className={`flex items-center w-full border-b ${
-                      idx === statusTicks.length - 1 ? 'border-slate-200' : 'border-slate-100 border-dashed'
-                    }`}
-                  >
-                    <span className="w-5 text-[9px] font-mono text-slate-400 bg-white pr-1 -mb-1 leading-none">
-                      {val}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="absolute inset-0 pl-5 flex items-end justify-around gap-2">
-                {statusDonutData.slices.map((slice) => {
-                  const pct = slice.count > 0 ? Math.max(7, Math.round((slice.count / statusYMax) * 100)) : 0;
-                  return (
-                    <Link
-                      key={`ms-bar-${slice.id}`}
-                      href={`/dosen/rekap?filter=${slice.filter}`}
-                      className="flex-1 h-full flex items-end justify-center"
-                    >
-                      <div
-                        className={`relative w-8 rounded-t-md ${slice.count > 0 ? slice.barGradient : 'h-0.5 bg-slate-200'}`}
-                        style={slice.count > 0 ? { height: `${pct}%` } : undefined}
-                      >
-                        <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 text-[9px] font-bold font-mono text-slate-800">
-                          {slice.count}
-                        </span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="pl-5 flex items-start justify-around gap-2 pt-0.5">
-              {statusDonutData.slices.map((slice) => (
-                <div key={`ms-lbl-${slice.id}`} className="flex-1 text-center text-[9.5px] font-semibold text-slate-600 truncate">
-                  {slice.shortLabel || slice.label}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-1.5">
-          {statusDonutData.slices.map((slice) => (
-            <Link
-              key={slice.id}
-              href={`/dosen/rekap?filter=${slice.filter}`}
-              className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px]"
-            >
-              <span className="flex items-center gap-1.5 min-w-0">
-                <span className={`w-2 h-2 rounded-full shrink-0 ${slice.dotClass}`} />
-                <span className="truncate text-slate-600 font-medium">{slice.label}</span>
-              </span>
-              <span className="font-mono font-bold text-slate-900 ml-1">{slice.count}</span>
-            </Link>
-          ))}
         </div>
       </div>
 

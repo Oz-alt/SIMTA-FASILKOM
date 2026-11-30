@@ -393,162 +393,62 @@ export default function DashboardDosen() {
       {/* ── 3. DUA DIAGRAM UTAMA DENGAN FILTER DROPDOWN 2 OPSI MASING-MASING ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
 
-        {/* ── DIAGRAM 1 (KIRI): DISTRIBUSI STATUS MAHASISWA (DONUT vs BATANG) ── */}
+        {/* ── DIAGRAM 1 (KIRI): DISTRIBUSI STATUS MAHASISWA (DONUT CHART) ── */}
         <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-semibold text-slate-900 flex items-center space-x-2 tracking-tight">
-                {statusChartType === 'donut' ? (
-                  <PieChart className="w-4 h-4 text-rose-600 shrink-0" />
-                ) : (
-                  <BarChart3 className="w-4 h-4 text-rose-600 shrink-0" />
-                )}
+                <PieChart className="w-4 h-4 text-rose-600 shrink-0" />
                 <span>Distribusi Status Mahasiswa</span>
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5 font-normal">
-                Proporsi kelayakan sidang dan keaktifan bimbingan mahasiswa.
-              </p>
             </div>
-
-            <FilterDropdown
-              value={statusChartType}
-              onChange={setStatusChartType}
-              align="right"
-              accentColor="blue"
-              label="Grafik"
-              icon={statusChartType === 'donut' ? PieChart : BarChart3}
-              options={[
-                { value: 'donut', label: 'Donut Chart', icon: <PieChart className="w-3.5 h-3.5" /> },
-                { value: 'bar', label: 'Diagram Batang', icon: <BarChart3 className="w-3.5 h-3.5" /> }
-              ]}
-            />
           </div>
 
-          {statusChartType === 'donut' ? (
-            <div className="relative flex items-center justify-center py-4 my-auto">
-              <svg
-                viewBox="0 0 200 200"
-                className="w-44 h-44 sm:w-48 sm:h-48 transform -rotate-90 drop-shadow-xs"
-              >
-                <circle
-                  cx="100"
-                  cy="100"
-                  r={statusDonutData.radius}
-                  fill="transparent"
-                  stroke="#f1f5f9"
-                  strokeWidth="30"
-                />
-                {statusDonutData.slices.map(slice => (
-                  slice.count > 0 ? (
-                    <circle
-                      key={slice.id}
-                      cx="100"
-                      cy="100"
-                      r={statusDonutData.radius}
-                      fill="transparent"
-                      stroke={slice.color}
-                      strokeWidth={hoveredDonutSlice === slice.id ? '34' : '30'}
-                      strokeDasharray={slice.dashArray}
-                      strokeDashoffset={slice.dashOffset}
-                      className="transition-all duration-300 cursor-pointer"
-                      onMouseEnter={() => setHoveredDonutSlice(slice.id)}
-                      onMouseLeave={() => setHoveredDonutSlice(null)}
-                      onClick={() => router.visit(`/dosen/rekap?filter=${slice.filter}`)}
-                    />
-                  ) : null
-                ))}
-              </svg>
+          <div className="relative flex items-center justify-center py-6 my-auto">
+            <svg
+              viewBox="0 0 200 200"
+              className="w-44 h-44 sm:w-52 sm:h-52 transform -rotate-90 drop-shadow-xs"
+            >
+              <circle
+                cx="100"
+                cy="100"
+                r={statusDonutData.radius}
+                fill="transparent"
+                stroke="#f1f5f9"
+                strokeWidth="30"
+              />
+              {statusDonutData.slices.map(slice => (
+                slice.count > 0 ? (
+                  <circle
+                    key={slice.id}
+                    cx="100"
+                    cy="100"
+                    r={statusDonutData.radius}
+                    fill="transparent"
+                    stroke={slice.color}
+                    strokeWidth={hoveredDonutSlice === slice.id ? '34' : '30'}
+                    strokeDasharray={slice.dashArray}
+                    strokeDashoffset={slice.dashOffset}
+                    className="transition-all duration-300 cursor-pointer"
+                    onMouseEnter={() => setHoveredDonutSlice(slice.id)}
+                    onMouseLeave={() => setHoveredDonutSlice(null)}
+                    onClick={() => router.visit(`/dosen/rekap?filter=${slice.filter}`)}
+                  />
+                ) : null
+              ))}
+            </svg>
 
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-8">
-                <span className="text-3xl font-bold text-slate-900 tracking-tight leading-none">
-                  {activeSlice ? activeSlice.count : statusDonutData.total}
-                </span>
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mt-1">
-                  {activeSlice ? `${activeSlice.pct}%` : 'Mahasiswa'}
-                </span>
-                <span className="text-[11px] font-semibold text-slate-700 mt-0.5 line-clamp-2">
-                  {activeSlice ? activeSlice.label : 'Total Bimbingan'}
-                </span>
-              </div>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-8">
+              <span className="text-3xl font-bold text-slate-900 tracking-tight leading-none">
+                {activeSlice ? activeSlice.count : statusDonutData.total}
+              </span>
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mt-1">
+                {activeSlice ? `${activeSlice.pct}%` : 'Mahasiswa'}
+              </span>
+              <span className="text-[11px] font-semibold text-slate-700 mt-0.5 line-clamp-2">
+                {activeSlice ? activeSlice.label : 'Total Bimbingan'}
+              </span>
             </div>
-          ) : (
-            <div className="pt-4 pb-1 my-auto space-y-2">
-              <div className="relative h-44">
-                <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
-                  {statusDonutData.ticks.map((val, idx) => (
-                    <div
-                      key={`st-tick-${idx}`}
-                      className={`flex items-center w-full border-b ${
-                        idx === statusDonutData.ticks.length - 1 ? 'border-slate-200' : 'border-slate-100 border-dashed'
-                      }`}
-                    >
-                      <span className="w-6 text-[10px] font-mono text-slate-400 bg-white pr-1 -mb-1.5 leading-none">
-                        {val}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="absolute inset-0 pl-7 flex items-end justify-around gap-4">
-                  {statusDonutData.slices.map(slice => {
-                    const heightPct = slice.count > 0
-                      ? Math.max(6, Math.round((slice.count / statusDonutData.yMax) * 100))
-                      : 0;
-                    return (
-                      <Link
-                        key={`st-bar-${slice.id}`}
-                        href={`/dosen/rekap?filter=${slice.filter}`}
-                        className="flex-1 max-w-[64px] h-full flex items-end justify-center group"
-                        title={`${slice.label}: ${slice.count} mhs (${slice.pct}%)`}
-                      >
-                        <div
-                          className={`relative w-10 sm:w-12 rounded-t-lg transition-all duration-500 shadow-2xs ${
-                            slice.count > 0 ? slice.barGradient : 'h-0.5 bg-slate-200'
-                          }`}
-                          style={slice.count > 0 ? { height: `${heightPct}%` } : undefined}
-                        >
-                          <span className={`absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-bold font-mono whitespace-nowrap ${
-                            slice.count > 0 ? 'text-slate-800' : 'text-slate-400'
-                          }`}>
-                            {slice.count}
-                          </span>
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="pl-7 flex items-start justify-around gap-4 pt-1">
-                {statusDonutData.slices.map(slice => (
-                  <div key={`st-lbl-${slice.id}`} className="flex-1 text-center min-w-0">
-                    <div className="text-[11px] font-semibold text-slate-700 truncate">{slice.shortLabel}</div>
-                    <div className="text-[10px] font-mono text-slate-400">{slice.pct}%</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Clickable Chart Legend */}
-          <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
-            {statusDonutData.slices.map(slice => (
-              <Link
-                key={slice.id}
-                href={`/dosen/rekap?filter=${slice.filter}`}
-                onMouseEnter={() => setHoveredDonutSlice(slice.id)}
-                onMouseLeave={() => setHoveredDonutSlice(null)}
-                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50/80 hover:bg-slate-100 border border-slate-200/70 transition-colors text-xs"
-              >
-                <span className="flex items-center gap-1.5 min-w-0">
-                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${slice.dotClass}`} />
-                  <span className="text-slate-600 font-medium truncate text-[11px]">{slice.label}</span>
-                </span>
-                <span className="font-mono font-bold text-slate-900 text-[11px] shrink-0">
-                  {slice.count}
-                </span>
-              </Link>
-            ))}
           </div>
         </div>
 
