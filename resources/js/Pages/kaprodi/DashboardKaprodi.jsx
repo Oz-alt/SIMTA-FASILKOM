@@ -900,11 +900,11 @@ export default function DashboardKaprodi() {
             {/* 2.1 CHART KIRI: Beban Bimbingan per Dosen (P1 vs P2) */}
             {(!expandedCard || expandedCard === 'workload') && (
               <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4 flex flex-col justify-between transition-all min-w-0 overflow-hidden">
-                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-                  <div className="space-y-0.5 min-w-0 flex-1">
+                <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5">
+                  <div className="space-y-0.5 min-w-0">
                     <div className="flex items-center gap-2">
                       <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
-                      <h3 className="text-sm font-bold text-slate-900 truncate">
+                      <h3 className="text-sm font-bold text-slate-900">
                         Beban Bimbingan per Dosen (P1 vs P2)
                       </h3>
                     </div>
@@ -1071,11 +1071,11 @@ export default function DashboardKaprodi() {
             {/* 2.2 CHART KANAN: Bimbingan per Bulan (Bar Hijau dengan label MM/YYYY & Clickable) */}
             {(!expandedCard || expandedCard === 'monthly') && (
               <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4 flex flex-col justify-between transition-all min-w-0 overflow-hidden">
-                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-                  <div className="space-y-0.5 min-w-0 flex-1">
+                <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5">
+                  <div className="space-y-0.5 min-w-0">
                     <div className="flex items-center gap-2">
                       <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <h3 className="text-sm font-bold text-slate-900 truncate">
+                      <h3 className="text-sm font-bold text-slate-900">
                         Bimbingan per Bulan (Tahun 2026)
                       </h3>
                     </div>
