@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { getMinSessionsPerAdvisor } from '../../lib/consultationUtils.js';
+import { getMinSessionsPerAdvisor, checkStudentDefenseEligibility } from '../../lib/consultationUtils.js';
 import { getStudentCredential } from '../../services/studentCredentials.js';
 import {
   CalendarDays,
@@ -41,6 +41,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     studentAdvisors,
     getAllRegisteredStudents,
     thesisTitles,
+    consultations,
     rooms
   } = useAuth();
 
@@ -100,6 +101,20 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   const registeredStudents = useMemo(() => {
     return getAllRegisteredStudents ? getAllRegisteredStudents() : [];
   }, [getAllRegisteredStudents]);
+
+  // Hanya mahasiswa yang siap sidang (judul sah, bimbingan cukup, di-ACC kedua pembimbing)
+  const eligibleStudents = useMemo(() => {
+    return registeredStudents.filter(s => {
+      const nim = String(s.nim || '').trim();
+      if (!nim) return false;
+      return checkStudentDefenseEligibility({
+        studentNim: nim,
+        consultations,
+        thesisTitles,
+        studentAdvisors
+      }).isEligible;
+    });
+  }, [registeredStudents, consultations, thesisTitles, studentAdvisors]);
 
   // Handle Toast
   const showToast = (msg, type = 'success') => {
@@ -517,19 +532,26 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
               {!editingSchedule && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Pilih Mahasiswa Terdaftar (Auto-fill data mahasiswa, judul &amp; pembimbing)
+                    Pilih Mahasiswa Siap Sidang (Auto-fill data mahasiswa, judul &amp; pembimbing)
                   </label>
                   <select
                     onChange={(e) => handleStudentSelect(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
                   >
-                    <option value="">-- Pilih Mahasiswa Dari Daftar --</option>
-                    {registeredStudents.map(s => (
+                    <option value="">
+                      {eligibleStudents.length > 0
+                        ? '-- Pilih Mahasiswa Siap Sidang --'
+                        : '-- Belum ada mahasiswa yang siap sidang --'}
+                    </option>
+                    {eligibleStudents.map(s => (
                       <option key={s.id} value={s.nim}>
                         {s.nama} ({s.nim}) - {s.prodi || 'D3 MI'}
                       </option>
                     ))}
                   </select>
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    Hanya mahasiswa dengan judul sah, minimal {getMinSessionsPerAdvisor()}x bimbingan per pembimbing, dan di-ACC kedua dospem.
+                  </p>
                 </div>
               )}
 
