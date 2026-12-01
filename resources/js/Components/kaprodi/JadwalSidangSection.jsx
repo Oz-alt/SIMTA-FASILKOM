@@ -1104,39 +1104,6 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
               <div className="text-2xl font-extrabold text-slate-900">{stats.total}</div>
               <p className="text-[10px] text-slate-500">Semua usulan &amp; jadwal sidang</p>
             </div>
-
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Diajukan</span>
-                <div className="p-2 rounded-xl bg-amber-50 text-amber-600">
-                  <Clock className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-extrabold text-amber-700">{stats.diajukan}</div>
-              <p className="text-[10px] text-slate-500">Otomatis masuk (menunggu jadwal)</p>
-            </div>
-
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Dijadwalkan</span>
-                <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
-                  <CalendarDays className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-extrabold text-blue-700">{stats.dijadwalkan}</div>
-              <p className="text-[10px] text-slate-500">Tanggal &amp; ruangan telah diset</p>
-            </div>
-
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Selesai</span>
-                <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-extrabold text-emerald-700">{stats.selesai}</div>
-              <p className="text-[10px] text-slate-500">Sidang telah tuntas</p>
-            </div>
           </div>
 
           {/* Filter and Action Header */}
@@ -1164,18 +1131,6 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                 <option value="Seminar Proposal">Seminar Proposal</option>
                 <option value="Seminar Hasil">Seminar Hasil</option>
                 <option value="Sidang Akhir">Sidang Akhir</option>
-              </select>
-
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white outline-none focus:border-indigo-600 cursor-pointer"
-              >
-                <option value="all">Semua Status</option>
-                <option value="diajukan">Diajukan</option>
-                <option value="dijadwalkan">Dijadwalkan</option>
-                <option value="selesai">Selesai</option>
-                <option value="dibatalkan">Dibatalkan</option>
               </select>
 
               <select
@@ -1211,14 +1166,13 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                   <th className="py-3 px-3 w-1/6">Jenis &amp; Ruangan</th>
                   <th className="py-3 px-3 w-1/6">Waktu Sidang</th>
                   <th className="py-3 px-3 w-1/5">Dewan Penguji</th>
-                  <th className="py-3 px-2 text-center w-28">Status</th>
                   <th className="py-3 px-3 text-center w-36">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
                 {filteredSchedules.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-400">
+                    <td colSpan={7} className="py-12 text-center text-slate-400">
                       <div className="max-w-xs mx-auto space-y-2">
                         <CalendarDays className="w-8 h-8 text-slate-300 mx-auto" />
                         <p className="text-xs font-semibold text-slate-600">Belum ada jadwal sidang yang sesuai.</p>
@@ -1349,26 +1303,6 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                           )}
                         </td>
 
-                        {/* Status */}
-                        <td className="py-3 px-2 text-center align-top">
-                          {isDiajukan ? (
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200">
-                              <Clock className="w-3 h-3 text-amber-600 shrink-0" />
-                              <span>Diajukan</span>
-                            </span>
-                          ) : isSelesai ? (
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                              <span>Selesai</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
-                              <CalendarDays className="w-3 h-3 text-blue-600 shrink-0" />
-                              <span>Dijadwalkan</span>
-                            </span>
-                          )}
-                        </td>
-
                         {/* Aksi */}
                         <td className="py-3 px-3 text-center align-top">
                           {isDiajukan ? (
@@ -1412,29 +1346,6 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                             </div>
                           ) : (
                             <div className="flex items-center justify-center space-x-1">
-                              {/* Tombol Selesai (Disable sampai tanggal sidang tiba) */}
-                              {isDateReached ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleMarkCompleted(sch)}
-                                  title="Tanggal sidang telah tiba. Klik untuk ubah status menjadi Selesai"
-                                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Selesai</span>
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled
-                                  title={`Tombol Selesai nonaktif sampai tanggal sidang tiba (${sch.tanggal ? new Date(sch.tanggal).toLocaleDateString('id-ID') : '-'})`}
-                                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-[10.5px] font-semibold cursor-not-allowed opacity-60 whitespace-nowrap"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Selesai</span>
-                                </button>
-                              )}
-
                               <button
                                 type="button"
                                 onClick={() => handleOpenDetail(sch)}
