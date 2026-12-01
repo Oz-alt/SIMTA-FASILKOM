@@ -7716,6 +7716,7 @@ export function AuthProvider({ children }) {
             role: 'mahasiswa',
             status: u.status || existing?.status || 'aktif',
             is_profile_completed: u.is_profile_completed === true || existing?.is_profile_completed === true,
+            status_manual: u.status_manual === true,
             created_at: u.created_at || existing?.created_at || new Date().toISOString()
           });
         }
@@ -7731,6 +7732,8 @@ export function AuthProvider({ children }) {
         let finalStatus = existing.status || 'nonaktif';
         if (existing.status === 'cuti' || existing.status === 'ditangguhkan') {
           finalStatus = existing.status;
+        } else if (existing.status_manual === true && existing.status === 'nonaktif') {
+          finalStatus = 'nonaktif';
         } else if (isCredActivated || isExplicitlyActivated) {
           finalStatus = 'aktif';
         } else if (existing.status === 'nonaktif') {
@@ -8141,11 +8144,18 @@ export function AuthProvider({ children }) {
   const updateMahasiswaAccount = async (idOrNim, updatedFields) => {
     const cleanKey = String(idOrNim).trim();
     const fieldsToApply = { ...updatedFields };
-    if (updatedFields.status === 'aktif') {
-      fieldsToApply.is_activated = true;
-      fieldsToApply.password_changed = true;
-    } else if (updatedFields.status === 'nonaktif') {
-      fieldsToApply.is_activated = false;
+    if (typeof updatedFields.status === 'string') {
+      const normalizedStatus = updatedFields.status.toLowerCase().replace(/[\s_-]+/g, '');
+      if (normalizedStatus === 'aktif') {
+        fieldsToApply.status = 'aktif';
+        fieldsToApply.is_activated = true;
+        fieldsToApply.password_changed = true;
+        fieldsToApply.status_manual = false;
+      } else if (normalizedStatus === 'nonaktif') {
+        fieldsToApply.status = 'nonaktif';
+        fieldsToApply.is_activated = false;
+        fieldsToApply.status_manual = true;
+      }
     }
 
     // 1. Update local storage registry
@@ -8156,7 +8166,7 @@ export function AuthProvider({ children }) {
         users[idx] = { ...users[idx], ...fieldsToApply, updated_at: new Date().toISOString() };
         localStorage.setItem('simta_registered_users', JSON.stringify(users));
       } else {
-        users.unshift({ id: cleanKey, nim: cleanKey, ...fieldsToApply, updated_at: new Date().toISOString() });
+        users.unshift({ id: cleanKey, nim: cleanKey, role: 'mahasiswa', ...fieldsToApply, updated_at: new Date().toISOString() });
         localStorage.setItem('simta_registered_users', JSON.stringify(users));
       }
     } catch (e) { }
@@ -8173,7 +8183,7 @@ export function AuthProvider({ children }) {
     // 3. Update Supabase profile if configured
     if (isSupabaseConfigured && supabase) {
       try {
-        const { status, password, ...supabasePayload } = fieldsToApply;
+        const { status, password, status_manual, ...supabasePayload } = fieldsToApply;
         if (Object.keys(supabasePayload).length > 0) {
           await supabase.from('profiles').update(supabasePayload).or(`id.eq.${cleanKey},nim.eq.${cleanKey}`);
         }
