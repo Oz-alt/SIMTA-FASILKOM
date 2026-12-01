@@ -57,7 +57,7 @@ class SimtaQueryController extends Controller
         $maybeSingle = (bool) ($validated['maybeSingle'] ?? false);
 
         try {
-            return match ($action) {
+            $response = match ($action) {
                 'select' => $this->handleSelect(
                     $table,
                     $tableColumns,
@@ -100,16 +100,20 @@ class SimtaQueryController extends Controller
                 'delete' => $this->handleDelete($table, $tableColumns, $filters),
             };
         } catch (\InvalidArgumentException $e) {
-            return response()->json([
+            $response = response()->json([
                 'data' => null,
                 'error' => ['message' => $e->getMessage()],
             ], 422);
         } catch (\Throwable $e) {
-            return response()->json([
+            $response = response()->json([
                 'data' => null,
                 'error' => ['message' => $e->getMessage()],
             ], 500);
         }
+
+        $response->headers->set('Alt-Svc', 'clear');
+
+        return $response;
     }
 
     /**

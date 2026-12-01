@@ -3363,7 +3363,8 @@ export function AuthProvider({ children }) {
     if (isSupabaseConfigured && supabase) {
 
       // 2a. Fetch all core SIMTA datasets live from Supabase PostgreSQL on mount
-      supabase.from('profiles').select('*')
+      const initialProfilesPromise = supabase.from('profiles').select('*');
+      initialProfilesPromise
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
             const cleaned = data.filter(p => {
@@ -3444,7 +3445,8 @@ export function AuthProvider({ children }) {
             }
           }
         });
-      supabase.from('student_advisors').select('*')
+      const initialStudentAdvisorsPromise = supabase.from('student_advisors').select('*');
+      initialStudentAdvisorsPromise
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
             setStudentAdvisors(prev => {
@@ -3682,10 +3684,11 @@ export function AuthProvider({ children }) {
 
         const syncDatasetsViaPolling = async (forceFull = false) => {
           if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
           if (!currentUserRef.current) return;
           if (pollInFlight) return;
           const nowAttemptMs = Date.now();
-          if (forceFull && (nowAttemptMs - lastPollAtMs) < 5000) return;
+          if (forceFull && (nowAttemptMs - lastPollAtMs) < 15000) return;
           pollInFlight = true;
           lastPollAtMs = nowAttemptMs;
 
@@ -3730,7 +3733,7 @@ export function AuthProvider({ children }) {
             }
 
             const nowTick = Date.now();
-            if (forceFull || (nowTick - lastSecondarySyncMs) >= 30000) {
+            if (forceFull || (nowTick - lastSecondarySyncMs) >= 90000) {
               lastSecondarySyncMs = nowTick;
 
               const [titlesRes, saRes, schedRes] = await Promise.all([
@@ -3800,7 +3803,7 @@ export function AuthProvider({ children }) {
           }
         };
 
-        const datasetPollTimer = setInterval(() => syncDatasetsViaPolling(false), 15000);
+        const datasetPollTimer = setInterval(() => syncDatasetsViaPolling(false), 20000);
         if (typeof window !== 'undefined') {
           window.addEventListener('focus', handlePollingVisibility);
         }
@@ -3843,10 +3846,10 @@ export function AuthProvider({ children }) {
             return;
           }
 
-          // Baris lama hanya menyimpan profile_id; lengkapi dari profiles & student_advisors.
+          // Baris lama hanya menyimpan profile_id; pakai ulang hasil fetch mount untuk hindari query ganda.
           const [{ data: profileRows }, { data: advisorRows }] = await Promise.all([
-            supabase.from('profiles').select('id,nim,nip,nama,kelas,prodi'),
-            supabase.from('student_advisors').select('*')
+            initialProfilesPromise,
+            initialStudentAdvisorsPromise
           ]);
 
           const enriched = rows.map(row => enrichThesisTitleRecord(row, profileRows || [], advisorRows || []));

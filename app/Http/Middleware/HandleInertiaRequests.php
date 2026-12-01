@@ -40,6 +40,7 @@ class HandleInertiaRequests extends Middleware
         }
 
         $response->headers->set('Access-Control-Expose-Headers', 'X-Inertia, X-Inertia-Version, X-Inertia-Location');
+        $response->headers->set('Alt-Svc', 'clear');
 
         return $response;
     }

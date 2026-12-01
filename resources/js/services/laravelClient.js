@@ -15,6 +15,228 @@ const buildQueryHeaders = (isJson = true) => {
   return headers;
 };
 
+const DEFAULT_QUERY_TIMEOUT_MS = 15000;
+
+const buildRetryUrl = (baseUrl, attempt) => {
+  if (attempt <= 0) {
+    return baseUrl;
+  }
+  const separator = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${separator}_r=${attempt}&_t=${Date.now()}`;
+};
+
+const parsePostApiResponse = (status, ok, rawText) => {
+  let json = null;
+  if (rawText) {
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      json = null;
+    }
+  }
+
+  if (!ok) {
+    const strippedText = rawText
+      ? rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
+      : '';
+    const errObj = json?.error || {
+      status,
+      message: json?.message || strippedText || `HTTP ${status}`,
+    };
+    if (typeof errObj === 'object' && errObj !== null && !errObj.status) {
+      errObj.status = status;
+    }
+
+    const isTransientHttp =
+      status === 408 ||
+      status === 429 ||
+      status === 502 ||
+      status === 503 ||
+      status === 504 ||
+      (status >= 500 && !json);
+
+    return {
+      ok: false,
+      isTransientHttp,
+      result: { data: null, error: errObj },
+    };
+  }
+
+  if (json && typeof json === 'object' && ('data' in json || 'error' in json)) {
+    return {
+      ok: true,
+      isTransientHttp: false,
+      result: {
+        data: json.data ?? null,
+        error: json.error ?? null,
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    isTransientHttp: false,
+    result: { data: json, error: null },
+  };
+};
+
+const sendPostViaFetch = async (url, headers, bodyText, timeoutMs = DEFAULT_QUERY_TIMEOUT_MS) => {
+  if (typeof fetch !== 'function') {
+    throw new TypeError('Fetch API tidak tersedia.');
+  }
+
+  let timeoutId = null;
+  try {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    if (controller) {
+      timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    }
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      body: bodyText,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+
+    const rawText = await response.text().catch(() => '');
+    return {
+      status: response.status,
+      ok: response.ok,
+      rawText,
+    };
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+  }
+};
+
+const sendPostViaXhr = (url, headers, bodyText, timeoutMs = DEFAULT_QUERY_TIMEOUT_MS) =>
+  new Promise((resolve, reject) => {
+    if (typeof XMLHttpRequest !== 'function') {
+      reject(new TypeError('XMLHttpRequest tidak tersedia.'));
+      return;
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.withCredentials = true;
+    xhr.timeout = timeoutMs;
+
+    if (headers && typeof headers === 'object') {
+      Object.entries(headers).forEach(([key, value]) => {
+        try {
+          if (key && value !== undefined && value !== null) {
+            xhr.setRequestHeader(key, String(value));
+          }
+        } catch {
+          // Abaikan header yang dilarang disetel browser
+        }
+      });
+    }
+
+    xhr.onload = () => {
+      if (xhr.status === 0) {
+        reject(new TypeError('Failed to fetch'));
+        return;
+      }
+      resolve({
+        status: xhr.status,
+        ok: xhr.status >= 200 && xhr.status < 300,
+        rawText: typeof xhr.responseText === 'string' ? xhr.responseText : '',
+      });
+    };
+
+    xhr.ontimeout = () => {
+      const timeoutErr = new Error('Request timeout');
+      timeoutErr.name = 'AbortError';
+      reject(timeoutErr);
+    };
+
+    xhr.onerror = () => {
+      reject(new TypeError('Failed to fetch'));
+    };
+
+    xhr.onabort = () => {
+      const abortErr = new Error('Request aborted');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+    };
+
+    try {
+      xhr.send(bodyText);
+    } catch (err) {
+      reject(err);
+    }
+  });
+
+const executePostWithRetry = async ({
+  url,
+  headers,
+  bodyText,
+  maxAttempts,
+  timeoutMs = DEFAULT_QUERY_TIMEOUT_MS,
+}) => {
+  const hasFetch = typeof fetch === 'function';
+  const hasXhr = typeof XMLHttpRequest === 'function';
+
+  if (!hasFetch && !hasXhr) {
+    return { data: null, error: { message: 'Fetch API tidak tersedia.' } };
+  }
+
+  let forceXhrFallback = !hasFetch && hasXhr;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const requestUrl = buildRetryUrl(url, attempt);
+    const useXhr = hasXhr && (forceXhrFallback || (attempt >= 1 && attempt % 2 === 1));
+
+    try {
+      const rawResponse = useXhr
+        ? await sendPostViaXhr(requestUrl, headers, bodyText, timeoutMs)
+        : await sendPostViaFetch(requestUrl, headers, bodyText, timeoutMs);
+
+      const parsed = parsePostApiResponse(rawResponse.status, rawResponse.ok, rawResponse.rawText);
+
+      if (!parsed.ok && parsed.isTransientHttp && attempt < maxAttempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
+        continue;
+      }
+
+      return parsed.result;
+    } catch (err) {
+      const isAbort = err?.name === 'AbortError';
+      const switchedToXhr = !useXhr && !isAbort && hasXhr;
+      if (switchedToXhr) {
+        forceXhrFallback = true;
+      }
+
+      if (attempt < maxAttempts - 1) {
+        const delayMs = switchedToXhr ? 250 : 900 * (attempt + 1);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+
+      return {
+        data: null,
+        error: {
+          code: isAbort ? 'ETIMEDOUT' : 'ENETUNREACH',
+          message: isAbort
+            ? 'Koneksi ke server database timeout (>15 detik).'
+            : (err?.message || 'Koneksi ke server Laravel gagal.'),
+        },
+      };
+    }
+  }
+
+  return {
+    data: null,
+    error: { message: 'Koneksi ke server Laravel gagal.' },
+  };
+};
+
 // Batasi konkurensi query READ (select) per tab agar halaman tidak membanjiri
 // PHP worker shared hosting dengan 10+ request sekaligus; operasi WRITE tetap prioritas.
 const MAX_CONCURRENT_SELECTS = 2;
@@ -149,7 +371,11 @@ class LaravelQueryBuilder {
   }
 
   async _execute() {
-    if (typeof window === 'undefined' && typeof fetch !== 'function') {
+    if (
+      typeof window === 'undefined' &&
+      typeof fetch !== 'function' &&
+      typeof XMLHttpRequest !== 'function'
+    ) {
       return { data: null, error: { message: 'Fetch API tidak tersedia.' } };
     }
 
@@ -168,99 +394,17 @@ class LaravelQueryBuilder {
     };
 
     const isWriteRetryable = this._action === 'update' || this._action === 'upsert';
-    const maxAttempts = isWriteRetryable ? 3 : this._action === 'select' ? 2 : 1;
+    const maxAttempts = isWriteRetryable ? 4 : this._action === 'select' ? 3 : 1;
 
-    return runWithSelectConcurrency(this._action, async () => {
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        let timeoutId = null;
-        try {
-          const controller = typeof AbortController === 'function' ? new AbortController() : null;
-          if (controller) {
-            timeoutId = setTimeout(() => controller.abort(), 15000);
-          }
-
-          const response = await fetch('/api/simta/query', {
-            method: 'POST',
-            headers: buildQueryHeaders(true),
-            credentials: 'same-origin',
-            cache: 'no-store',
-            body: JSON.stringify(body),
-            ...(controller ? { signal: controller.signal } : {}),
-          });
-
-          const rawText = await response.text().catch(() => '');
-          let json = null;
-          if (rawText) {
-            try {
-              json = JSON.parse(rawText);
-            } catch {
-              json = null;
-            }
-          }
-
-          if (!response.ok) {
-            const strippedText = rawText
-              ? rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
-              : '';
-            const errObj = json?.error || {
-              status: response.status,
-              message: json?.message || strippedText || `HTTP ${response.status}`,
-            };
-            if (typeof errObj === 'object' && errObj !== null && !errObj.status) {
-              errObj.status = response.status;
-            }
-
-            const isTransientHttp =
-              response.status === 408 ||
-              response.status === 429 ||
-              response.status === 502 ||
-              response.status === 503 ||
-              response.status === 504 ||
-              (response.status >= 500 && !json);
-
-            if (isTransientHttp && attempt < maxAttempts - 1) {
-              await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
-              continue;
-            }
-
-            return { data: null, error: errObj };
-          }
-
-          if (json && typeof json === 'object' && ('data' in json || 'error' in json)) {
-            return {
-              data: json.data ?? null,
-              error: json.error ?? null,
-            };
-          }
-
-          return { data: json, error: null };
-        } catch (err) {
-          const isAbort = err?.name === 'AbortError';
-          if (attempt < maxAttempts - 1) {
-            await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
-            continue;
-          }
-          return {
-            data: null,
-            error: {
-              code: isAbort ? 'ETIMEDOUT' : 'ENETUNREACH',
-              message: isAbort
-                ? 'Koneksi ke server database timeout (>15 detik).'
-                : (err?.message || 'Koneksi ke server Laravel gagal.'),
-            },
-          };
-        } finally {
-          if (timeoutId !== null) {
-            clearTimeout(timeoutId);
-          }
-        }
-      }
-
-      return {
-        data: null,
-        error: { message: 'Koneksi ke server Laravel gagal.' },
-      };
-    });
+    return runWithSelectConcurrency(this._action, () =>
+      executePostWithRetry({
+        url: '/api/simta/query',
+        headers: buildQueryHeaders(true),
+        bodyText: JSON.stringify(body),
+        maxAttempts,
+        timeoutMs: DEFAULT_QUERY_TIMEOUT_MS,
+      })
+    );
   }
 
   then(onFulfilled, onRejected) {

@@ -275,6 +275,7 @@ class SimtaApiEndpointsTest extends TestCase
         ]);
 
         $updateRes->assertOk();
+        $updateRes->assertHeader('Alt-Svc', 'clear');
         $this->assertSame([['id' => 'cons-review-1']], $updateRes->json('data'));
 
         $row = DB::table('thesis_consultations')->where('id', 'cons-review-1')->first();

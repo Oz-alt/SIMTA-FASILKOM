@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 class SimtaTableSchema
@@ -118,14 +119,67 @@ class SimtaTableSchema
     }
 
     /**
+     * Per-process cached table column listings keyed by table name.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private static array $columnCache = [];
+
+    /**
+     * Clear cached schema column listings (useful for tests or schema migrations).
+     */
+    public static function clearColumnCache(): void
+    {
+        self::$columnCache = [];
+    }
+
+    /**
      * Return cached column list for a SIMTA table.
      *
      * @return array<int, string>
      */
     public static function columnsFor(string $table): array
     {
+        if (app()->runningUnitTests()) {
+            try {
+                return Schema::getColumnListing($table);
+            } catch (\Throwable) {
+                return [];
+            }
+        }
+
+        if (isset(self::$columnCache[$table])) {
+            return self::$columnCache[$table];
+        }
+
         try {
-            return Schema::getColumnListing($table);
+            $cacheStore = Cache::store('file');
+            $cacheKey = "simta_schema_cols_{$table}";
+            $cached = $cacheStore->get($cacheKey);
+            if (is_array($cached) && count($cached) > 0) {
+                self::$columnCache[$table] = $cached;
+
+                return $cached;
+            }
+
+            $columns = Schema::getColumnListing($table);
+            if (count($columns) > 0) {
+                $cacheStore->put($cacheKey, $columns, 300);
+                self::$columnCache[$table] = $columns;
+            }
+
+            return $columns;
+        } catch (\Throwable) {
+            // Fallback ke pembacaan langsung bila file cache tidak writable
+        }
+
+        try {
+            $columns = Schema::getColumnListing($table);
+            if (count($columns) > 0) {
+                self::$columnCache[$table] = $columns;
+            }
+
+            return $columns;
         } catch (\Throwable) {
             return [];
         }
