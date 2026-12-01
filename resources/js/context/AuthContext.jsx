@@ -105,14 +105,18 @@ import {
   normalizeDefenseScheduleStatus,
   getPrimaryStudentDefenseSchedule
 } from '../lib/defenseScheduleUtils.js';
+import {
+  normalizeSessionRole,
+  getTabSessionOwner,
+  setTabSessionOwner,
+  clearTabSessionOwner,
+  getStoredActiveUser,
+  detectTabSessionMismatch
+} from '../lib/sessionIsolation.js';
 
 const VALID_SIMTA_ROLES = new Set(['mahasiswa', 'dosen', 'kaprodi', 'admin']);
 
-export const normalizeUserRole = (role) => {
-  const raw = String(role || '').toLowerCase().trim();
-  const normalized = raw === 'admin_sarana' ? 'admin' : raw;
-  return VALID_SIMTA_ROLES.has(normalized) ? normalized : '';
-};
+export const normalizeUserRole = (role) => normalizeSessionRole(role);
 
 const syncServerSimtaSession = async (identifier, password) => {
   if (typeof window === 'undefined' || !window.axios) {
@@ -130,7 +134,7 @@ const syncServerSimtaSession = async (identifier, password) => {
   } catch (err) {
     if (err?.response?.status === 419) {
       try {
-        await window.axios.get('/login');
+        await window.axios.get('/');
         const retryRes = await window.axios.post('/simta-session/login', payload);
         return retryRes?.data?.user || null;
       } catch (retryErr) {
@@ -989,12 +993,31 @@ export function AuthProvider({ children }) {
   // Current active user & auth state
   const [currentUser, setCurrentUserState] = useState(getSavedUser);
   const [isAuthenticated, setIsAuthenticated] = useState(() => !!getSavedUser());
+  const [sessionConflict, setSessionConflict] = useState(null);
+  const [consultationsHydrated, setConsultationsHydrated] = useState(!isSupabaseConfigured || !supabase);
 
   // Ref to always hold fresh currentUser inside async callbacks / WebSocket listeners
   const currentUserRef = useRef(currentUser);
+  const sessionConflictRef = useRef(sessionConflict);
   useEffect(() => {
     currentUserRef.current = currentUser;
   }, [currentUser]);
+  useEffect(() => {
+    sessionConflictRef.current = sessionConflict;
+  }, [sessionConflict]);
+
+  const clearSessionConflict = () => {
+    sessionConflictRef.current = null;
+    setSessionConflict(null);
+  };
+
+  const reportSessionConflict = (conflict) => {
+    if (!conflict) return;
+    sessionConflictRef.current = conflict;
+    setSessionConflict(conflict);
+    setActiveRealtimeAlert(null);
+    setLatestRealtimeNotif(null);
+  };
 
   // Setter helper that syncs state with localStorage (without persisting plaintext/hash secrets)
   const setCurrentUser = (user) => {
@@ -1024,11 +1047,23 @@ export function AuthProvider({ children }) {
 
   // Reconcile client auth state against authoritative server session props
   const syncSessionWithServerUser = (serverSimtaUser, serverBreezeUser = null) => {
+    const tabOwner = getTabSessionOwner();
+
     if (serverSimtaUser && typeof serverSimtaUser === 'object') {
       const serverRole = normalizeUserRole(serverSimtaUser.role);
       if (!serverRole) {
         setCurrentUser(null);
         return;
+      }
+
+      if (tabOwner) {
+        const mismatch = detectTabSessionMismatch(tabOwner, { ...serverSimtaUser, role: serverRole });
+        if (mismatch) {
+          reportSessionConflict(mismatch);
+          return;
+        }
+      } else {
+        setTabSessionOwner({ ...serverSimtaUser, role: serverRole });
       }
 
       const active = currentUserRef.current;
@@ -1044,6 +1079,14 @@ export function AuthProvider({ children }) {
     }
 
     if (!serverBreezeUser && currentUserRef.current) {
+      if (tabOwner) {
+        reportSessionConflict({
+          expectedRole: tabOwner.role,
+          actualRole: 'guest',
+          actualName: '',
+        });
+        return;
+      }
       setCurrentUser(null);
     }
   };
@@ -1767,8 +1810,22 @@ export function AuthProvider({ children }) {
     } catch { }
   }, [soundEnabled]);
 
+  const hasActiveSessionConflict = () => {
+    if (sessionConflictRef.current) return true;
+    const tabOwner = getTabSessionOwner();
+    const storedUser = getStoredActiveUser();
+    if (tabOwner && storedUser) {
+      const mismatch = detectTabSessionMismatch(tabOwner, storedUser);
+      if (mismatch) {
+        reportSessionConflict(mismatch);
+        return true;
+      }
+    }
+    return false;
+  };
+
   const triggerRealtimeAlert = (alertData, dedupKey = null) => {
-    if (!realtimeNotifEnabledRef.current) return false;
+    if (!realtimeNotifEnabledRef.current || hasActiveSessionConflict()) return false;
     if (dedupKey && !shouldTriggerRealtimeEvent(seenRealtimeEventsRef.current, dedupKey)) {
       return false;
     }
@@ -1793,7 +1850,7 @@ export function AuthProvider({ children }) {
   const [latestRealtimeNotif, setLatestRealtimeNotif] = useState(null);
   const dismissRealtimeNotif = () => setLatestRealtimeNotif(null);
   const triggerRealtimeToast = (notifItem, dedupKey = null) => {
-    if (!realtimeNotifEnabledRef.current || !notifItem) return false;
+    if (!realtimeNotifEnabledRef.current || !notifItem || hasActiveSessionConflict()) return false;
     const effectiveKey = dedupKey || (notifItem.id ? `toast:${notifItem.id}` : null);
     if (effectiveKey && !shouldTriggerRealtimeEvent(seenRealtimeEventsRef.current, effectiveKey)) {
       return false;
@@ -3478,6 +3535,7 @@ export function AuthProvider({ children }) {
                 try { localStorage.setItem('simta_notifications', JSON.stringify(cleaned)); } catch { }
                 return cleaned;
               });
+              setConsultationsHydrated(true);
               return;
             }
             const parsedList = data.map(remoteItem => parseConsultationItem(remoteItem));
@@ -3590,6 +3648,10 @@ export function AuthProvider({ children }) {
               }
             }
           }
+          setConsultationsHydrated(true);
+        })
+        .catch(() => {
+          setConsultationsHydrated(true);
         });
 
       // Sinkronisasi AJAX polling lintas perangkat untuk data real-time (pengganti WebSocket Supabase)
@@ -4600,9 +4662,21 @@ export function AuthProvider({ children }) {
     }
   };
 
-  // Cross-tab synchronization for consultations and notifications
+  // Cross-tab synchronization for consultations, notifications, and active session isolation
   useEffect(() => {
     const handleStorageChange = (e) => {
+      if (e.key === 'simta_active_user') {
+        const tabOwner = getTabSessionOwner();
+        if (!tabOwner) return;
+        try {
+          const parsedUser = e.newValue ? JSON.parse(e.newValue) : null;
+          const mismatch = detectTabSessionMismatch(tabOwner, parsedUser);
+          if (mismatch) {
+            reportSessionConflict(mismatch);
+          }
+        } catch {}
+        return;
+      }
       if (e.key === 'simta_consultations' && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue);
@@ -5066,6 +5140,8 @@ export function AuthProvider({ children }) {
             ...resolvedUserObj,
             role: canonicalRole,
           };
+      setTabSessionOwner(mergedUser);
+      clearSessionConflict();
       setCurrentUser(mergedUser);
       return redirectPath;
     };
@@ -5604,6 +5680,8 @@ export function AuthProvider({ children }) {
     }
 
     MOCK_USERS.unshift(newStudentUser);
+    setTabSessionOwner(newStudentUser);
+    clearSessionConflict();
     setCurrentUser(newStudentUser);
 
     return { success: true, redirectPath };
@@ -5616,6 +5694,8 @@ export function AuthProvider({ children }) {
       }
     } catch {}
     resetCredentialCache();
+    clearTabSessionOwner();
+    clearSessionConflict();
     localStorage.removeItem('simta_active_user');
     currentUserRef.current = null;
     setCurrentUserState(null);
@@ -10164,7 +10244,11 @@ export function AuthProvider({ children }) {
       setSoundEnabled,
       playNotificationSound,
       minSessionsRequirement,
-      updateMinSessionsRequirement
+      updateMinSessionsRequirement,
+      sessionConflict,
+      clearSessionConflict,
+      reportSessionConflict,
+      consultationsHydrated
     }}>
       {children}
     </AuthContext.Provider>

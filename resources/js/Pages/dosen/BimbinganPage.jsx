@@ -3,6 +3,7 @@ import { usePage, router } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
+import PencilLoader from '../../Components/common/PencilLoader.jsx';
 import { Eye } from 'lucide-react';
 import {
   buildAdvisorNameMap,
@@ -13,7 +14,7 @@ import {
 } from '../../lib/consultationUtils.js';
 
 export default function BimbinganPage() {
-  const { currentUser, advisors, studentAdvisors, consultations, thesisTitles, reviewConsultation, notifications, markNotificationAsRead, minSessionsRequirement } = useAuth();
+  const { currentUser, advisors, studentAdvisors, consultations, consultationsHydrated, thesisTitles, reviewConsultation, notifications, markNotificationAsRead, minSessionsRequirement } = useAuth();
   const { url } = usePage();
 
   const advisorNameMap = useMemo(
@@ -617,7 +618,11 @@ export default function BimbinganPage() {
         </div>
 
         {/* REKAP CATATAN BIMBINGAN: TABEL BERSIH (Desktop) & DAFTAR KARTU (Mobile) */}
-        {studentConsultations.length === 0 ? (
+        {!consultationsHydrated && studentConsultations.length === 0 ? (
+          <div className="py-12 px-6 bg-slate-50/50">
+            <PencilLoader size="sm" label="Memuat catatan bimbingan mahasiswa..." />
+          </div>
+        ) : studentConsultations.length === 0 ? (
           <div className="text-center py-16 px-6 bg-slate-50/50">
             <h3 className="text-sm font-semibold text-slate-800">
               Belum Ada Catatan Bimbingan

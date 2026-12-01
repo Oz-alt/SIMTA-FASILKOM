@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { formatDefenseScheduleDate, formatDefenseTimeRange } from '../../lib/defenseScheduleUtils.js';
+import {
+  normalizeSessionRole,
+  sanitizeUrlForRole,
+  getTabSessionOwner,
+  getStoredActiveUser,
+  detectTabSessionMismatch
+} from '../../lib/sessionIsolation.js';
 import { 
   BellRing, 
   GraduationCap, 
@@ -22,7 +29,8 @@ export default function RealtimeNotificationToast() {
     latestRealtimeNotif, 
     activeRealtimeAlert,
     dismissRealtimeNotif, 
-    markNotificationAsRead 
+    markNotificationAsRead,
+    reportSessionConflict
   } = useAuth();
 
   const [progress, setProgress] = useState(100);
@@ -60,7 +68,8 @@ export default function RealtimeNotificationToast() {
   if (!latestRealtimeNotif || activeRealtimeAlert) return null;
 
   const notif = latestRealtimeNotif;
-  const userRole = currentUser?.role || 'mahasiswa';
+  const userRole = normalizeSessionRole(currentUser?.role);
+  if (!userRole) return null;
 
   // Check relevance to active user
   const isMahasiswa = userRole === 'mahasiswa';
@@ -100,22 +109,30 @@ export default function RealtimeNotificationToast() {
   if (isKaprodi && isBimbingan) return null;
   const isThesisTitleForDosen = !isBimbingan && !isDefense && isDosen;
 
-  // Target navigation URL
-  let targetUrl = notif.action_url;
-  if (!targetUrl) {
-    if (isBimbingan) {
-      const nim = notif.mhs_nim || notif.recipient_nim || notif.student_nim || '';
-      targetUrl = nim ? `/dosen/validasi?nim=${nim}` : '/dosen/validasi';
-    } else if (isDefense) {
-      targetUrl = isMahasiswa ? '/dashboard' : (isDosen ? '/dosen/jadwal-sidang' : '/kaprodi/defense-schedules');
-    } else if (isThesisTitleForDosen) {
-      targetUrl = '/dosen/validasi-judul';
-    } else {
-      targetUrl = notif.related_id ? `/kaprodi/titles/${notif.related_id}` : '/kaprodi/titles';
-    }
+  // Target navigation URL (dikunci sesuai peran pengguna aktif)
+  let rawTargetUrl = notif.action_url;
+  let fallbackUrl = '/';
+  if (isBimbingan) {
+    const nim = notif.mhs_nim || notif.recipient_nim || notif.student_nim || '';
+    fallbackUrl = isMahasiswa ? '/thesis/consultations' : (nim ? `/dosen/validasi?nim=${nim}` : '/dosen/validasi');
+  } else if (isDefense) {
+    fallbackUrl = isMahasiswa ? '/dashboard' : (isDosen ? '/dosen/jadwal-sidang' : '/kaprodi/defense-schedules');
+  } else if (isThesisTitleForDosen) {
+    fallbackUrl = '/dosen/rekap';
+  } else {
+    fallbackUrl = isKaprodi ? (notif.related_id ? `/kaprodi/titles/${notif.related_id}` : '/kaprodi/titles') : undefined;
   }
+  const targetUrl = sanitizeUrlForRole(rawTargetUrl || fallbackUrl, userRole, fallbackUrl);
 
   const handleReviewNow = () => {
+    const tabOwner = getTabSessionOwner();
+    const storedUser = getStoredActiveUser();
+    const mismatch = detectTabSessionMismatch(tabOwner, storedUser);
+    if (mismatch) {
+      dismissRealtimeNotif();
+      reportSessionConflict?.(mismatch);
+      return;
+    }
     if (notif.id) {
       markNotificationAsRead(notif.id);
     }

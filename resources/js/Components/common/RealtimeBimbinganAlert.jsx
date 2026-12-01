@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import {
+  normalizeSessionRole,
+  sanitizeUrlForRole,
+  getTabSessionOwner,
+  getStoredActiveUser,
+  detectTabSessionMismatch
+} from '../../lib/sessionIsolation.js';
 import { 
   CheckCircle2, 
   AlertCircle, 
@@ -16,7 +23,7 @@ import {
 } from 'lucide-react';
 
 export default function RealtimeBimbinganAlert() {
-  const { activeRealtimeAlert, dismissRealtimeAlert, currentUser } = useAuth();
+  const { activeRealtimeAlert, dismissRealtimeAlert, currentUser, reportSessionConflict } = useAuth();
   const [progress, setProgress] = useState(100);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -64,31 +71,52 @@ export default function RealtimeBimbinganAlert() {
     action_url
   } = activeRealtimeAlert;
 
-  const isDosenView = Boolean(isDosenAlert || (currentUser?.role === 'dosen' && mhs_nama));
+  const activeRole = normalizeSessionRole(currentUser?.role);
+  if (!activeRole) return null;
+
+  const isDosenView = activeRole === 'dosen' || Boolean(isDosenAlert && activeRole !== 'mahasiswa');
+  if (isDosenAlert && activeRole === 'mahasiswa') return null;
 
   const isApproved = status === 'disetujui' || jenis_revisi === 'Diterima';
   const isMayor = jenis_revisi === 'Mayor';
   const isMinor = jenis_revisi === 'Minor';
   const isDitolak = status === 'ditolak' || jenis_revisi === 'Ditolak';
 
+  const guardTabBeforeNavigate = () => {
+    const tabOwner = getTabSessionOwner();
+    const storedUser = getStoredActiveUser();
+    const mismatch = detectTabSessionMismatch(tabOwner, storedUser);
+    if (mismatch) {
+      dismissRealtimeAlert();
+      reportSessionConflict?.(mismatch);
+      return false;
+    }
+    return true;
+  };
+
   const handleOpenAction = () => {
+    if (!guardTabBeforeNavigate()) return;
     dismissRealtimeAlert();
-    if (isDosenView) {
-      const targetUrl = (action_url && !action_url.endsWith('/dosen/bimbingan')) 
-        ? action_url 
-        : (mhs_nim ? `/dosen/validasi?nim=${mhs_nim}` : '/dosen/monitoring');
-      router.visit(targetUrl);
-    } else {
+    if (activeRole === 'dosen' || isDosenView) {
+      const fallbackDosenUrl = mhs_nim ? `/dosen/validasi?nim=${mhs_nim}` : '/dosen/monitoring';
+      const rawUrl = (action_url && !action_url.endsWith('/dosen/bimbingan')) ? action_url : fallbackDosenUrl;
+      router.visit(sanitizeUrlForRole(rawUrl, activeRole, fallbackDosenUrl));
+    } else if (activeRole === 'mahasiswa') {
       router.visit('/thesis/consultations');
+    } else {
+      router.visit(sanitizeUrlForRole(action_url, activeRole));
     }
   };
 
   const handleOpenSecondary = () => {
+    if (!guardTabBeforeNavigate()) return;
     dismissRealtimeAlert();
-    if (isDosenView) {
+    if (activeRole === 'dosen' || isDosenView) {
       router.visit('/dosen/monitoring');
-    } else {
+    } else if (activeRole === 'mahasiswa') {
       router.visit('/thesis/consultations/card');
+    } else {
+      router.visit(sanitizeUrlForRole('', activeRole));
     }
   };
 

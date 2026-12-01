@@ -27,6 +27,13 @@ import {
   Inbox
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../../services/supabase.js';
+import {
+  sanitizeUrlForRole,
+  getDefaultDashboardForRole,
+  getTabSessionOwner,
+  getStoredActiveUser,
+  detectTabSessionMismatch
+} from '../../lib/sessionIsolation.js';
 
 import unsriLogo from '../../assets/photo/unsri logo.png';
 
@@ -78,7 +85,8 @@ export default function Navbar() {
     thesisRepositories = [],
     getAllMahasiswaAccounts,
     markAllNotificationsAsRead, 
-    markNotificationAsRead 
+    markNotificationAsRead,
+    reportSessionConflict
   } = useAuth();
   const { url } = usePage();
   const [showNotif, setShowNotif] = useState(false);
@@ -705,7 +713,19 @@ export default function Navbar() {
 
   const handleNotificationClick = (n) => {
     setShowNotif(false);
+    const tabOwner = getTabSessionOwner();
+    const storedUser = getStoredActiveUser();
+    const mismatch = detectTabSessionMismatch(tabOwner, storedUser);
+    if (mismatch) {
+      reportSessionConflict?.(mismatch);
+      return;
+    }
+
     handleMarkSingleAsRead(n.id, n);
+
+    const navigateSafe = (targetUrl, fallbackUrl = null) => {
+      router.visit(sanitizeUrlForRole(targetUrl, userRole, fallbackUrl || getDefaultDashboardForRole(userRole)));
+    };
 
     // Arahkan dosen langsung ke validasi bimbingan mahasiswa yang bersangkutan atau ke progres monitoring
     if (userRole === 'dosen') {
@@ -713,6 +733,7 @@ export default function Navbar() {
                           n.related_type === 'consultation' || 
                           n.related_type === 'bimbingan_status' || 
                           n.related_type === 'bimbingan_reminder' || 
+                          n.related_type === 'bimbingan_cadence_reminder' ||
                           (n.action_url && (n.action_url.includes('/dosen/bimbingan') || n.action_url.includes('/dosen/validasi')));
 
       if (isBimbingan) {
@@ -723,15 +744,15 @@ export default function Navbar() {
                            (n.message ? n.message.match(/\((\d{8,})\)/)?.[1] : null);
 
         if (studentNim) {
-          router.visit(`/dosen/validasi?nim=${studentNim}`);
+          navigateSafe(`/dosen/validasi?nim=${studentNim}`, '/dosen/monitoring');
           return;
         }
-        router.visit('/dosen/monitoring');
+        navigateSafe('/dosen/monitoring', '/dosen/monitoring');
         return;
       }
 
       if (n.related_type === 'defense_schedule' || n.related_type === 'defense') {
-        router.visit('/dosen/jadwal-sidang');
+        navigateSafe('/dosen/jadwal-sidang', '/dosen/jadwal-sidang');
         return;
       }
 
@@ -741,48 +762,45 @@ export default function Navbar() {
         n.related_type === 'similarity_warning' ||
         (n.action_url && (n.action_url.includes('/kaprodi/titles') || n.action_url.includes('/dosen/validasi-judul')))
       ) {
-        router.visit('/dosen/rekap');
+        navigateSafe('/dosen/rekap', '/dosen/rekap');
         return;
       }
+
+      navigateSafe(n.action_url || '/dosen/dashboard', '/dosen/dashboard');
+      return;
     }
 
-    // 1. Prioritaskan action_url langsung jika ada
+    // 1. Prioritaskan action_url langsung jika ada (tetap diisolasi sesuai role)
     if (n.action_url) {
-      router.visit(n.action_url);
+      navigateSafe(n.action_url);
       return;
     }
 
     // 2. Notifikasi jadwal sidang
     if (n.related_type === 'defense_schedule' || n.related_type === 'defense') {
       if (userRole === 'mahasiswa') {
-        router.visit('/dashboard');
-      } else if (userRole === 'dosen') {
-        router.visit('/dosen/jadwal-sidang');
+        navigateSafe('/dashboard', '/dashboard');
       } else if (userRole === 'kaprodi' || userRole === 'admin') {
-        router.visit('/kaprodi/defense-schedules');
+        navigateSafe('/kaprodi/defense-schedules');
       }
       return;
     }
 
     // 3. Notifikasi bimbingan / konsultasi
     if (n.related_type === 'consultation' || n.related_type === 'bimbingan_status' || n.related_type === 'bimbingan_reminder') {
-      router.visit('/thesis/consultations');
+      navigateSafe('/thesis/consultations');
       return;
     }
 
     // 4. Judul TA
     if (n.related_id && (n.related_type === 'thesis_title' || n.related_type === 'thesis_title_revised')) {
-      if (userRole === 'dosen') {
-        router.visit('/dosen/rekap');
-      } else {
-        router.visit(`/kaprodi/titles/${n.related_id}`);
-      }
+      navigateSafe(`/kaprodi/titles/${n.related_id}`);
       return;
     }
 
     // 5. Booking
     if (n.related_type === 'booking') {
-      router.visit('/booking/status');
+      navigateSafe('/booking/status');
       return;
     }
   };

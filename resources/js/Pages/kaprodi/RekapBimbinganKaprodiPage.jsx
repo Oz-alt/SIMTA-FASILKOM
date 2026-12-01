@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import PencilLoader from '../../Components/common/PencilLoader.jsx';
 import { 
   ClipboardList, 
   Search, 
@@ -770,9 +771,8 @@ export default function RekapBimbinganKaprodiPage() {
 
   if (!currentUser) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-3">
-        <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
-        <p className="text-sm font-medium text-slate-600">Memuat data Rekap Bimbingan...</p>
+      <div className="flex flex-col items-center justify-center min-h-[50vh]">
+        <PencilLoader size="sm" label="Memuat data Rekap Bimbingan..." />
       </div>
     );
   }
@@ -1072,11 +1072,8 @@ export default function RekapBimbinganKaprodiPage() {
               <tbody className="divide-y divide-slate-100">
                 {isLoading ? (
                   <tr>
-                    <td colSpan="8" className="px-4 py-16 text-center">
-                      <div className="flex flex-col items-center justify-center space-y-2">
-                        <Loader2 className="w-6 h-6 text-indigo-600 animate-spin" />
-                        <span className="text-xs font-semibold text-slate-500">Memuat data bimbingan...</span>
-                      </div>
+                    <td colSpan="8" className="px-4 py-12 text-center">
+                      <PencilLoader size="sm" label="Memuat data bimbingan..." />
                     </td>
                   </tr>
                 ) : paginatedData.length === 0 ? (

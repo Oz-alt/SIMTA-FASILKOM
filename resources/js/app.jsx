@@ -6,6 +6,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { AuthProvider } from './context/AuthContext.jsx';
 import SmoothScrollLenis from './Components/common/SmoothScrollLenis.jsx';
+import GlobalPageLoader from './Components/common/GlobalPageLoader.jsx';
 import AppLayout from './Components/layout/AppLayout.jsx';
 import AuthLayout from './Layouts/AuthLayout.jsx';
 import ErrorBoundary from './Components/common/ErrorBoundary.jsx';
@@ -70,13 +71,22 @@ createInertiaApp({
             <ErrorBoundary>
                 <AuthProvider>
                     <SmoothScrollLenis>
+                        <GlobalPageLoader />
                         <App {...props} />
                     </SmoothScrollLenis>
                 </AuthProvider>
             </ErrorBoundary>
         );
+
+        try {
+            const bootLoader = document.getElementById('simta-boot-loader');
+            if (bootLoader) {
+                bootLoader.remove();
+            }
+        } catch {}
     },
     progress: {
-        color: '#4B5563',
+        color: '#2563eb',
+        showSpinner: false,
     },
 });
