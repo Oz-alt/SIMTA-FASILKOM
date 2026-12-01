@@ -8163,7 +8163,7 @@ export function AuthProvider({ children }) {
       const users = getRegisteredUsers();
       const idx = users.findIndex(u => u.id === cleanKey || u.nim === cleanKey || u.email === cleanKey);
       if (idx >= 0) {
-        users[idx] = { ...users[idx], ...fieldsToApply, updated_at: new Date().toISOString() };
+        users[idx] = { ...users[idx], role: users[idx].role || 'mahasiswa', ...fieldsToApply, updated_at: new Date().toISOString() };
         localStorage.setItem('simta_registered_users', JSON.stringify(users));
       } else {
         users.unshift({ id: cleanKey, nim: cleanKey, role: 'mahasiswa', ...fieldsToApply, updated_at: new Date().toISOString() });
