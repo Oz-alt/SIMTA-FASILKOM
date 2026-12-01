@@ -1,7 +1,3 @@
-<IfModule mod_headers.c>
-    Header always set Alt-Svc "clear"
-</IfModule>
-
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes

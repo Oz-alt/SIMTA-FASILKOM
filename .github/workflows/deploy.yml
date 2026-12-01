@@ -61,16 +61,31 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key \
-            -p "$SSH_PORT" \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            -o StrictHostKeyChecking=yes \
-            "$DEPLOY_USER@$DEPLOY_HOST" << 'EOF'
-              set -euo pipefail
-              cd ~/simonita
-              git fetch origin main
-              git pull --ff-only origin main
-              php artisan migrate --force
-              php artisan optimize:clear
+          for attempt in 1 2 3; do
+            set +e
+            ssh -i ~/.ssh/deploy_key \
+              -p "$SSH_PORT" \
+              -o BatchMode=yes \
+              -o ConnectTimeout=15 \
+              -o StrictHostKeyChecking=yes \
+              "$DEPLOY_USER@$DEPLOY_HOST" << 'EOF'
+                set -euo pipefail
+                cd ~/simonita
+                git fetch origin main
+                git pull --ff-only origin main
+                php artisan migrate --force
+                php artisan optimize:clear
           EOF
+            status=$?
+            set -e
+
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+
+            if [ "$status" -ne 255 ] || [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+
+            sleep 5
+          done
