@@ -96,6 +96,8 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   };
 
   const [formData, setFormData] = useState(initialFormState);
+  const [isCustomRoom, setIsCustomRoom] = useState(false);
+  const CUSTOM_ROOM_VALUE = '__lainnya__';
 
   // Student list for autocomplete dropdown
   const registeredStudents = useMemo(() => {
@@ -127,6 +129,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   const handleOpenAdd = () => {
     setEditingSchedule(null);
     setFormData(initialFormState);
+    setIsCustomRoom(false);
     setViewMode('form');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -134,6 +137,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   // Buka Halaman Form Edit / Atur Jadwal
   const handleOpenEdit = (sch) => {
     setEditingSchedule(sch);
+    setIsCustomRoom(Boolean(sch.ruangan) && !availableRooms.includes(sch.ruangan));
     // Jika status awalnya 'diajukan', form otomatis mengarahkan ke 'dijadwalkan' setelah Kaprodi menentukan tanggal & ruangan
     const nextStatus = (sch.status === 'diajukan' || !sch.tanggal) ? 'dijadwalkan' : (sch.status || 'dijadwalkan');
     const std = registeredStudents.find(s => String(s.nim || '').trim() === String(sch.mhs_nim || '').trim());
@@ -669,14 +673,34 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                     Ruangan Sidang <span className="text-rose-500">*</span>
                   </label>
                   <select
-                    value={formData.ruangan}
-                    onChange={(e) => setFormData({ ...formData, ruangan: e.target.value })}
+                    value={isCustomRoom ? CUSTOM_ROOM_VALUE : formData.ruangan}
+                    onChange={(e) => {
+                      if (e.target.value === CUSTOM_ROOM_VALUE) {
+                        setIsCustomRoom(true);
+                        setFormData({ ...formData, ruangan: '' });
+                      } else {
+                        setIsCustomRoom(false);
+                        setFormData({ ...formData, ruangan: e.target.value });
+                      }
+                    }}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
                   >
                     {availableRooms.map((r, i) => (
                       <option key={i} value={r}>{r}</option>
                     ))}
+                    <option value={CUSTOM_ROOM_VALUE}>Lainnya (isi sendiri)...</option>
                   </select>
+                  {isCustomRoom && (
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={formData.ruangan}
+                      onChange={(e) => setFormData({ ...formData, ruangan: e.target.value })}
+                      placeholder="Tulis nama ruangan, contoh: Ruang Rapat Dekanat"
+                      className="mt-2 w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all"
+                    />
+                  )}
                 </div>
               </div>
 
