@@ -507,18 +507,6 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                 </p>
               </div>
             </div>
-
-            <div className="flex items-center space-x-2 self-end sm:self-auto">
-              <button
-                type="submit"
-                form="form-jadwal-sidang"
-                disabled={isSendingEmail}
-                className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition-all cursor-pointer flex items-center space-x-2"
-              >
-                <Send className="w-4 h-4" />
-                <span>{isSendingEmail ? 'Mengirim Email...' : (editingSchedule ? 'Simpan & Kirim Email' : 'Simpan & Kirim Email')}</span>
-              </button>
-            </div>
           </div>
 
           {/* Form Body - Halaman Penuh */}
@@ -899,10 +887,11 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
               </button>
               <button
                 type="submit"
-                className="px-7 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition-all cursor-pointer flex items-center space-x-2"
+                disabled={isSendingEmail}
+                className="px-7 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition-all cursor-pointer flex items-center space-x-2"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>{editingSchedule ? 'Simpan Perubahan' : 'Simpan & Jadwalkan'}</span>
+                <span>{isSendingEmail ? 'Mengirim Email...' : (editingSchedule ? 'Simpan Perubahan' : 'Simpan & Jadwalkan')}</span>
               </button>
             </div>
           </form>
