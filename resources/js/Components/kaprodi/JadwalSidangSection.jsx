@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getMinSessionsPerAdvisor, checkStudentDefenseEligibility } from '../../lib/consultationUtils.js';
 import { getStudentCredential } from '../../services/studentCredentials.js';
+import { exportToExcel, parseExcelFile } from '../../lib/excelUtils.js';
 import {
   CalendarDays,
   Clock,
@@ -27,7 +28,11 @@ import {
   ArrowLeft,
   Lock,
   Mail,
-  Send
+  Send,
+  Upload,
+  Download,
+  FileSpreadsheet,
+  Check
 } from 'lucide-react';
 
 export default function JadwalSidangSection({ showHeaderBanner = true }) {
@@ -60,6 +65,13 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState('success');
   const [isSendingEmail, setIsSendingEmail] = useState(false);
+
+  // Import Excel State
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [importPreview, setImportPreview] = useState([]);
+  const [importError, setImportError] = useState('');
+  const [isDragOver, setIsDragOver] = useState(false);
+  const importFileRef = useRef(null);
 
   const isUnsriStudentEmail = (val) => /@student\.unsri\.ac\.id$/i.test(String(val || '').trim());
   const pickActiveEmail = (...candidates) => {
@@ -409,6 +421,347 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       deleteDefenseSchedule(sch.id);
       showToast(`Jadwal sidang ${sch.mhs_nama} telah dihapus.`);
     }
+  };
+
+  // --- Import Jadwal Sidang dari Excel (.xlsx / .xls / .csv) ---
+  const normalizeImportDate = (raw) => {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    // YYYY-MM-DD
+    const iso = val.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (iso) {
+      return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+    }
+    // DD/MM/YYYY atau DD-MM-YYYY
+    const dmy = val.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+    if (dmy) {
+      let a = parseInt(dmy[1], 10);
+      let b = parseInt(dmy[2], 10);
+      let y = parseInt(dmy[3], 10);
+      if (y < 100) y += 2000;
+      // Jika bagian kedua > 12, berarti MM/DD/YYYY (format default Excel US)
+      const [day, month] = b > 12 ? [b, a] : [a, b];
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        return `${String(y).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
+    }
+    const parsed = new Date(val);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString().split('T')[0];
+    }
+    return '';
+  };
+
+  const normalizeImportTime = (raw) => {
+    const val = String(raw || '').trim().toUpperCase();
+    if (!val) return '';
+    const m = val.match(/^(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*(AM|PM)?$/);
+    if (!m) return '';
+    let h = parseInt(m[1], 10);
+    const min = parseInt(m[2], 10);
+    const meridiem = m[3];
+    if (meridiem === 'PM' && h < 12) h += 12;
+    if (meridiem === 'AM' && h === 12) h = 0;
+    if (h < 0 || h > 23 || min < 0 || min > 59) return '';
+    return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  };
+
+  const normalizeJenisSidang = (raw) => {
+    const lower = String(raw || '').trim().toLowerCase();
+    if (!lower) return 'Sidang Akhir';
+    if (lower.includes('proposal') || lower.includes('sempro')) return 'Seminar Proposal';
+    if (lower.includes('hasil') || lower.includes('semhas')) return 'Seminar Hasil';
+    return 'Sidang Akhir';
+  };
+
+  const resolveAdvisorInput = (rawInput) => {
+    const val = String(rawInput || '').trim().replace(/^'/, '');
+    if (!val) return { nip: '', nama: '' };
+    const byNip = (advisors || []).find(a => String(a.nip || '').trim() === val);
+    if (byNip) return { nip: byNip.nip, nama: byNip.nama };
+    const lower = val.toLowerCase();
+    const byExactName = (advisors || []).find(a => String(a.nama || '').trim().toLowerCase() === lower);
+    if (byExactName) return { nip: byExactName.nip, nama: byExactName.nama };
+    const byPartialName = (advisors || []).find(a => a.nama && a.nama.toLowerCase().includes(lower));
+    if (byPartialName) return { nip: byPartialName.nip, nama: byPartialName.nama };
+    if (/^\d{8,}$/.test(val)) return { nip: val, nama: `NIP. ${val}` };
+    return { nip: '', nama: val };
+  };
+
+  const handleDownloadTemplate = () => {
+    const headers = [
+      'NIM',
+      'Nama Mahasiswa',
+      'Email Aktif',
+      'Judul Tugas Akhir',
+      'Jenis Sidang',
+      'Tanggal',
+      'Jam Mulai',
+      'Jam Selesai',
+      'Ruangan',
+      'Ketua Penguji',
+      'Sekretaris (Dospem 1)',
+      'Penguji 1 (Dospem 2)',
+      'Penguji 2 / Tamu',
+      'Link Berkas'
+    ];
+
+    const sampleAdv1 = advisors?.[0]?.nama || 'Dr. Abdiansah, S.Kom., M.Cs.';
+    const sampleAdv2 = advisors?.[1]?.nama || 'Bayu Wijaya Putra, S.Kom., M.Kom.';
+    const sampleAdv3 = advisors?.[2]?.nama || 'Dewi Sartika, S.Kom., M.Kom.';
+    const sampleAdv4 = advisors?.[3]?.nama || 'Iin Seprina, M.Kom.';
+    const sampleDate = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+
+    const sampleRows = [
+      [
+        '09010182428002',
+        'AULIA AZZAHRA',
+        'aulia.azzahra@gmail.com',
+        'Sistem Informasi Manajemen Tugas Akhir Berbasis Web pada Prodi D3 MI',
+        'Seminar Proposal',
+        sampleDate,
+        '09:00',
+        '10:30',
+        'Ruang Sidang MI',
+        sampleAdv1,
+        sampleAdv2,
+        sampleAdv3,
+        sampleAdv4,
+        'https://drive.google.com/file/d/contoh-berkas-1'
+      ],
+      [
+        '09010582428067',
+        'SASKIA AMELIA PUTRI',
+        'saskia.amelia@gmail.com',
+        'Aplikasi Monitoring Progres Bimbingan Tugas Akhir Mahasiswa',
+        'Sidang Akhir',
+        sampleDate,
+        '11:00',
+        '12:30',
+        'Ruang Sidang KA',
+        sampleAdv4,
+        sampleAdv2,
+        sampleAdv3,
+        '',
+        ''
+      ]
+    ];
+
+    const colWidths = [18, 26, 26, 42, 20, 14, 12, 12, 24, 28, 28, 28, 26, 32];
+    exportToExcel(
+      [headers, ...sampleRows],
+      'template_import_jadwal_sidang.xlsx',
+      'Template Jadwal Sidang',
+      colWidths
+    );
+    showToast('Template Excel (.xlsx) jadwal sidang berhasil diunduh.');
+  };
+
+  const handleImportFile = async (file) => {
+    setImportError('');
+    setImportPreview([]);
+    if (!file) return;
+
+    try {
+      const rawRows = await parseExcelFile(file);
+      if (!rawRows || rawRows.length === 0) {
+        setImportError('File kosong atau tidak ada data yang bisa dibaca.');
+        return;
+      }
+
+      const parsedRows = rawRows
+        .map((row, idx) => {
+          const r = {};
+          Object.keys(row).forEach(k => {
+            const normKey = k.toLowerCase().trim().replace(/[()/]+/g, ' ').replace(/[\s-]+/g, '_').replace(/^_+|_+$/g, '');
+            r[normKey] = row[k];
+          });
+
+          const nim = String(r['nim'] || r['mhs_nim'] || r['nim_mahasiswa'] || r['student_nim'] || '').trim().replace(/^'/, '');
+          const rawNama = String(r['nama_mahasiswa'] || r['nama'] || r['mhs_nama'] || r['nama_lengkap'] || '').trim();
+          if (!nim && !rawNama) return null;
+
+          const std = registeredStudents.find(s => String(s.nim || '').trim() === nim);
+          const assignment = (studentAdvisors || []).find(sa => String(sa.student_nim || '').trim() === nim);
+          const titleObj = (thesisTitles || []).find(t => String(t.mhs_nim || '').trim() === nim || (std && t.profile_id === std.id));
+
+          const mhs_nama = rawNama || std?.nama || '';
+          const prodi = String(r['prodi'] || r['program_studi'] || std?.prodi || 'D3 Manajemen Informatika').trim();
+          const rawEmail = String(r['email_aktif'] || r['email'] || r['mhs_email'] || r['email_mahasiswa'] || '').trim();
+          const mhs_email = pickActiveEmail(rawEmail, std?.email);
+          const judul = String(r['judul_tugas_akhir'] || r['judul'] || r['judul_ta'] || titleObj?.judul || '').trim() || 'Judul Tugas Akhir Belum Terdaftar';
+          const jenis_sidang = normalizeJenisSidang(r['jenis_sidang'] || r['tahapan'] || r['tahapan_jenis_sidang'] || r['jenis']);
+          const tanggal = normalizeImportDate(r['tanggal'] || r['tanggal_sidang'] || r['tgl'] || r['tgl_sidang']);
+          const waktu_mulai = normalizeImportTime(r['jam_mulai'] || r['waktu_mulai'] || r['mulai']);
+          const waktu_selesai = normalizeImportTime(r['jam_selesai'] || r['waktu_selesai'] || r['selesai']);
+          const ruangan = String(r['ruangan'] || r['ruang'] || r['ruangan_sidang'] || r['ruang_sidang'] || '').trim();
+          const link_berkas = String(r['link_berkas'] || r['link'] || r['berkas'] || r['link_berkas_draft_skripsi'] || '').trim();
+
+          const ketua = resolveAdvisorInput(r['ketua_penguji'] || r['ketua'] || r['ketua_penguji_nama'] || r['ketua_penguji_nip']);
+
+          const rawSekr = r['sekretaris_dospem_1'] || r['sekretaris'] || r['sekretaris_penguji'] || r['dospem_1'] || r['pembimbing_1'] || '';
+          const sekrFromExcel = resolveAdvisorInput(rawSekr);
+          const sekrFallback = resolveAdvisorInput(assignment?.dospem1_nip || std?.pembimbing_1_nip || assignment?.dospem1_nama || std?.pembimbing_1_nama || std?.pembimbing_1);
+          const sekretaris = sekrFromExcel.nama ? sekrFromExcel : sekrFallback;
+
+          const rawP1 = r['penguji_1_dospem_2'] || r['penguji_1'] || r['anggota_penguji_1'] || r['dospem_2'] || r['pembimbing_2'] || '';
+          const p1FromExcel = resolveAdvisorInput(rawP1);
+          const p1Fallback = resolveAdvisorInput(assignment?.dospem2_nip || std?.pembimbing_2_nip || assignment?.dospem2_nama || std?.pembimbing_2_nama || std?.pembimbing_2);
+          const penguji1 = p1FromExcel.nama ? p1FromExcel : p1Fallback;
+
+          const rawP2 = r['penguji_2_tamu'] || r['penguji_2'] || r['anggota_penguji_2'] || r['penguji_tamu'] || '';
+          const penguji2 = resolveAdvisorInput(rawP2);
+
+          // Cek apakah sudah ada jadwal diajukan / jenis sidang sama untuk mahasiswa ini
+          const existingSchedule = (defenseSchedules || []).find(sch => {
+            if (!sch) return false;
+            const sameNim = String(sch.mhs_nim || '').trim() === nim;
+            if (!sameNim) return false;
+            const isUnscheduled = String(sch.status || '').toLowerCase() === 'diajukan' || !sch.tanggal;
+            return isUnscheduled || sch.jenis_sidang === jenis_sidang;
+          });
+
+          const errors = [];
+          if (!nim) errors.push('NIM kosong');
+          if (!mhs_nama) errors.push('Nama mahasiswa kosong');
+          if (!tanggal) errors.push('Tanggal tidak valid (gunakan YYYY-MM-DD)');
+          if (!waktu_mulai || !waktu_selesai) {
+            errors.push('Jam mulai/selesai tidak valid (gunakan HH:MM)');
+          } else if (timeStrToMinutes(waktu_selesai) <= timeStrToMinutes(waktu_mulai)) {
+            errors.push('Jam selesai harus lebih besar dari jam mulai');
+          }
+          if (!ruangan) errors.push('Ruangan kosong');
+          if (!ketua.nama) errors.push('Ketua Penguji kosong');
+
+          // Validasi dosen rangkap dalam satu sesi
+          const committee = [
+            { role: 'Ketua', key: (ketua.nip || ketua.nama || '').trim().toLowerCase() },
+            { role: 'Sekretaris', key: (sekretaris.nip || sekretaris.nama || '').trim().toLowerCase() },
+            { role: 'Penguji 1', key: (penguji1.nip || penguji1.nama || '').trim().toLowerCase() },
+            { role: 'Penguji 2', key: (penguji2.nip || penguji2.nama || '').trim().toLowerCase() }
+          ].filter(item => Boolean(item.key));
+          const seen = new Set();
+          for (const member of committee) {
+            if (seen.has(member.key)) {
+              errors.push('Dosen penguji rangkap dalam satu sesi');
+              break;
+            }
+            seen.add(member.key);
+          }
+
+          // Cek bentrok dengan jadwal sidang existing
+          if (tanggal && waktu_mulai && waktu_selesai && ruangan && timeStrToMinutes(waktu_selesai) > timeStrToMinutes(waktu_mulai)) {
+            const sStart = timeStrToMinutes(waktu_mulai);
+            const sEnd = timeStrToMinutes(waktu_selesai);
+            const targetRoom = ruangan.toLowerCase();
+            const conflictExisting = (defenseSchedules || []).find(sch => {
+              if (!sch || (existingSchedule && String(sch.id) === String(existingSchedule.id))) return false;
+              if (sch.status === 'dibatalkan' || sch.status === 'diajukan') return false;
+              if (sch.tanggal !== tanggal) return false;
+              if (String(sch.ruangan || '').trim().toLowerCase() !== targetRoom) return false;
+              return sStart < timeStrToMinutes(sch.waktu_selesai) && sEnd > timeStrToMinutes(sch.waktu_mulai);
+            });
+            if (conflictExisting) {
+              errors.push(`Bentrok ruangan dengan ${conflictExisting.mhs_nama} (${conflictExisting.waktu_mulai}-${conflictExisting.waktu_selesai})`);
+            }
+          }
+
+          return {
+            _rowNum: idx + 2,
+            _existingId: existingSchedule ? existingSchedule.id : null,
+            _errors: errors,
+            mhs_nim: nim,
+            mhs_nama,
+            mhs_email,
+            prodi,
+            judul,
+            jenis_sidang,
+            tanggal,
+            waktu_mulai,
+            waktu_selesai,
+            ruangan,
+            ketua_penguji_nama: ketua.nama,
+            ketua_penguji_nip: ketua.nip,
+            sekretaris_nama: sekretaris.nama,
+            sekretaris_nip: sekretaris.nip,
+            penguji1_nama: penguji1.nama,
+            penguji1_nip: penguji1.nip,
+            penguji2_nama: penguji2.nama,
+            penguji2_nip: penguji2.nip,
+            status: 'dijadwalkan',
+            catatan: '',
+            link_berkas
+          };
+        })
+        .filter(Boolean);
+
+      // Cek bentrok antar baris dalam file Excel yang sama
+      for (let i = 0; i < parsedRows.length; i++) {
+        const a = parsedRows[i];
+        if (!a.tanggal || !a.waktu_mulai || !a.waktu_selesai || !a.ruangan) continue;
+        const aStart = timeStrToMinutes(a.waktu_mulai);
+        const aEnd = timeStrToMinutes(a.waktu_selesai);
+        if (aEnd <= aStart) continue;
+        for (let j = 0; j < i; j++) {
+          const b = parsedRows[j];
+          if (!b.tanggal || !b.waktu_mulai || !b.waktu_selesai || !b.ruangan) continue;
+          if (a.tanggal !== b.tanggal) continue;
+          if (a.ruangan.toLowerCase() !== b.ruangan.toLowerCase()) continue;
+          const bStart = timeStrToMinutes(b.waktu_mulai);
+          const bEnd = timeStrToMinutes(b.waktu_selesai);
+          if (aStart < bEnd && aEnd > bStart) {
+            a._errors.push(`Bentrok dengan baris ${b._rowNum} (${b.mhs_nama})`);
+            break;
+          }
+        }
+      }
+
+      if (parsedRows.length === 0) {
+        setImportError('Tidak ada baris data yang valid. Pastikan kolom NIM, Nama Mahasiswa, Tanggal, Jam, Ruangan, dan Ketua Penguji terisi.');
+        return;
+      }
+
+      setImportPreview(parsedRows);
+    } catch (err) {
+      console.error('Import jadwal sidang error:', err);
+      setImportError('Gagal membaca file. Pastikan format file Excel (.xlsx / .xls) atau .CSV yang valid.');
+    }
+  };
+
+  const handleConfirmImport = () => {
+    const validRows = importPreview.filter(row => row._errors.length === 0);
+    if (validRows.length === 0) {
+      setImportError('Tidak ada baris valid yang dapat diimpor. Perbaiki error pada file Excel Anda.');
+      return;
+    }
+
+    let added = 0;
+    let updated = 0;
+    const baseTs = Date.now();
+
+    validRows.forEach((row, idx) => {
+      const { _rowNum, _existingId, _errors, ...payload } = row;
+      if (_existingId) {
+        updateDefenseSchedule(_existingId, payload);
+        updated++;
+      } else {
+        addDefenseSchedule({
+          ...payload,
+          id: `sch-imp-${baseTs}-${idx}-${Math.random().toString(36).slice(2, 6)}`
+        });
+        added++;
+      }
+    });
+
+    const summaryParts = [];
+    if (added > 0) summaryParts.push(`${added} jadwal baru ditambahkan`);
+    if (updated > 0) summaryParts.push(`${updated} jadwal diperbarui`);
+    showToast(`Import jadwal sidang berhasil: ${summaryParts.join(', ')}.`, 'success');
+
+    setIsImportOpen(false);
+    setImportPreview([]);
+    setImportError('');
+    if (importFileRef.current) importFileRef.current.value = '';
   };
 
   // Available room names (Sesuai 4 Ruang Sidang Resmi)
@@ -1128,6 +1481,19 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
               <button
                 type="button"
+                onClick={() => {
+                  setImportPreview([]);
+                  setImportError('');
+                  setIsImportOpen(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer"
+              >
+                <Upload className="w-4 h-4 text-emerald-400" />
+                <span>Import Jadwal</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleOpenAdd}
                 className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition-all flex items-center space-x-1.5 cursor-pointer ml-auto sm:ml-0"
               >
@@ -1361,6 +1727,218 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Import Jadwal Sidang dari Excel */}
+      {isImportOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 animate-in zoom-in-95">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 shrink-0">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+                  <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">Import Jadwal Sidang (Excel)</h3>
+                  <p className="text-[11px] text-slate-500">Unggah file Excel (.xlsx / .xls) atau .CSV untuk menjadwalkan sidang secara massal.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsImportOpen(false);
+                  setImportPreview([]);
+                  setImportError('');
+                  if (importFileRef.current) importFileRef.current.value = '';
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="overflow-y-auto flex-1 px-6 py-5 space-y-4">
+              {/* Download Template Banner */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-3">
+                <div className="flex items-start sm:items-center space-x-2">
+                  <Download className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5 sm:mt-0" />
+                  <span className="text-xs font-semibold text-indigo-900">
+                    Belum memiliki file? Unduh format template Excel (.xlsx) untuk import jadwal sidang.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  className="text-xs font-bold text-indigo-700 hover:text-indigo-900 underline cursor-pointer shrink-0 self-end sm:self-auto"
+                >
+                  Download Template
+                </button>
+              </div>
+
+              {/* Drag & Drop Zone */}
+              <div
+                className={`relative border-2 border-dashed rounded-xl p-7 text-center transition-all cursor-pointer ${
+                  isDragOver
+                    ? 'border-emerald-400 bg-emerald-50'
+                    : 'border-slate-300 hover:border-emerald-400 hover:bg-emerald-50/40 bg-slate-50'
+                }`}
+                onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(false);
+                  const file = e.dataTransfer.files[0];
+                  if (file) handleImportFile(file);
+                }}
+                onClick={() => importFileRef.current?.click()}
+              >
+                <input
+                  ref={importFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files[0]) handleImportFile(e.target.files[0]);
+                  }}
+                />
+                <Upload className={`w-9 h-9 mx-auto mb-2.5 ${isDragOver ? 'text-emerald-500' : 'text-slate-400'}`} />
+                <p className="text-sm font-bold text-slate-700">
+                  {isDragOver ? 'Lepaskan file di sini' : 'Drag & drop file Excel, atau klik untuk pilih'}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Mendukung format: Excel (.XLSX, .XLS) atau .CSV &bull; Data judul &amp; dospem otomatis terisi jika NIM terdaftar
+                </p>
+              </div>
+
+              {/* Error Message */}
+              {importError && (
+                <div className="flex items-start space-x-2 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3">
+                  <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                  <p className="text-xs font-semibold text-rose-700">{importError}</p>
+                </div>
+              )}
+
+              {/* Preview Table */}
+              {importPreview.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-800">
+                      Preview Data ({importPreview.length} baris terbaca):
+                    </p>
+                    <div className="flex items-center space-x-3 text-[11px] font-semibold">
+                      <span className="text-emerald-700">
+                        {importPreview.filter(r => r._errors.length === 0).length} valid siap diimpor
+                      </span>
+                      {importPreview.some(r => r._errors.length > 0) && (
+                        <span className="text-rose-600">
+                          {importPreview.filter(r => r._errors.length > 0).length} bermasalah (dilewati)
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl max-h-64 overflow-y-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-slate-50 sticky top-0 border-b border-slate-200">
+                        <tr className="text-slate-600 font-extrabold uppercase text-[10px]">
+                          <th className="py-2.5 px-3">Baris</th>
+                          <th className="py-2.5 px-3">Mahasiswa &amp; NIM</th>
+                          <th className="py-2.5 px-3">Jenis &amp; Ruangan</th>
+                          <th className="py-2.5 px-3">Waktu</th>
+                          <th className="py-2.5 px-3">Dewan Penguji</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {importPreview.map((row, idx) => {
+                          const hasErr = row._errors.length > 0;
+                          return (
+                            <tr key={idx} className={hasErr ? 'bg-rose-50/70' : row._existingId ? 'bg-amber-50/40' : 'hover:bg-slate-50'}>
+                              <td className="py-2 px-3 align-top whitespace-nowrap">
+                                {hasErr ? (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">
+                                    Error (#{row._rowNum})
+                                  </span>
+                                ) : row._existingId ? (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                                    Update
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                    Baru
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2 px-3 align-top">
+                                <div className="font-bold text-slate-900">{row.mhs_nama || '-'}</div>
+                                <div className="font-mono text-[10px] text-indigo-700">{row.mhs_nim || '-'}</div>
+                                {hasErr && (
+                                  <div className="mt-1 text-[10px] font-semibold text-rose-600">
+                                    {row._errors.join(' • ')}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2 px-3 align-top">
+                                <div className="font-semibold text-slate-800">{row.jenis_sidang}</div>
+                                <div className="text-[10px] text-slate-500">{row.ruangan || '-'}</div>
+                              </td>
+                              <td className="py-2 px-3 align-top whitespace-nowrap">
+                                <div className="font-semibold text-slate-800">{row.tanggal || '-'}</div>
+                                <div className="font-mono text-[10px] text-slate-500">
+                                  {row.waktu_mulai || '--:--'} - {row.waktu_selesai || '--:--'}
+                                </div>
+                              </td>
+                              <td className="py-2 px-3 align-top text-[10.5px] text-slate-700 space-y-0.5">
+                                <div><span className="font-bold text-slate-500">Ketua:</span> {row.ketua_penguji_nama || '-'}</div>
+                                {row.sekretaris_nama && (
+                                  <div><span className="font-bold text-slate-500">Sekr:</span> {row.sekretaris_nama}</div>
+                                )}
+                                {row.penguji1_nama && (
+                                  <div><span className="font-bold text-slate-500">P1:</span> {row.penguji1_nama}</div>
+                                )}
+                                {row.penguji2_nama && (
+                                  <div><span className="font-bold text-slate-500">P2:</span> {row.penguji2_nama}</div>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-end space-x-2 border-t border-slate-100 px-6 py-4 shrink-0 bg-slate-50 rounded-b-2xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsImportOpen(false);
+                  setImportPreview([]);
+                  setImportError('');
+                  if (importFileRef.current) importFileRef.current.value = '';
+                }}
+                className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmImport}
+                disabled={importPreview.filter(r => r._errors.length === 0).length === 0}
+                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center space-x-1.5"
+              >
+                <Check className="w-4 h-4" />
+                <span>
+                  Konfirmasi Import ({importPreview.filter(r => r._errors.length === 0).length} Jadwal)
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}
