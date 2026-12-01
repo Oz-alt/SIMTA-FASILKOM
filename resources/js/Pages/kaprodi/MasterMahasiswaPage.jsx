@@ -491,7 +491,7 @@ export default function MasterMahasiswaPage() {
       prodi: student.prodi || 'D3 Manajemen Informatika',
       angkatan: studentAngkatan,
       kelas: studentAngkatan,
-      status: student.status || 'aktif',
+      status: String(student.status || 'aktif').toLowerCase().replace(/[\s_-]+/g, '') === 'aktif' ? 'aktif' : 'nonaktif',
       dospem1_nip: advs.dospem1.nip || '',
       dospem2_nip: advs.dospem2.nip || ''
     });
@@ -1073,7 +1073,7 @@ export default function MasterMahasiswaPage() {
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 font-bold"
                   >
                     <option value="aktif">Aktif</option>
-                    <option value="non-aktif">Non-Aktif / Lulus</option>
+                    <option value="nonaktif">Non-Aktif / Lulus</option>
                   </select>
                 </div>
               </div>
