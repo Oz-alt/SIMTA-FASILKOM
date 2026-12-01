@@ -231,4 +231,111 @@ class SimtaApiEndpointsTest extends TestCase
         $this->assertCount(1, $pollRes->json('events'));
         $this->assertSame('evt-2', $pollRes->json('events.0.id'));
     }
+
+    /**
+     * Ensure thesis consultation feedback update and upsert fallback persist reviewed_at and dates cleanly.
+     */
+    public function test_consultation_review_update_and_upsert_fallback_persist_cleanly(): void
+    {
+        $reviewedAt = '2026-12-01T08:00:00.000Z';
+
+        $this->postJson('/api/simta/query', [
+            'table' => 'thesis_consultations',
+            'action' => 'insert',
+            'payload' => [[
+                'id' => 'cons-review-1',
+                'mhs_nim' => '09010282428031',
+                'mhs_nama' => 'MUHAMMAD RIZKY ELPARIZA',
+                'pembimbing' => 'Pembimbing 2',
+                'dosen_nama' => 'Yesinta Florensia, S.Kom., M.Kom.',
+                'dosen_nip' => '199306042024062006',
+                'metode' => 'luring',
+                'tanggal' => '2026-10-15',
+                'waktu' => '10:00',
+                'bab_topik' => 'Diskusi Awal',
+                'catatan_mahasiswa' => 'Diskusi Awal',
+                'status' => 'menunggu_tanggapan',
+            ]],
+        ])->assertOk();
+
+        $updateRes = $this->postJson('/api/simta/query', [
+            'table' => 'thesis_consultations',
+            'action' => 'update',
+            'columns' => 'id',
+            'returning' => true,
+            'filters' => [
+                ['type' => 'eq', 'column' => 'id', 'value' => 'cons-review-1'],
+            ],
+            'payload' => [
+                'status' => 'perlu_revisi',
+                'jenis_revisi' => 'Minor',
+                'masukan_dosen' => '[Revisi Minor] Lengkapi latar belakang.',
+                'reviewed_at' => $reviewedAt,
+            ],
+        ]);
+
+        $updateRes->assertOk();
+        $this->assertSame([['id' => 'cons-review-1']], $updateRes->json('data'));
+
+        $row = DB::table('thesis_consultations')->where('id', 'cons-review-1')->first();
+        $this->assertNotNull($row);
+        $this->assertSame('perlu_revisi', $row->status);
+        $this->assertSame('Minor', $row->jenis_revisi);
+        $this->assertSame('[Revisi Minor] Lengkapi latar belakang.', $row->masukan_dosen);
+        $this->assertSame('2026-10-15', $row->tanggal);
+        $this->assertNotNull($row->reviewed_at);
+
+        // Non-existent consultation ID triggers empty update return, followed by upsert fallback.
+        $missingUpdateRes = $this->postJson('/api/simta/query', [
+            'table' => 'thesis_consultations',
+            'action' => 'update',
+            'columns' => 'id',
+            'returning' => true,
+            'filters' => [
+                ['type' => 'eq', 'column' => 'id', 'value' => 'cons-fallback-1'],
+            ],
+            'payload' => [
+                'status' => 'perlu_revisi',
+                'jenis_revisi' => 'Mayor',
+                'masukan_dosen' => '[Revisi Mayor] Perbaiki BAB II.',
+                'reviewed_at' => $reviewedAt,
+            ],
+        ]);
+
+        $missingUpdateRes->assertOk();
+        $this->assertSame([], $missingUpdateRes->json('data'));
+
+        $upsertRes = $this->postJson('/api/simta/query', [
+            'table' => 'thesis_consultations',
+            'action' => 'upsert',
+            'onConflict' => 'id',
+            'payload' => [[
+                'id' => 'cons-fallback-1',
+                'mhs_nim' => '09010282428031',
+                'mhs_nama' => 'MUHAMMAD RIZKY ELPARIZA',
+                'pembimbing' => 'Pembimbing 2',
+                'dosen_nama' => 'Yesinta Florensia, S.Kom., M.Kom.',
+                'dosen_nip' => '199306042024062006',
+                'metode' => 'luring',
+                'tanggal' => '2026-10-16',
+                'waktu' => '11:00',
+                'bab_topik' => 'BAB II',
+                'catatan_mahasiswa' => 'Draft BAB II',
+                'masukan_dosen' => '[Revisi Mayor] Perbaiki BAB II.',
+                'jenis_revisi' => 'Mayor',
+                'file_revisi_url' => '',
+                'status' => 'perlu_revisi',
+                'reviewed_at' => $reviewedAt,
+                'created_at' => $reviewedAt,
+            ]],
+        ]);
+
+        $upsertRes->assertOk();
+        $fallbackRow = DB::table('thesis_consultations')->where('id', 'cons-fallback-1')->first();
+        $this->assertNotNull($fallbackRow);
+        $this->assertSame('perlu_revisi', $fallbackRow->status);
+        $this->assertSame('Mayor', $fallbackRow->jenis_revisi);
+        $this->assertSame('2026-10-16', $fallbackRow->tanggal);
+        $this->assertNotNull($fallbackRow->reviewed_at);
+    }
 }

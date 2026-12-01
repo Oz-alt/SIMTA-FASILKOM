@@ -71,6 +71,7 @@ class SimtaQueryController extends Controller
                 'insert' => $this->handleInsert(
                     $table,
                     $tableColumns,
+                    $validated['columns'] ?? '*',
                     $validated['payload'] ?? [],
                     $returning,
                     $single,
@@ -79,6 +80,7 @@ class SimtaQueryController extends Controller
                 'upsert' => $this->handleUpsert(
                     $table,
                     $tableColumns,
+                    $validated['columns'] ?? '*',
                     $validated['payload'] ?? [],
                     $validated['onConflict'] ?? null,
                     $returning,
@@ -88,6 +90,7 @@ class SimtaQueryController extends Controller
                 'update' => $this->handleUpdate(
                     $table,
                     $tableColumns,
+                    $validated['columns'] ?? '*',
                     $validated['payload'] ?? [],
                     $filters,
                     $returning,
@@ -152,6 +155,7 @@ class SimtaQueryController extends Controller
     private function handleInsert(
         string $table,
         array $tableColumns,
+        string $columnsParam,
         mixed $payload,
         bool $returning,
         bool $single,
@@ -203,8 +207,9 @@ class SimtaQueryController extends Controller
             return response()->json(['data' => null, 'error' => null]);
         }
 
+        $selectColumns = $this->resolveSelectColumns($columnsParam, $tableColumns);
         $resultRows = count($insertedIds) > 0
-            ? DB::table($table)->whereIn($primaryKey, $insertedIds)->get()
+            ? DB::table($table)->select($selectColumns)->whereIn($primaryKey, $insertedIds)->get()
                 ->map(static fn (object $row): array => SimtaTableSchema::formatRowForResponse($row))
                 ->values()
                 ->all()
@@ -221,6 +226,7 @@ class SimtaQueryController extends Controller
     private function handleUpsert(
         string $table,
         array $tableColumns,
+        string $columnsParam,
         mixed $payload,
         ?string $onConflict,
         bool $returning,
@@ -279,8 +285,9 @@ class SimtaQueryController extends Controller
             return response()->json(['data' => null, 'error' => null]);
         }
 
+        $selectColumns = $this->resolveSelectColumns($columnsParam, $tableColumns);
         $resultRows = count($conflictValues) > 0
-            ? DB::table($table)->whereIn($conflictKey, $conflictValues)->get()
+            ? DB::table($table)->select($selectColumns)->whereIn($conflictKey, $conflictValues)->get()
                 ->map(static fn (object $row): array => SimtaTableSchema::formatRowForResponse($row))
                 ->values()
                 ->all()
@@ -298,6 +305,7 @@ class SimtaQueryController extends Controller
     private function handleUpdate(
         string $table,
         array $tableColumns,
+        string $columnsParam,
         mixed $payload,
         array $filters,
         bool $returning,
@@ -343,8 +351,9 @@ class SimtaQueryController extends Controller
             return response()->json(['data' => null, 'error' => null]);
         }
 
+        $selectColumns = $this->resolveSelectColumns($columnsParam, $tableColumns);
         $rows = count($matchingIds) > 0
-            ? DB::table($table)->whereIn($primaryKey, $matchingIds)->get()
+            ? DB::table($table)->select($selectColumns)->whereIn($primaryKey, $matchingIds)->get()
                 ->map(static fn (object $row): array => SimtaTableSchema::formatRowForResponse($row))
                 ->values()
                 ->all()

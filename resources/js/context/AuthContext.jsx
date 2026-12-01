@@ -7436,13 +7436,23 @@ export function AuthProvider({ children }) {
 
     if (isSupabaseConfigured && supabase) {
       let reviewSyncErr = null;
-      for (let attempt = 0; attempt < 2; attempt++) {
+      const isMissingColError = (errObj) =>
+        Boolean(
+          errObj &&
+          (errObj.code === '42703' ||
+            errObj.code === 'PGRST204' ||
+            String(errObj.message || '').includes('does not exist') ||
+            String(errObj.message || '').includes('Could not find'))
+        );
+
+      for (let attempt = 0; attempt < 3; attempt++) {
         try {
           // 1. Coba UPDATE langsung dan cek apakah ada baris yang terubah
           const fullUpdatePayload = {
             status: status,
             jenis_revisi: resolvedJenisRevisi,
-            masukan_dosen: noteWithTag
+            masukan_dosen: noteWithTag,
+            reviewed_at: reviewedAtIso
           };
           let { data: updatedRows, error } = await supabase
             .from('thesis_consultations')
@@ -7450,7 +7460,7 @@ export function AuthProvider({ children }) {
             .eq('id', consultationId)
             .select('id');
 
-          if (error && (error.code === '42703' || error.code === 'PGRST204' || String(error.message || '').includes('does not exist') || String(error.message || '').includes('Could not find'))) {
+          if (isMissingColError(error)) {
             const retryRes = await supabase
               .from('thesis_consultations')
               .update({ status: status, masukan_dosen: noteWithTag })
@@ -7465,50 +7475,56 @@ export function AuthProvider({ children }) {
             break;
           }
 
-          // 2. Fallback anti race-condition saat spam: jika 0 baris ter-update (insert mahasiswa baru selesai/tertinggal),
-          // langsung upsert baris lengkapnya agar status respon dosen tidak pernah nyangkut di database.
+          // 2. Fallback anti race-condition / baris belum tersinkron: upsert baris lengkap
+          // agar status respon dosen tersimpan di database tanpa tersangkut di UI.
           if (targetCons) {
             const fullUpsert = {
               id: targetCons.id,
-              mhs_nim: targetCons.mhs_nim,
-              mhs_nama: targetCons.mhs_nama,
-              pembimbing: targetCons.pembimbing,
-              dosen_nama: targetCons.dosen_nama,
-              dosen_nip: targetCons.dosen_nip,
+              mhs_nim: String(targetCons.mhs_nim || ''),
+              mhs_nama: targetCons.mhs_nama || '',
+              pembimbing: targetCons.pembimbing || 'Pembimbing 1',
+              dosen_nama: targetCons.dosen_nama || '',
+              dosen_nip: targetCons.dosen_nip || '',
               metode: targetCons.metode || 'luring',
-              tanggal: targetCons.tanggal,
-              waktu: targetCons.waktu,
-              bab_topik: targetCons.bab_topik,
-              catatan_mahasiswa: targetCons.catatan_mahasiswa,
+              tanggal: targetCons.tanggal || null,
+              waktu: targetCons.waktu || '10:00',
+              bab_topik: targetCons.bab_topik || '',
+              catatan_mahasiswa: targetCons.catatan_mahasiswa || '',
               masukan_dosen: noteWithTag,
               jenis_revisi: resolvedJenisRevisi,
               file_revisi_url: targetCons.file_revisi_url || '',
               status: status,
+              reviewed_at: reviewedAtIso,
               created_at: targetCons.created_at || reviewedAtIso
             };
             let { error: upsertErr } = await supabase
               .from('thesis_consultations')
               .upsert([fullUpsert], { onConflict: 'id' });
-            if (upsertErr && (upsertErr.code === '42703' || upsertErr.code === 'PGRST204' || String(upsertErr.message || '').includes('does not exist') || String(upsertErr.message || '').includes('Could not find'))) {
-              const { dosen_nip, metode, jenis_revisi, ...minimalUpsert } = fullUpsert;
+            if (isMissingColError(upsertErr)) {
+              const { dosen_nip, metode, jenis_revisi, reviewed_at, ...minimalUpsert } = fullUpsert;
               const minRes = await supabase.from('thesis_consultations').upsert([minimalUpsert], { onConflict: 'id' });
               upsertErr = minRes.error;
             }
-            reviewSyncErr = upsertErr || error || null;
+            reviewSyncErr = upsertErr || null;
           } else {
             reviewSyncErr = error || new Error('Baris konsultasi tidak ditemukan di database.');
           }
+
           if (!reviewSyncErr) break;
+          const errStatus = Number(reviewSyncErr?.status || 0);
+          if (errStatus === 400 || errStatus === 403 || errStatus === 422) {
+            break;
+          }
         } catch (err) {
           reviewSyncErr = err;
         }
-        if (attempt === 0) {
-          await new Promise(r => setTimeout(r, 400));
+        if (attempt < 2) {
+          await new Promise(r => setTimeout(r, 400 * (attempt + 1)));
         }
       }
 
       if (reviewSyncErr) {
-        console.warn('Failed to review consultation in Supabase:', reviewSyncErr.message || reviewSyncErr);
+        console.warn('Failed to review consultation in Supabase:', reviewSyncErr);
         // Kembalikan state lokal bila database gagal menyimpan agar Dosen tahu dan bisa klik ulang
         if (existingCons) {
           setConsultations(prev => {
@@ -7518,7 +7534,17 @@ export function AuthProvider({ children }) {
             return rolledBack;
           });
         }
-        throw new Error('Gagal menyimpan tanggapan ke database server. Silakan coba klik Simpan Tanggapan lagi.');
+        const rawErrDetail = String(reviewSyncErr?.message || reviewSyncErr?.error_description || '').replace(/\s+/g, ' ').trim();
+        const errStatusPrefix = reviewSyncErr?.status ? `HTTP ${reviewSyncErr.status}` : '';
+        const detailText = [errStatusPrefix, rawErrDetail && !rawErrDetail.startsWith(errStatusPrefix) ? rawErrDetail : '']
+          .filter(Boolean)
+          .join(' - ')
+          .slice(0, 140);
+        throw new Error(
+          detailText
+            ? `Gagal menyimpan tanggapan ke database server (${detailText}). Silakan coba klik Simpan Tanggapan lagi.`
+            : 'Gagal menyimpan tanggapan ke database server. Silakan coba klik Simpan Tanggapan lagi.'
+        );
       }
     }
 

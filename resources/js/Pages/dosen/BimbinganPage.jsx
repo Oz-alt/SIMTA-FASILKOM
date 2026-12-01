@@ -554,7 +554,7 @@ export default function BimbinganPage() {
     } catch (err) {
       console.error(err);
       setToastMsg(err?.message || 'Gagal menyimpan tanggapan.');
-      setTimeout(() => setToastMsg(''), 4000);
+      setTimeout(() => setToastMsg(''), 6500);
     } finally {
       setSavingId(null);
     }
