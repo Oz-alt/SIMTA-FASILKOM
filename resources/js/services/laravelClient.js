@@ -140,20 +140,21 @@ class LaravelQueryBuilder {
 
     const isRetryableAction =
       this._action === 'select' || this._action === 'update' || this._action === 'upsert';
-    const maxAttempts = isRetryableAction ? 3 : 1;
+    const maxAttempts = isRetryableAction ? 2 : 1;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       let timeoutId = null;
       try {
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         if (controller) {
-          timeoutId = setTimeout(() => controller.abort(), 15000);
+          timeoutId = setTimeout(() => controller.abort(), 12000);
         }
 
         const response = await fetch('/api/simta/query', {
           method: 'POST',
           headers: buildQueryHeaders(true),
           credentials: 'same-origin',
+          cache: 'no-store',
           body: JSON.stringify(body),
           ...(controller ? { signal: controller.signal } : {}),
         });
@@ -214,7 +215,7 @@ class LaravelQueryBuilder {
           data: null,
           error: {
             message: isAbort
-              ? 'Koneksi ke server database timeout (>15 detik).'
+              ? 'Koneksi ke server database timeout (>12 detik).'
               : (err?.message || 'Koneksi ke server Laravel gagal.'),
           },
         };

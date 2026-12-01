@@ -1,10 +1,10 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePage, router } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
 import PencilLoader from '../../Components/common/PencilLoader.jsx';
-import { Eye } from 'lucide-react';
+import { Eye, CheckCircle2, AlertCircle, Loader2, X } from 'lucide-react';
 import {
   buildAdvisorNameMap,
   calculateBimbinganEligibility,
@@ -24,7 +24,35 @@ export default function BimbinganPage() {
 
   const [feedbackState, setFeedbackState] = useState({});
   const [savingId, setSavingId] = useState(null);
-  const [toastMsg, setToastMsg] = useState('');
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  const dismissToast = () => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  };
+
+  const showToast = (message, type = 'success', duration = 5000) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, type });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, duration);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
   
   // State untuk sesi bimbingan yang dibuka detailnya (modal/halaman detail)
   const [detailModalCons, setDetailModalCons] = useState(null);
@@ -497,8 +525,7 @@ export default function BimbinganPage() {
     if (!isAuthorizedSupervisor(targetCons)) {
       const isPemb2 = String(targetCons?.pembimbing || '').includes('2');
       const targetRole = isPemb2 ? 'Pembimbing 2' : 'Pembimbing 1';
-      setToastMsg(`Anda tidak memiliki hak akses untuk memberikan atau mengubah tanggapan pada sesi bimbingan milik ${targetRole}.`);
-      setTimeout(() => setToastMsg(''), 4500);
+      showToast(`Anda tidak memiliki hak akses untuk memberikan atau mengubah tanggapan pada sesi bimbingan milik ${targetRole}.`, 'error', 4500);
       return;
     }
 
@@ -515,15 +542,13 @@ export default function BimbinganPage() {
 
     // 1. Validasi: Hasil evaluasi wajib dipilih dosen (tidak boleh Menunggu)
     if (!chosenJenis || chosenJenis === 'Menunggu') {
-      setToastMsg('Silakan pilih hasil evaluasi bimbingan: Revisi Mayor, Revisi Minor, atau Diterima.');
-      setTimeout(() => setToastMsg(''), 4500);
+      showToast('Silakan pilih hasil evaluasi bimbingan: Revisi Mayor, Revisi Minor, atau Diterima.', 'error', 4500);
       return;
     }
 
     // 2. Validasi: Dosen wajib memberikan tanggapan atau catatan sebelum menyimpan
     if (!cleanNotes) {
-      setToastMsg('Catatan perbaikan untuk mahasiswa wajib diisi sebelum menyimpan tanggapan.');
-      setTimeout(() => setToastMsg(''), 4500);
+      showToast('Catatan perbaikan untuk mahasiswa wajib diisi sebelum menyimpan tanggapan.', 'error', 4500);
       return;
     }
 
@@ -531,8 +556,7 @@ export default function BimbinganPage() {
     const targetRoleLabel = resolveAdvisorRole(targetCons);
     const roleCount = getAdvisorSessionCount(targetCons);
     if (chosenJenis === 'Diterima' && roleCount < TARGET_TERVALIDASI) {
-      setToastMsg(`Status Diterima terkunci: bimbingan dengan ${targetRoleLabel} baru ${roleCount}/${TARGET_TERVALIDASI} sesi.`);
-      setTimeout(() => setToastMsg(''), 4500);
+      showToast(`Status Diterima terkunci: bimbingan dengan ${targetRoleLabel} baru ${roleCount}/${TARGET_TERVALIDASI} sesi.`, 'error', 4500);
       return;
     }
 
@@ -543,18 +567,18 @@ export default function BimbinganPage() {
       status = 'perlu_revisi';
     }
 
+    const jenisLabel = chosenJenis === 'Mayor' ? 'Revisi Mayor' : chosenJenis === 'Minor' ? 'Revisi Minor' : chosenJenis;
+
     setSavingId(consId);
     try {
       if (reviewConsultation) {
         await reviewConsultation(consId, status, cleanNotes, chosenJenis);
       }
       setDetailModalCons(null);
-      setToastMsg(`Tanggapan bimbingan berhasil disimpan: ${chosenJenis === 'Mayor' ? 'Revisi Mayor' : chosenJenis === 'Minor' ? 'Revisi Minor' : chosenJenis}`);
-      setTimeout(() => setToastMsg(''), 4000);
+      showToast(`Berhasil! Tanggapan bimbingan (${jenisLabel}) telah disimpan.`, 'success', 5500);
     } catch (err) {
       console.error(err);
-      setToastMsg(err?.message || 'Gagal menyimpan tanggapan.');
-      setTimeout(() => setToastMsg(''), 6500);
+      showToast(err?.message || 'Gagal menyimpan tanggapan.', 'error', 7000);
     } finally {
       setSavingId(null);
     }
@@ -564,9 +588,30 @@ export default function BimbinganPage() {
     <div className="max-w-7xl mx-auto space-y-6 relative">
       
       {/* Toast Notification */}
-      {toastMsg && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold animate-in fade-in slide-in-from-bottom-2">
-          <span>{toastMsg}</span>
+      {toast?.message && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 max-w-md px-4 py-3 rounded-2xl shadow-2xl border text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 ${
+            toast.type === 'success'
+              ? 'bg-emerald-600 text-white border-emerald-500'
+              : 'bg-rose-600 text-white border-rose-500'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-white" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0 text-white" />
+          )}
+          <span className="leading-snug">{toast.message}</span>
+          <button
+            type="button"
+            onClick={dismissToast}
+            className="ml-1 p-0.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer shrink-0"
+            aria-label="Tutup notifikasi"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -763,7 +808,9 @@ export default function BimbinganPage() {
       {activeDetailCons && (
         <div 
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain animate-in fade-in"
-          onClick={() => setDetailModalCons(null)}
+          onClick={() => {
+            if (!savingId) setDetailModalCons(null);
+          }}
         >
           <div 
             className="relative bg-white rounded-2xl shadow-xl border border-slate-200/90 max-w-2xl w-full overflow-hidden my-6 animate-in zoom-in-95 duration-200"
@@ -789,8 +836,11 @@ export default function BimbinganPage() {
               <div>
                 <button
                   type="button"
-                  onClick={() => setDetailModalCons(null)}
-                  className="px-3 py-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer text-xs font-semibold"
+                  disabled={Boolean(savingId)}
+                  onClick={() => {
+                    if (!savingId) setDetailModalCons(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Tutup Modal"
                 >
                   Tutup
@@ -1066,9 +1116,10 @@ export default function BimbinganPage() {
                     disabled={savingId === c.id || !isFormValid}
                     onClick={() => handleSaveFeedback(c.id)}
                     title={!cleanCatatan ? 'Catatan perbaikan wajib diisi sebelum menyimpan' : (!currentJenis || currentJenis === 'Menunggu') ? 'Silakan pilih hasil evaluasi bimbingan' : 'Simpan tanggapan bimbingan'}
-                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <span>{savingId === c.id ? 'Menyimpan...' : 'Simpan Tanggapan'}</span>
+                    {savingId === c.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{savingId === c.id ? 'Menyimpan ke server...' : 'Simpan Tanggapan'}</span>
                   </button>
                 </div>
               );
