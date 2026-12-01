@@ -510,13 +510,6 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
             <div className="flex items-center space-x-2 self-end sm:self-auto">
               <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
                 type="submit"
                 form="form-jadwal-sidang"
                 disabled={isSendingEmail}
