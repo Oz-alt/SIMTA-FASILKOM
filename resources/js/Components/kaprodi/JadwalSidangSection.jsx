@@ -91,7 +91,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     penguji2_nama: '',
     penguji2_nip: '',
     status: 'terjadwal',
-    catatan: 'Mahasiswa wajib membawa berkas draft rangkap 4 dan berpakaian almamater lengkap.',
+    catatan: '',
     link_berkas: ''
   };
 
@@ -878,50 +878,19 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
             <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
               <div className="flex items-center space-x-2 text-slate-900 font-bold text-sm border-b border-slate-100 pb-3">
                 <FileText className="w-5 h-5 text-indigo-600" />
-                <span>4. Status &amp; Catatan Pengujian</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Status Sidang
-                  </label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-semibold text-xs outline-none transition-all cursor-pointer"
-                  >
-                    <option value="terjadwal">Terjadwal</option>
-                    <option value="berlangsung">Sedang Berlangsung</option>
-                    <option value="selesai">Selesai / Lulus</option>
-                    <option value="dibatalkan">Dibatalkan</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Link Berkas / Draft Skripsi (Opsional)
-                  </label>
-                  <input
-                    type="url"
-                    value={formData.link_berkas}
-                    onChange={(e) => setFormData({ ...formData, link_berkas: e.target.value })}
-                    placeholder="https://drive.google.com/..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 font-medium text-xs outline-none transition-all"
-                  />
-                </div>
+                <span>4. Link Berkas</span>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Catatan / Instruksi Pengujian
+                  Link Berkas / Draft Skripsi (Opsional)
                 </label>
-                <textarea
-                  rows={3}
-                  value={formData.catatan}
-                  onChange={(e) => setFormData({ ...formData, catatan: e.target.value })}
-                  placeholder="Catatan untuk mahasiswa atau dewan penguji..."
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 font-medium text-xs outline-none transition-all leading-relaxed"
+                <input
+                  type="url"
+                  value={formData.link_berkas}
+                  onChange={(e) => setFormData({ ...formData, link_berkas: e.target.value })}
+                  placeholder="https://drive.google.com/..."
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 font-medium text-xs outline-none transition-all"
                 />
               </div>
             </div>
