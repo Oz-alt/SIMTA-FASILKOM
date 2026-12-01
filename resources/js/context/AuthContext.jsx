@@ -3677,12 +3677,17 @@ export function AuthProvider({ children }) {
             .join('||');
 
         let pollInFlight = false;
+        let lastPollAtMs = 0;
         let lastSecondarySyncMs = 0;
 
         const syncDatasetsViaPolling = async (forceFull = false) => {
           if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          if (!currentUserRef.current) return;
           if (pollInFlight) return;
+          const nowAttemptMs = Date.now();
+          if (forceFull && (nowAttemptMs - lastPollAtMs) < 5000) return;
           pollInFlight = true;
+          lastPollAtMs = nowAttemptMs;
 
           try {
             const { data: consData, error: consErr } = await supabase.from('thesis_consultations').select('*');
@@ -3725,7 +3730,7 @@ export function AuthProvider({ children }) {
             }
 
             const nowTick = Date.now();
-            if (forceFull || (nowTick - lastSecondarySyncMs) >= 12000) {
+            if (forceFull || (nowTick - lastSecondarySyncMs) >= 30000) {
               lastSecondarySyncMs = nowTick;
 
               const [titlesRes, saRes, schedRes] = await Promise.all([
@@ -3795,7 +3800,7 @@ export function AuthProvider({ children }) {
           }
         };
 
-        const datasetPollTimer = setInterval(() => syncDatasetsViaPolling(false), 6000);
+        const datasetPollTimer = setInterval(() => syncDatasetsViaPolling(false), 15000);
         if (typeof window !== 'undefined') {
           window.addEventListener('focus', handlePollingVisibility);
         }
@@ -7496,7 +7501,10 @@ export function AuthProvider({ children }) {
         console.warn('Failed to review consultation in Supabase:', reviewSyncErr);
         const rawErrDetail = String(reviewSyncErr?.message || reviewSyncErr?.error_description || '').replace(/\s+/g, ' ').trim();
         const errStatusPrefix = reviewSyncErr?.status ? `HTTP ${reviewSyncErr.status}` : '';
-        const detailText = [errStatusPrefix, rawErrDetail && !rawErrDetail.startsWith(errStatusPrefix) ? rawErrDetail : '']
+        const detailText = [
+          errStatusPrefix,
+          rawErrDetail && (!errStatusPrefix || !rawErrDetail.startsWith(errStatusPrefix)) ? rawErrDetail : ''
+        ]
           .filter(Boolean)
           .join(' - ')
           .slice(0, 140);

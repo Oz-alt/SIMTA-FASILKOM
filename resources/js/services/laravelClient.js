@@ -15,6 +15,35 @@ const buildQueryHeaders = (isJson = true) => {
   return headers;
 };
 
+// Batasi konkurensi query READ (select) per tab agar halaman tidak membanjiri
+// PHP worker shared hosting dengan 10+ request sekaligus; operasi WRITE tetap prioritas.
+const MAX_CONCURRENT_SELECTS = 2;
+let activeSelectCount = 0;
+const pendingSelectQueue = [];
+
+const runWithSelectConcurrency = async (action, task) => {
+  if (action !== 'select' || typeof window === 'undefined') {
+    return task();
+  }
+
+  if (activeSelectCount >= MAX_CONCURRENT_SELECTS) {
+    await new Promise((resolve) => {
+      pendingSelectQueue.push(resolve);
+    });
+  }
+
+  activeSelectCount += 1;
+  try {
+    return await task();
+  } finally {
+    activeSelectCount = Math.max(0, activeSelectCount - 1);
+    const nextResolve = pendingSelectQueue.shift();
+    if (nextResolve) {
+      nextResolve();
+    }
+  }
+};
+
 class LaravelQueryBuilder {
   constructor(tableName) {
     this._table = tableName;
@@ -138,98 +167,100 @@ class LaravelQueryBuilder {
       returning: this._returning !== null ? this._returning : this._action === 'select',
     };
 
-    const isRetryableAction =
-      this._action === 'select' || this._action === 'update' || this._action === 'upsert';
-    const maxAttempts = isRetryableAction ? 2 : 1;
+    const isWriteRetryable = this._action === 'update' || this._action === 'upsert';
+    const maxAttempts = isWriteRetryable ? 3 : this._action === 'select' ? 2 : 1;
 
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      let timeoutId = null;
-      try {
-        const controller = typeof AbortController === 'function' ? new AbortController() : null;
-        if (controller) {
-          timeoutId = setTimeout(() => controller.abort(), 12000);
-        }
-
-        const response = await fetch('/api/simta/query', {
-          method: 'POST',
-          headers: buildQueryHeaders(true),
-          credentials: 'same-origin',
-          cache: 'no-store',
-          body: JSON.stringify(body),
-          ...(controller ? { signal: controller.signal } : {}),
-        });
-
-        const rawText = await response.text().catch(() => '');
-        let json = null;
-        if (rawText) {
-          try {
-            json = JSON.parse(rawText);
-          } catch {
-            json = null;
-          }
-        }
-
-        if (!response.ok) {
-          const strippedText = rawText
-            ? rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
-            : '';
-          const errObj = json?.error || {
-            status: response.status,
-            message: json?.message || strippedText || `HTTP ${response.status}`,
-          };
-          if (typeof errObj === 'object' && errObj !== null && !errObj.status) {
-            errObj.status = response.status;
+    return runWithSelectConcurrency(this._action, async () => {
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        let timeoutId = null;
+        try {
+          const controller = typeof AbortController === 'function' ? new AbortController() : null;
+          if (controller) {
+            timeoutId = setTimeout(() => controller.abort(), 15000);
           }
 
-          const isTransientHttp =
-            response.status === 408 ||
-            response.status === 429 ||
-            response.status === 502 ||
-            response.status === 503 ||
-            response.status === 504 ||
-            (response.status >= 500 && !json);
+          const response = await fetch('/api/simta/query', {
+            method: 'POST',
+            headers: buildQueryHeaders(true),
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: JSON.stringify(body),
+            ...(controller ? { signal: controller.signal } : {}),
+          });
 
-          if (isTransientHttp && attempt < maxAttempts - 1) {
-            await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
+          const rawText = await response.text().catch(() => '');
+          let json = null;
+          if (rawText) {
+            try {
+              json = JSON.parse(rawText);
+            } catch {
+              json = null;
+            }
+          }
+
+          if (!response.ok) {
+            const strippedText = rawText
+              ? rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
+              : '';
+            const errObj = json?.error || {
+              status: response.status,
+              message: json?.message || strippedText || `HTTP ${response.status}`,
+            };
+            if (typeof errObj === 'object' && errObj !== null && !errObj.status) {
+              errObj.status = response.status;
+            }
+
+            const isTransientHttp =
+              response.status === 408 ||
+              response.status === 429 ||
+              response.status === 502 ||
+              response.status === 503 ||
+              response.status === 504 ||
+              (response.status >= 500 && !json);
+
+            if (isTransientHttp && attempt < maxAttempts - 1) {
+              await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
+              continue;
+            }
+
+            return { data: null, error: errObj };
+          }
+
+          if (json && typeof json === 'object' && ('data' in json || 'error' in json)) {
+            return {
+              data: json.data ?? null,
+              error: json.error ?? null,
+            };
+          }
+
+          return { data: json, error: null };
+        } catch (err) {
+          const isAbort = err?.name === 'AbortError';
+          if (attempt < maxAttempts - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
             continue;
           }
-
-          return { data: null, error: errObj };
-        }
-
-        if (json && typeof json === 'object' && ('data' in json || 'error' in json)) {
           return {
-            data: json.data ?? null,
-            error: json.error ?? null,
+            data: null,
+            error: {
+              code: isAbort ? 'ETIMEDOUT' : 'ENETUNREACH',
+              message: isAbort
+                ? 'Koneksi ke server database timeout (>15 detik).'
+                : (err?.message || 'Koneksi ke server Laravel gagal.'),
+            },
           };
-        }
-
-        return { data: json, error: null };
-      } catch (err) {
-        const isAbort = err?.name === 'AbortError';
-        if (attempt < maxAttempts - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
-          continue;
-        }
-        return {
-          data: null,
-          error: {
-            message: isAbort
-              ? 'Koneksi ke server database timeout (>12 detik).'
-              : (err?.message || 'Koneksi ke server Laravel gagal.'),
-          },
-        };
-      } finally {
-        if (timeoutId !== null) {
-          clearTimeout(timeoutId);
+        } finally {
+          if (timeoutId !== null) {
+            clearTimeout(timeoutId);
+          }
         }
       }
-    }
 
-    return {
-      data: null,
-      error: { message: 'Koneksi ke server Laravel gagal.' },
-    };
+      return {
+        data: null,
+        error: { message: 'Koneksi ke server Laravel gagal.' },
+      };
+    });
   }
 
   then(onFulfilled, onRejected) {

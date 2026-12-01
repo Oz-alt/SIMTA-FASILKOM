@@ -1,6 +1,6 @@
 const BROADCAST_CHANNEL_NAME = 'simta_realtime_notifications_bus';
 const STORAGE_EVENT_KEY = 'simta_realtime_event_trigger';
-const REALTIME_POLL_INTERVAL_MS = 4000;
+const REALTIME_POLL_INTERVAL_MS = 10000;
 
 let sharedSenderBc = null;
 const getSenderBroadcastChannel = () => {
@@ -140,15 +140,30 @@ export function subscribeToRealtimeNotifications(onReceive) {
   // 4. Cross-device HTTP AJAX polling via Laravel endpoint
   let cursorId = null;
   let pollingInFlight = false;
+  let lastPollAtMs = 0;
+  let backoffUntilMs = 0;
 
   const pollRemoteEvents = async (forceCursorInit = false) => {
     if (disposed || pollingInFlight) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !forceCursorInit) {
       return;
     }
+    const nowMs = Date.now();
+    if (!forceCursorInit && nowMs < backoffUntilMs) {
+      return;
+    }
+    if (!forceCursorInit && (nowMs - lastPollAtMs) < 4000) {
+      return;
+    }
 
     pollingInFlight = true;
+    lastPollAtMs = nowMs;
+    let timeoutId = null;
     try {
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      if (controller) {
+        timeoutId = setTimeout(() => controller.abort(), 10000);
+      }
       const query = cursorId === null
         ? 'cursor_only=1'
         : `after_id=${encodeURIComponent(String(cursorId))}`;
@@ -159,7 +174,14 @@ export function subscribeToRealtimeNotifications(onReceive) {
           'X-Requested-With': 'XMLHttpRequest',
         },
         credentials: 'same-origin',
+        cache: 'no-store',
+        ...(controller ? { signal: controller.signal } : {}),
       });
+
+      if (response.status === 503 || response.status === 429) {
+        backoffUntilMs = Date.now() + 25000;
+        return;
+      }
 
       if (response.ok) {
         const data = await response.json();
@@ -173,6 +195,9 @@ export function subscribeToRealtimeNotifications(onReceive) {
     } catch {
       // Abaikan gangguan jaringan sementara; interval berikutnya akan mencoba lagi.
     } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
       pollingInFlight = false;
     }
   };

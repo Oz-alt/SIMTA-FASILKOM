@@ -124,11 +124,11 @@ class SimtaTableSchema
      */
     public static function columnsFor(string $table): array
     {
-        if (! Schema::hasTable($table)) {
+        try {
+            return Schema::getColumnListing($table);
+        } catch (\Throwable) {
             return [];
         }
-
-        return Schema::getColumnListing($table);
     }
 
     /**
