@@ -1,11 +1,16 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Head } from '@inertiajs/react';
+import PencilLoader from '../Components/common/PencilLoader.jsx';
+import { laravelClient } from '../services/laravelClient.js';
 import unsriLogo from '../assets/photo/unsri logo.png';
 import ruanganImg from '../assets/photo/ruangan.jpeg';
 
 export default function VerifyBimbinganPage({ nim: propNim }) {
-  const { getAllRegisteredStudents, studentAdvisors, advisors, consultations } = useAuth();
+  const { getAllRegisteredStudents, studentAdvisors, advisors, consultations, consultationsHydrated } = useAuth();
+  const [directRows, setDirectRows] = useState([]);
+  const [directError, setDirectError] = useState(null);
+  const [retryToken, setRetryToken] = useState(0);
 
   // Determine NIM & Log ID from props or URL
   const { nim, logId } = useMemo(() => {
@@ -30,6 +35,59 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
       logId: resolvedLog
     };
   }, [propNim]);
+
+  const [directStatus, setDirectStatus] = useState(() => (
+    typeof window !== 'undefined' && nim ? 'pending' : 'idle'
+  ));
+
+  useEffect(() => {
+    if (!nim) {
+      setDirectStatus('done');
+      return;
+    }
+
+    let cancelled = false;
+    setDirectStatus('pending');
+    setDirectError(null);
+
+    laravelClient
+      .from('thesis_consultations')
+      .select('*')
+      .eq('mhs_nim', String(nim).trim())
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          setDirectError(error?.message || 'Gagal memuat data bimbingan dari server.');
+        } else if (Array.isArray(data)) {
+          setDirectRows(data);
+        }
+        setDirectStatus('done');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setDirectError(err?.message || 'Gagal memuat data bimbingan dari server.');
+        setDirectStatus('done');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [nim, retryToken]);
+
+  const effectiveConsultations = useMemo(() => {
+    const merged = new Map();
+    (consultations || []).forEach((item) => {
+      if (item && item.id !== undefined && item.id !== null) {
+        merged.set(String(item.id), item);
+      }
+    });
+    (directRows || []).forEach((item) => {
+      if (item && item.id !== undefined && item.id !== null) {
+        merged.set(String(item.id), item);
+      }
+    });
+    return Array.from(merged.values());
+  }, [consultations, directRows]);
 
   // Find the student profile dynamically
   const allStudents = getAllRegisteredStudents();
@@ -74,7 +132,7 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
   const approvedConsultations = useMemo(() => {
     if (!nim) return [];
 
-    return consultations
+    return effectiveConsultations
       .filter(c => String(c.mhs_nim).trim() === String(nim).trim() && isVerifiedConsultation(c))
       .sort((a, b) => {
         // 1. Primary: Compare tanggal (YYYY-MM-DD)
@@ -107,7 +165,7 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
 
         return String(a.id || '').localeCompare(String(b.id || ''));
       });
-  }, [consultations, nim]);
+  }, [effectiveConsultations, nim]);
 
   // Specific target log session
   const targetLogIndex = useMemo(() => {
@@ -120,6 +178,10 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
 
   const targetLog = targetLogIndex >= 0 ? approvedConsultations[targetLogIndex] : null;
   const bimbinganKe = targetLogIndex >= 0 ? targetLogIndex + 1 : 1;
+  const isVerifying = !targetLog && (consultationsHydrated === false || directStatus === 'pending');
+  const displayStudentName = student?.nama && student.nama !== 'Mahasiswa'
+    ? student.nama
+    : (targetLog?.mhs_nama || 'Mahasiswa');
 
   // Find advisor info dynamically
   const sa = useMemo(() => {
@@ -127,8 +189,8 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
     return studentAdvisors.find(s => String(s.student_nim).trim() === String(nim).trim());
   }, [studentAdvisors, nim]);
 
-  let dospemName = "-";
-  let dospemNIP = "-";
+  let dospemName = targetLog?.dosen_nama || "-";
+  let dospemNIP = targetLog?.dosen_nip || "-";
 
   if (targetLog && targetLog.pembimbing === 'Pembimbing 2' && sa) {
     const dospem2 = advisors.find(a => a.nip === sa.dospem2_nip);
@@ -146,7 +208,7 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
 
   return (
     <>
-      <Head title={`Verifikasi Bimbingan - ${student?.nama || nim}`} />
+      <Head title={`Verifikasi Bimbingan - ${displayStudentName || nim}`} />
       
       {/* Outer Container with Ruangan.jpeg Background & Overlay */}
       <div 
@@ -181,7 +243,7 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
                   <tr className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-3 px-4 text-slate-500 font-semibold border-r border-slate-100 bg-slate-50/60">Nama</td>
                     <td className="py-3 px-4 font-bold text-slate-900 uppercase">
-                      {student.nama}
+                      {displayStudentName}
                     </td>
                   </tr>
                   <tr className="hover:bg-slate-50/80 transition-colors">
@@ -252,6 +314,27 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
                   </tr>
                 </tbody>
               </table>
+            </div>
+          ) : isVerifying ? (
+            <div className="py-8 px-4 flex flex-col items-center justify-center text-center space-y-2 font-sans">
+              <PencilLoader size="sm" label="Memverifikasi data bimbingan..." />
+              <p className="text-slate-400 text-[11px] max-w-xs leading-relaxed">
+                Mohon tunggu sebentar, sistem sedang memeriksa keaslian catatan bimbingan dari server.
+              </p>
+            </div>
+          ) : directError ? (
+            <div className="text-center py-8 px-4 space-y-3 font-sans">
+              <PencilLoader size="sm" label="Menghubungkan ulang ke server..." />
+              <p className="text-slate-500 text-xs">
+                Koneksi ke server sedang sibuk saat memeriksa QR Code ini.
+              </p>
+              <button
+                type="button"
+                onClick={() => setRetryToken((t) => t + 1)}
+                className="inline-flex items-center px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Coba Muat Ulang
+              </button>
             </div>
           ) : (
             <div className="text-center py-10 space-y-2 font-sans">
