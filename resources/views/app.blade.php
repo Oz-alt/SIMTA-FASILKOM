@@ -6,7 +6,13 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <meta name="google" content="notranslate">
 
-        <title inertia>{{ config('app.name', 'SIMONITA FASILKOM') }}</title>
+        <title inertia>{{ (! config('app.name') || strcasecmp(trim((string) config('app.name')), 'Laravel') === 0) ? 'SIMONITA FASILKOM' : config('app.name') }}</title>
+
+        <!-- Favicons (UNSRI) -->
+        <link rel="icon" type="image/png" sizes="192x192" href="/images/unsri-icon.png?v=2">
+        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2">
+        <link rel="shortcut icon" href="/favicon.ico?v=2">
+        <link rel="apple-touch-icon" href="/images/unsri-icon.png?v=2">
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.googleapis.com">

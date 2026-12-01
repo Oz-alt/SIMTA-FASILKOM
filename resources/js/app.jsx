@@ -29,10 +29,23 @@ if (typeof Node === 'function' && Node.prototype) {
     };
 }
 
-const appName = import.meta.env.VITE_APP_NAME || 'SIMONITA FASILKOM';
+const rawEnvAppName = String(import.meta.env.VITE_APP_NAME || '').trim();
+const appName =
+    !rawEnvAppName || rawEnvAppName.toLowerCase() === 'laravel'
+        ? 'SIMONITA FASILKOM'
+        : rawEnvAppName;
 
 createInertiaApp({
-    title: (title) => `${title} - ${appName}`,
+    title: (title) => {
+        const cleanTitle = String(title || '').trim();
+        if (!cleanTitle || cleanTitle.toLowerCase() === 'laravel') {
+            return appName;
+        }
+        if (cleanTitle.toLowerCase().includes('simonita')) {
+            return cleanTitle;
+        }
+        return `${cleanTitle} - ${appName}`;
+    },
     resolve: async (name) => {
         const page = await resolvePageComponent(
             `./Pages/${name}.jsx`,
