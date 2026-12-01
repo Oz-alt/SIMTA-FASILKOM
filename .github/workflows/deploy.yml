@@ -39,7 +39,13 @@ jobs:
           if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then
             printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           else
-            ssh-keyscan -p "$SSH_PORT" -H "$DEPLOY_HOST" > ~/.ssh/known_hosts 2>/dev/null
+            for attempt in 1 2 3 4 5; do
+              ssh-keyscan -T 10 -p "$SSH_PORT" -H "$DEPLOY_HOST" > ~/.ssh/known_hosts 2>/dev/null || true
+              if [ -s ~/.ssh/known_hosts ]; then
+                break
+              fi
+              sleep 3
+            done
           fi
           chmod 644 ~/.ssh/known_hosts
 
@@ -58,6 +64,7 @@ jobs:
           ssh -i ~/.ssh/deploy_key \
             -p "$SSH_PORT" \
             -o BatchMode=yes \
+            -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes \
             "$DEPLOY_USER@$DEPLOY_HOST" << 'EOF'
               set -euo pipefail
