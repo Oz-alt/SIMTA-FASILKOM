@@ -180,16 +180,30 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   // Handle Auto-fill when Student is selected
   const handleStudentSelect = (nim) => {
     if (!nim) return;
-    const std = registeredStudents.find(s => s.nim === nim);
+    const cleanNim = String(nim).trim();
+    const std = registeredStudents.find(s => String(s.nim || '').trim() === cleanNim);
     if (!std) return;
 
-    // Find assigned dospem if available
-    const assignment = (studentAdvisors || []).find(sa => sa.student_nim === nim);
-    const adv1 = (advisors || []).find(a => a.nip === assignment?.dospem1_nip);
-    const adv2 = (advisors || []).find(a => a.nip === assignment?.dospem2_nip);
+    // Cari dospem 1 & 2 milik mahasiswa (NIP, lalu fallback nama pembimbing)
+    const assignment = (studentAdvisors || []).find(sa => String(sa.student_nim || '').trim() === cleanNim);
+    const resolveAdvisor = (nip, nama) => {
+      const cleanNip = String(nip || '').trim();
+      const cleanNama = String(nama || '').trim().toLowerCase();
+      return (advisors || []).find(a => cleanNip && String(a.nip || '').trim() === cleanNip)
+        || (advisors || []).find(a => cleanNama && String(a.nama || '').trim().toLowerCase() === cleanNama)
+        || null;
+    };
+    const adv1 = resolveAdvisor(
+      assignment?.dospem1_nip || std.pembimbing_1_nip,
+      assignment?.dospem1_nama || std.pembimbing_1_nama || std.pembimbing_1
+    );
+    const adv2 = resolveAdvisor(
+      assignment?.dospem2_nip || std.pembimbing_2_nip,
+      assignment?.dospem2_nama || std.pembimbing_2_nama || std.pembimbing_2
+    );
 
     // Find student's approved thesis title
-    const titleObj = (thesisTitles || []).find(t => t.mhs_nim === nim || t.profile_id === std.id);
+    const titleObj = (thesisTitles || []).find(t => String(t.mhs_nim || '').trim() === cleanNim || t.profile_id === std.id);
     const initialEmail = pickActiveEmail(std.email);
 
     setFormData(prev => ({
@@ -199,10 +213,10 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       mhs_email: initialEmail,
       prodi: std.prodi || 'D3 Manajemen Informatika',
       judul: titleObj?.judul || prev.judul || 'Judul Tugas Akhir Belum Terdaftar',
-      sekretaris_nama: adv1 ? adv1.nama : prev.sekretaris_nama,
-      sekretaris_nip: adv1 ? adv1.nip : prev.sekretaris_nip,
-      penguji1_nama: adv2 ? adv2.nama : prev.penguji1_nama,
-      penguji1_nip: adv2 ? adv2.nip : prev.penguji1_nip
+      sekretaris_nama: adv1 ? adv1.nama : '',
+      sekretaris_nip: adv1 ? adv1.nip : '',
+      penguji1_nama: adv2 ? adv2.nama : '',
+      penguji1_nip: adv2 ? adv2.nip : ''
     }));
 
     // Ambil email aktif terbaru mahasiswa dari Supabase (hasil verifikasi profil mahasiswa)
