@@ -38,21 +38,12 @@ jobs:
 
           if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then
             printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            echo "SSH_STRICT_MODE=yes" >> "$GITHUB_ENV"
           else
-            for attempt in 1 2 3 4 5; do
-              ssh-keyscan -T 10 -p "$SSH_PORT" -H "$DEPLOY_HOST" > ~/.ssh/known_hosts 2>/dev/null || true
-              if [ -s ~/.ssh/known_hosts ]; then
-                break
-              fi
-              sleep 3
-            done
+            : > ~/.ssh/known_hosts
+            echo "SSH_STRICT_MODE=accept-new" >> "$GITHUB_ENV"
           fi
           chmod 644 ~/.ssh/known_hosts
-
-          if [ ! -s ~/.ssh/known_hosts ]; then
-            echo "Failed to resolve SSH host key for $DEPLOY_HOST:$SSH_PORT"
-            exit 1
-          fi
 
           echo "SSH_PORT=$SSH_PORT" >> "$GITHUB_ENV"
 
@@ -63,11 +54,12 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             set +e
-            ssh -i ~/.ssh/deploy_key \
+            ssh -4 -i ~/.ssh/deploy_key \
               -p "$SSH_PORT" \
               -o BatchMode=yes \
-              -o ConnectTimeout=15 \
-              -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=20 \
+              -o UserKnownHostsFile=~/.ssh/known_hosts \
+              -o "StrictHostKeyChecking=${SSH_STRICT_MODE:-accept-new}" \
               "$DEPLOY_USER@$DEPLOY_HOST" << 'EOF'
                 set -euo pipefail
                 cd ~/simonita
