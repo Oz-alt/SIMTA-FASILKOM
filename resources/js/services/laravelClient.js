@@ -16,6 +16,67 @@ const buildQueryHeaders = (isJson = true) => {
 };
 
 const DEFAULT_QUERY_TIMEOUT_MS = 12000;
+const IDLE_KEEPALIVE_THRESHOLD_MS = 4500;
+const POST_WRITE_POLL_COOLDOWN_MS = 1500;
+
+let activeWriteMutationCount = 0;
+let lastApiActivityAtMs = 0;
+let lastWriteCompletedAtMs = 0;
+
+export const hasActiveWriteMutation = () =>
+  activeWriteMutationCount > 0 ||
+  (lastWriteCompletedAtMs > 0 && (Date.now() - lastWriteCompletedAtMs) < POST_WRITE_POLL_COOLDOWN_MS);
+
+const runTrackedWrite = async (task) => {
+  activeWriteMutationCount += 1;
+  try {
+    return await task();
+  } finally {
+    activeWriteMutationCount = Math.max(0, activeWriteMutationCount - 1);
+    lastWriteCompletedAtMs = Date.now();
+  }
+};
+
+const prewarmConnectionIfIdle = async () => {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    typeof fetch !== 'function'
+  ) {
+    return;
+  }
+
+  const now = Date.now();
+  if (lastApiActivityAtMs > 0 && (now - lastApiActivityAtMs) < IDLE_KEEPALIVE_THRESHOLD_MS) {
+    return;
+  }
+
+  let controller = null;
+  let timerId = null;
+  try {
+    controller = typeof AbortController === 'function' ? new AbortController() : null;
+    if (controller) {
+      timerId = setTimeout(() => controller.abort(), 3000);
+    }
+    await fetch(`/up?_w=${now}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'text/html',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      credentials: 'same-origin',
+      cache: 'no-store',
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    lastApiActivityAtMs = Date.now();
+  } catch {
+    // Abaikan kegagalan pre-warm agar request mutasi utama tetap berjalan.
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
+  }
+};
 
 const buildRetryUrl = (baseUrl, attempt) => {
   if (attempt <= 0) {
@@ -111,6 +172,7 @@ const sendViaFetch = async ({
     }
 
     const response = await fetch(url, fetchOptions);
+    lastApiActivityAtMs = Date.now();
 
     const rawText = await response.text().catch(() => '');
     return {
@@ -160,6 +222,7 @@ const sendViaXhr = ({
         reject(new TypeError('Failed to fetch'));
         return;
       }
+      lastApiActivityAtMs = Date.now();
       resolve({
         status: xhr.status,
         ok: xhr.status >= 200 && xhr.status < 300,
@@ -197,6 +260,8 @@ const executePostWithRetry = async ({
   bodyText = null,
   maxAttempts,
   timeoutMs = DEFAULT_QUERY_TIMEOUT_MS,
+  attemptTimeoutsMs = null,
+  retryOnTimeout = false,
   preferXhrFirst = false,
 }) => {
   const hasFetch = typeof fetch === 'function';
@@ -210,12 +275,16 @@ const executePostWithRetry = async ({
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const requestUrl = buildRetryUrl(url, attempt);
+    const attemptTimeoutMs =
+      Array.isArray(attemptTimeoutsMs) && Number.isFinite(attemptTimeoutsMs[attempt])
+        ? attemptTimeoutsMs[attempt]
+        : timeoutMs;
     const useXhr = hasXhr && (preferXhrFirst ? forceXhrFallback : (forceXhrFallback || (attempt >= 1 && attempt % 2 === 1)));
 
     try {
       const rawResponse = useXhr
-        ? await sendViaXhr({ url: requestUrl, method, headers, bodyText, timeoutMs })
-        : await sendViaFetch({ url: requestUrl, method, headers, bodyText, timeoutMs });
+        ? await sendViaXhr({ url: requestUrl, method, headers, bodyText, timeoutMs: attemptTimeoutMs })
+        : await sendViaFetch({ url: requestUrl, method, headers, bodyText, timeoutMs: attemptTimeoutMs });
 
       const parsed = parsePostApiResponse(rawResponse.status, rawResponse.ok, rawResponse.rawText);
 
@@ -227,16 +296,17 @@ const executePostWithRetry = async ({
       return parsed.result;
     } catch (err) {
       const isAbort = err?.name === 'AbortError';
-      const switchedToXhr = !useXhr && !isAbort && hasXhr;
-      const switchedFromXhr = useXhr && preferXhrFirst && !isAbort && hasFetch;
+      const switchedToXhr = !useXhr && hasXhr;
+      const switchedFromXhr = useXhr && preferXhrFirst && hasFetch;
       if (switchedToXhr) {
         forceXhrFallback = true;
       } else if (switchedFromXhr) {
         forceXhrFallback = false;
       }
 
-      if (!isAbort && attempt < maxAttempts - 1) {
-        const delayMs = switchedToXhr || switchedFromXhr ? 450 : 1200 * (attempt + 1);
+      const canRetryError = !isAbort || retryOnTimeout;
+      if (canRetryError && attempt < maxAttempts - 1) {
+        const delayMs = isAbort ? 250 : (switchedToXhr || switchedFromXhr ? 450 : 1200 * (attempt + 1));
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         continue;
       }
@@ -246,7 +316,7 @@ const executePostWithRetry = async ({
         error: {
           code: isAbort ? 'ETIMEDOUT' : 'ENETUNREACH',
           message: isAbort
-            ? `Koneksi ke server database timeout (>${Math.round(timeoutMs / 1000)} detik).`
+            ? `Koneksi ke server database timeout (>${Math.round(attemptTimeoutMs / 1000)} detik).`
             : (err?.message || 'Koneksi ke server Laravel gagal.'),
         },
       };
@@ -416,17 +486,27 @@ class LaravelQueryBuilder {
     };
 
     const isWriteRetryable = this._action === 'update' || this._action === 'upsert';
-    const maxAttempts = isWriteRetryable ? 2 : this._action === 'select' ? 2 : 1;
+    const isRead = this._action === 'select';
+    const maxAttempts = isWriteRetryable || isRead ? 2 : 1;
 
-    return runWithSelectConcurrency(this._action, () =>
+    const executeQuery = () =>
       executePostWithRetry({
         url: '/api/simta/query',
         headers: buildQueryHeaders(true),
         bodyText: JSON.stringify(body),
         maxAttempts,
         timeoutMs: DEFAULT_QUERY_TIMEOUT_MS,
-      })
-    );
+        ...(maxAttempts > 1 ? { attemptTimeoutsMs: [8000, 10000], retryOnTimeout: true } : {}),
+      });
+
+    if (!isRead) {
+      return runTrackedWrite(async () => {
+        await prewarmConnectionIfIdle();
+        return executeQuery();
+      });
+    }
+
+    return runWithSelectConcurrency(this._action, executeQuery);
   }
 
   then(onFulfilled, onRejected) {
@@ -470,14 +550,19 @@ export const laravelClient = {
   },
 
   async reviewConsultationDirect(consultationId, payload = {}) {
-    return executePostWithRetry({
-      url: `/api/simta/consultations/${encodeURIComponent(String(consultationId || ''))}/review`,
-      method: 'POST',
-      headers: buildQueryHeaders(true),
-      bodyText: JSON.stringify(payload || {}),
-      maxAttempts: 2,
-      timeoutMs: 15000,
-      preferXhrFirst: true,
+    return runTrackedWrite(async () => {
+      await prewarmConnectionIfIdle();
+      return executePostWithRetry({
+        url: `/api/simta/consultations/${encodeURIComponent(String(consultationId || ''))}/review`,
+        method: 'POST',
+        headers: buildQueryHeaders(true),
+        bodyText: JSON.stringify(payload || {}),
+        maxAttempts: 2,
+        timeoutMs: 10000,
+        attemptTimeoutsMs: [8000, 10000],
+        retryOnTimeout: true,
+        preferXhrFirst: true,
+      });
     });
   },
 

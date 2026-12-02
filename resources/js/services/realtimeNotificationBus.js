@@ -1,3 +1,5 @@
+import { hasActiveWriteMutation } from './laravelClient.js';
+
 const BROADCAST_CHANNEL_NAME = 'simta_realtime_notifications_bus';
 const STORAGE_EVENT_KEY = 'simta_realtime_event_trigger';
 const REALTIME_POLL_INTERVAL_MS = 25000;
@@ -147,6 +149,7 @@ export function subscribeToRealtimeNotifications(onReceive) {
 
   const pollRemoteEvents = async (forceCursorInit = false) => {
     if (disposed || pollingInFlight) return;
+    if (!forceCursorInit && hasActiveWriteMutation()) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return;
     }

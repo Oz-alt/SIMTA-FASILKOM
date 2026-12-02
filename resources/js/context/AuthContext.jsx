@@ -80,6 +80,7 @@ const runCleanDeploymentMigration = () => {
 runCleanDeploymentMigration();
 
 import { supabase, isSupabaseConfigured } from '../services/supabase.js';
+import { hasActiveWriteMutation } from '../services/laravelClient.js';
 import {
   broadcastRealtimeNotification,
   subscribeToRealtimeNotifications,
@@ -3778,7 +3779,7 @@ export function AuthProvider({ children }) {
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
           const activeUser = currentUserRef.current;
           if (!activeUser) return;
-          if (pollInFlight) return;
+          if (pollInFlight || hasActiveWriteMutation()) return;
           const nowAttemptMs = Date.now();
           if (nowAttemptMs < pollBackoffUntilMs) return;
           if (forceFull && !bypassCooldown && (nowAttemptMs - lastPollAtMs) < 45000) return;
