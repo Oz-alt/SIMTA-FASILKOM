@@ -1,6 +1,6 @@
 const BROADCAST_CHANNEL_NAME = 'simta_realtime_notifications_bus';
 const STORAGE_EVENT_KEY = 'simta_realtime_event_trigger';
-const REALTIME_POLL_INTERVAL_MS = 10000;
+const REALTIME_POLL_INTERVAL_MS = 15000;
 
 let sharedSenderBc = null;
 const getSenderBroadcastChannel = () => {
@@ -143,8 +143,13 @@ export function subscribeToRealtimeNotifications(onReceive) {
   let lastPollAtMs = 0;
   let backoffUntilMs = 0;
 
+  let lastVersionsSignature = '';
+
   const pollRemoteEvents = async (forceCursorInit = false) => {
     if (disposed || pollingInFlight) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !forceCursorInit) {
       return;
     }
@@ -152,7 +157,7 @@ export function subscribeToRealtimeNotifications(onReceive) {
     if (!forceCursorInit && nowMs < backoffUntilMs) {
       return;
     }
-    if (!forceCursorInit && (nowMs - lastPollAtMs) < 4000) {
+    if (!forceCursorInit && (nowMs - lastPollAtMs) < 10000) {
       return;
     }
 
@@ -190,6 +195,15 @@ export function subscribeToRealtimeNotifications(onReceive) {
         }
         if (Array.isArray(data?.events)) {
           data.events.forEach((evt) => handleEnvelope(evt));
+        }
+        if (data?.versions && typeof data.versions === 'object') {
+          const nextSig = JSON.stringify(data.versions);
+          if (lastVersionsSignature && nextSig !== lastVersionsSignature) {
+            try {
+              window.dispatchEvent(new CustomEvent('simta_table_versions_updated', { detail: data.versions }));
+            } catch {}
+          }
+          lastVersionsSignature = nextSig;
         }
       }
     } catch {

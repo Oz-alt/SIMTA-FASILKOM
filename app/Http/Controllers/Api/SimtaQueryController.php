@@ -39,6 +39,8 @@ class SimtaQueryController extends Controller
         $requested = $rawTables !== ''
             ? array_values(array_filter(array_map('trim', explode(',', $rawTables))))
             : array_keys(self::BOOTSTRAP_TABLES);
+        $role = strtolower(trim((string) $request->query('role', '')));
+        $nim = trim((string) $request->query('nim', ''));
 
         $datasets = [];
 
@@ -54,26 +56,95 @@ class SimtaQueryController extends Controller
                 continue;
             }
 
-            $query = DB::table($table)->select('*');
-            $orderSpec = self::BOOTSTRAP_TABLES[$table];
-            if (is_array($orderSpec) && in_array($orderSpec[0], $tableColumns, true)) {
-                $query->orderBy($orderSpec[0], $orderSpec[1] ? 'asc' : 'desc');
-            }
+            $rows = SimtaTableSchema::rememberTableRows(
+                $table,
+                'bootstrap',
+                static function () use ($table, $tableColumns): array {
+                    $query = DB::table($table)->select('*');
+                    $orderSpec = self::BOOTSTRAP_TABLES[$table];
+                    if (is_array($orderSpec) && in_array($orderSpec[0], $tableColumns, true)) {
+                        $query->orderBy($orderSpec[0], $orderSpec[1] ? 'asc' : 'desc');
+                    }
 
-            $datasets[$table] = $query->get()
-                ->map(static fn (object $row): array => SimtaTableSchema::formatRowForResponse($row))
-                ->values()
-                ->all();
+                    return $query->get()
+                        ->map(static fn (object $row): array => SimtaTableSchema::formatRowForResponse($row))
+                        ->values()
+                        ->all();
+                }
+            );
+
+            $datasets[$table] = $this->scopeBootstrapRows($table, $rows, $role, $nim);
         }
 
         $response = response()->json([
             'data' => $datasets,
+            'versions' => SimtaTableSchema::getTableVersions(),
             'error' => null,
         ]);
         $response->headers->set('Alt-Svc', 'clear');
         $response->headers->set('Cache-Control', 'no-store, no-cache, private');
 
         return $response;
+    }
+
+    /**
+     * Scope cached full-table rows down to the active user's role/NIM to shrink response payloads.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function scopeBootstrapRows(string $table, array $rows, string $role, string $nim): array
+    {
+        if ($role !== 'mahasiswa' || $nim === '') {
+            return $rows;
+        }
+
+        if ($table === 'thesis_consultations') {
+            return array_values(array_filter(
+                $rows,
+                static fn (array $row): bool => trim((string) ($row['mhs_nim'] ?? '')) === $nim
+            ));
+        }
+
+        if ($table === 'student_advisors') {
+            return array_values(array_filter(
+                $rows,
+                static fn (array $row): bool => trim((string) ($row['student_nim'] ?? '')) === $nim
+            ));
+        }
+
+        if ($table === 'profiles') {
+            return array_values(array_map(static function (array $row) use ($nim): array {
+                $rowNim = trim((string) ($row['nim'] ?? ''));
+                $rowNip = trim((string) ($row['nip'] ?? ''));
+                if ($rowNim !== $nim && $rowNip !== $nim && isset($row['avatar_url'])) {
+                    $row['avatar_url'] = null;
+                }
+
+                return $row;
+            }, $rows));
+        }
+
+        if ($table === 'admin_cms') {
+            $ownProfileId = "student-profile-{$nim}";
+
+            return array_values(array_filter($rows, static function (array $row) use ($ownProfileId): bool {
+                $id = (string) ($row['id'] ?? '');
+                $kat = strtolower((string) ($row['kategori'] ?? ''));
+
+                if (($kat === 'student_profile_meta' || str_starts_with($id, 'student-profile-')) && $id !== $ownProfileId) {
+                    return false;
+                }
+
+                if ($kat === 'user_profile_meta' || str_starts_with($id, 'user-profile-')) {
+                    return false;
+                }
+
+                return true;
+            }));
+        }
+
+        return $rows;
     }
 
     /**
@@ -269,6 +340,26 @@ class SimtaQueryController extends Controller
         bool $maybeSingle
     ): JsonResponse {
         $selectColumns = $this->resolveSelectColumns($columnsParam, $tableColumns);
+
+        if (count($filters) === 0 && $selectColumns === ['*'] && $limit === null && ! $single && ! $maybeSingle) {
+            $orderHash = md5((string) json_encode($orders));
+            $rows = SimtaTableSchema::rememberTableRows(
+                $table,
+                "select_{$orderHash}",
+                function () use ($table, $orders, $tableColumns): array {
+                    $query = DB::table($table)->select(['*']);
+                    $this->applyOrders($query, $orders, $tableColumns);
+
+                    return $query->get()
+                        ->map(static fn (object $row): array => SimtaTableSchema::formatRowForResponse($row))
+                        ->values()
+                        ->all();
+                }
+            );
+
+            return $this->formatReadResponse($rows, $single, $maybeSingle);
+        }
+
         $query = DB::table($table)->select($selectColumns);
 
         $this->applyFilters($query, $filters, $tableColumns);
@@ -341,6 +432,8 @@ class SimtaQueryController extends Controller
                 DB::table($table)->insert($chunk);
             }
         });
+
+        SimtaTableSchema::invalidateTableCache($table);
 
         if (! $returning) {
             return response()->json(['data' => null, 'error' => null]);
@@ -420,6 +513,8 @@ class SimtaQueryController extends Controller
             }
         });
 
+        SimtaTableSchema::invalidateTableCache($table);
+
         if (! $returning) {
             return response()->json(['data' => null, 'error' => null]);
         }
@@ -486,6 +581,10 @@ class SimtaQueryController extends Controller
             return $ids;
         });
 
+        if (count($matchingIds) > 0) {
+            SimtaTableSchema::invalidateTableCache($table);
+        }
+
         if (! $returning) {
             return response()->json(['data' => null, 'error' => null]);
         }
@@ -516,6 +615,7 @@ class SimtaQueryController extends Controller
         $query = DB::table($table);
         $this->applyFilters($query, $filters, $tableColumns);
         $query->delete();
+        SimtaTableSchema::invalidateTableCache($table);
 
         return response()->json(['data' => [], 'error' => null]);
     }

@@ -442,10 +442,19 @@ export const laravelClient = {
     return new LaravelQueryBuilder(tableName);
   },
 
-  async bootstrap(tables = []) {
-    const query = Array.isArray(tables) && tables.length > 0
-      ? `?tables=${encodeURIComponent(tables.join(','))}`
-      : '';
+  async bootstrap(tables = [], options = {}) {
+    const params = new URLSearchParams();
+    if (Array.isArray(tables) && tables.length > 0) {
+      params.set('tables', tables.join(','));
+    }
+    if (options?.role) {
+      params.set('role', String(options.role).trim().toLowerCase());
+    }
+    if (options?.nim) {
+      params.set('nim', String(options.nim).trim());
+    }
+    const queryString = params.toString();
+    const query = queryString ? `?${queryString}` : '';
     return executePostWithRetry({
       url: `/api/simta/bootstrap${query}`,
       method: 'GET',

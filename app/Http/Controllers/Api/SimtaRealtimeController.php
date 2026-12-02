@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\SimtaTableSchema;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -61,6 +62,7 @@ class SimtaRealtimeController extends Controller
                 return response()->json([
                     'latest_id' => $latestId,
                     'events' => [],
+                    'versions' => SimtaTableSchema::getTableVersions(),
                 ]);
             }
 
@@ -87,12 +89,14 @@ class SimtaRealtimeController extends Controller
             return response()->json([
                 'latest_id' => $latestId,
                 'events' => $events,
+                'versions' => SimtaTableSchema::getTableVersions(),
             ]);
         } catch (QueryException $e) {
             if (! Schema::hasTable('simta_realtime_events')) {
                 return response()->json([
                     'latest_id' => 0,
                     'events' => [],
+                    'versions' => [],
                 ]);
             }
 

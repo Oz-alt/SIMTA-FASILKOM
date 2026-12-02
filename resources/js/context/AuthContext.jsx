@@ -3359,32 +3359,66 @@ export function AuthProvider({ children }) {
       }
     }
 
-    // 2. Sync with Supabase Auth if configured
-    if (isSupabaseConfigured && supabase) {
-      const resolveMountDataset = async (bootstrapPromise, tableName, fallbackFactory) => {
-        if (bootstrapPromise) {
-          try {
-            const bootRes = await bootstrapPromise;
-            if (!bootRes?.error && bootRes?.data && Array.isArray(bootRes.data[tableName])) {
-              return { data: bootRes.data[tableName], error: null };
-            }
-          } catch {
-            // Fallback ke query per tabel apabila bootstrap belum tersedia
+    return () => {};
+  }, []);
+
+  // 2. Sync with backend API cleanly per authenticated user scope (zero heavy polling on public/login routes)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      return undefined;
+    }
+
+    const activeScopeUser = currentUser || getSavedUser();
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+    const isPublicNoBootstrap =
+      !activeScopeUser &&
+      (pathname === '/' || pathname === '/login' || pathname === '/documents' || pathname === '/register');
+
+    if (isPublicNoBootstrap) {
+      setConsultationsHydrated(true);
+      setAdminCmsHydrated(true);
+      return undefined;
+    }
+
+    const bootstrapTables = !activeScopeUser && pathname.startsWith('/verify/bimbingan')
+      ? ['advisors', 'student_advisors']
+      : [];
+    const shouldLoadTable = (tableName) => bootstrapTables.length === 0 || bootstrapTables.includes(tableName);
+
+    const resolveMountDataset = async (bootstrapPromise, tableName, fallbackFactory) => {
+      if (bootstrapPromise) {
+        try {
+          const bootRes = await bootstrapPromise;
+          if (!bootRes?.error && bootRes?.data && Array.isArray(bootRes.data[tableName])) {
+            return { data: bootRes.data[tableName], error: null };
           }
+        } catch {
+          // Fallback ke query per tabel apabila bootstrap belum tersedia
         }
-        return fallbackFactory();
-      };
+      }
+      return fallbackFactory();
+    };
 
-      const mountBootstrapPromise = typeof supabase.bootstrap === 'function'
-        ? supabase.bootstrap()
-        : null;
+    const bootstrapOptions = activeScopeUser
+      ? {
+          role: String(activeScopeUser.role || '').toLowerCase(),
+          nim: normalizeNim(activeScopeUser.nim || activeScopeUser.nip || ''),
+        }
+      : {};
 
-      // 2a. Fetch all core SIMTA datasets live from backend (single-shot bootstrap with per-table fallback)
-      const initialProfilesPromise = resolveMountDataset(
-        mountBootstrapPromise,
-        'profiles',
-        () => supabase.from('profiles').select('*')
-      );
+    const mountBootstrapPromise = typeof supabase.bootstrap === 'function'
+      ? supabase.bootstrap(bootstrapTables, bootstrapOptions)
+      : null;
+
+    // 2a. Fetch core SIMTA datasets live from backend (single-shot cached bootstrap with per-table fallback)
+    const initialProfilesPromise = shouldLoadTable('profiles')
+      ? resolveMountDataset(
+          mountBootstrapPromise,
+          'profiles',
+          () => supabase.from('profiles').select('*')
+        )
+      : Promise.resolve({ data: [], error: null });
+    if (shouldLoadTable('profiles')) {
       initialProfilesPromise
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
@@ -3406,6 +3440,8 @@ export function AuthProvider({ children }) {
             setDbProfiles(cleaned);
           }
         });
+    }
+    if (shouldLoadTable('advisors')) {
       resolveMountDataset(
         mountBootstrapPromise,
         'advisors',
@@ -3470,11 +3506,15 @@ export function AuthProvider({ children }) {
             }
           }
         });
-      const initialStudentAdvisorsPromise = resolveMountDataset(
-        mountBootstrapPromise,
-        'student_advisors',
-        () => supabase.from('student_advisors').select('*')
-      );
+    }
+    const initialStudentAdvisorsPromise = shouldLoadTable('student_advisors')
+      ? resolveMountDataset(
+          mountBootstrapPromise,
+          'student_advisors',
+          () => supabase.from('student_advisors').select('*')
+        )
+      : Promise.resolve({ data: [], error: null });
+    if (shouldLoadTable('student_advisors')) {
       initialStudentAdvisorsPromise
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
@@ -3551,6 +3591,8 @@ export function AuthProvider({ children }) {
             }
           }
         });
+    }
+    if (shouldLoadTable('thesis_consultations')) {
       resolveMountDataset(
         mountBootstrapPromise,
         'thesis_consultations',
@@ -3688,10 +3730,14 @@ export function AuthProvider({ children }) {
         .catch(() => {
           setConsultationsHydrated(true);
         });
+    } else {
+      setConsultationsHydrated(true);
+    }
 
-      // Sinkronisasi AJAX polling lintas perangkat untuk data real-time (pengganti WebSocket Supabase)
-      let cleanupPollingSync = null;
+    // Sinkronisasi AJAX polling lintas perangkat untuk data real-time (hanya aktif saat user login)
+    let cleanupPollingSync = null;
 
+    if (activeScopeUser) {
       try {
         const consultationFingerprint = (list) =>
           (list || [])
@@ -3712,21 +3758,29 @@ export function AuthProvider({ children }) {
             .join('||');
 
         let pollInFlight = false;
-        let lastPollAtMs = 0;
-        let lastSecondarySyncMs = 0;
+        let lastPollAtMs = Date.now();
+        let lastSecondarySyncMs = Date.now();
+        let lastTableVersions = {};
 
-        const syncDatasetsViaPolling = async (forceFull = false) => {
+        const syncDatasetsViaPolling = async (forceFull = false, bypassCooldown = false) => {
           if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-          if (!currentUserRef.current) return;
+          const activeUser = currentUserRef.current;
+          if (!activeUser) return;
           if (pollInFlight) return;
           const nowAttemptMs = Date.now();
-          if (forceFull && (nowAttemptMs - lastPollAtMs) < 15000) return;
+          if (forceFull && !bypassCooldown && (nowAttemptMs - lastPollAtMs) < 30000) return;
           pollInFlight = true;
           lastPollAtMs = nowAttemptMs;
 
+          const isMahasiswa = String(activeUser.role || '').toLowerCase() === 'mahasiswa';
+          const mhsNim = isMahasiswa ? normalizeNim(activeUser.nim || activeUser.nip || '') : '';
+
           try {
-            const { data: consData, error: consErr } = await supabase.from('thesis_consultations').select('*');
+            const consQuery = isMahasiswa && mhsNim
+              ? supabase.from('thesis_consultations').select('*').eq('mhs_nim', mhsNim)
+              : supabase.from('thesis_consultations').select('*');
+            const { data: consData, error: consErr } = await consQuery;
             if (!consErr && Array.isArray(consData)) {
               const parsedList = consData.map(remoteItem => parseConsultationItem(remoteItem));
               setConsultations(prev => {
@@ -3766,12 +3820,19 @@ export function AuthProvider({ children }) {
             }
 
             const nowTick = Date.now();
-            if (forceFull || (nowTick - lastSecondarySyncMs) >= 90000) {
+            if (forceFull || (nowTick - lastSecondarySyncMs) >= 180000) {
               lastSecondarySyncMs = nowTick;
 
+              const titlesQuery = isMahasiswa && mhsNim
+                ? supabase.from('thesis_titles').select('*').eq('mhs_nim', mhsNim).order('created_at', { ascending: false })
+                : supabase.from('thesis_titles').select('*').order('created_at', { ascending: false });
+              const saQuery = isMahasiswa
+                ? Promise.resolve({ data: null, error: null })
+                : supabase.from('student_advisors').select('*');
+
               const [titlesRes, saRes, schedRes] = await Promise.all([
-                supabase.from('thesis_titles').select('*').order('created_at', { ascending: false }),
-                supabase.from('student_advisors').select('*'),
+                titlesQuery,
+                saQuery,
                 supabase.from('admin_cms').select('id,isi,updated_at').eq('id', 'system_defense_schedules'),
               ]);
 
@@ -3796,6 +3857,16 @@ export function AuthProvider({ children }) {
               if (!titlesRes.error && Array.isArray(titlesRes.data)) {
                 const normalizedTitles = titlesRes.data.map(normalizeThesisTitleRecord);
                 setThesisTitles(prev => {
+                  if (isMahasiswa && mhsNim) {
+                    const otherTitles = prev.filter(t => String(t.mhs_nim || '').trim() !== mhsNim);
+                    const combined = [...normalizedTitles, ...otherTitles];
+                    if (titleFingerprint(prev) === titleFingerprint(combined)) {
+                      return prev;
+                    }
+                    thesisTitlesRef.current = combined;
+                    try { localStorage.setItem('simta_thesis_titles', JSON.stringify(combined)); } catch { }
+                    return combined;
+                  }
                   if (titleFingerprint(prev) === titleFingerprint(normalizedTitles)) {
                     return prev;
                   }
@@ -3832,13 +3903,31 @@ export function AuthProvider({ children }) {
 
         const handlePollingVisibility = () => {
           if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-            syncDatasetsViaPolling(true);
+            syncDatasetsViaPolling(true, false);
           }
         };
 
-        const datasetPollTimer = setInterval(() => syncDatasetsViaPolling(false), 20000);
+        const handleServerVersionsUpdated = (event) => {
+          const nextVersions = event?.detail;
+          if (!nextVersions || typeof nextVersions !== 'object') return;
+          const secondaryChanged =
+            (nextVersions.thesis_titles ?? 0) !== (lastTableVersions.thesis_titles ?? 0) ||
+            (nextVersions.student_advisors ?? 0) !== (lastTableVersions.student_advisors ?? 0) ||
+            (nextVersions.admin_cms ?? 0) !== (lastTableVersions.admin_cms ?? 0);
+          const consChanged =
+            (nextVersions.thesis_consultations ?? 0) !== (lastTableVersions.thesis_consultations ?? 0);
+          lastTableVersions = { ...nextVersions };
+          if (secondaryChanged) {
+            syncDatasetsViaPolling(true, true);
+          } else if (consChanged) {
+            syncDatasetsViaPolling(false, true);
+          }
+        };
+
+        const datasetPollTimer = setInterval(() => syncDatasetsViaPolling(false, false), 45000);
         if (typeof window !== 'undefined') {
           window.addEventListener('focus', handlePollingVisibility);
+          window.addEventListener('simta_table_versions_updated', handleServerVersionsUpdated);
         }
         if (typeof document !== 'undefined') {
           document.addEventListener('visibilitychange', handlePollingVisibility);
@@ -3848,6 +3937,7 @@ export function AuthProvider({ children }) {
           clearInterval(datasetPollTimer);
           if (typeof window !== 'undefined') {
             window.removeEventListener('focus', handlePollingVisibility);
+            window.removeEventListener('simta_table_versions_updated', handleServerVersionsUpdated);
           }
           if (typeof document !== 'undefined') {
             document.removeEventListener('visibilitychange', handlePollingVisibility);
@@ -3856,6 +3946,8 @@ export function AuthProvider({ children }) {
       } catch (pollingErr) {
         console.warn('AJAX polling sync error handled safely:', pollingErr);
       }
+    }
+    if (shouldLoadTable('thesis_titles')) {
       resolveMountDataset(
         mountBootstrapPromise,
         'thesis_titles',
@@ -3893,6 +3985,8 @@ export function AuthProvider({ children }) {
           setThesisTitles(enriched);
           try { localStorage.setItem('simta_thesis_titles', JSON.stringify(enriched)); } catch {}
         });
+    }
+    if (shouldLoadTable('bookings')) {
       resolveMountDataset(
         mountBootstrapPromise,
         'bookings',
@@ -3903,6 +3997,8 @@ export function AuthProvider({ children }) {
             setBookings(data);
           }
         });
+    }
+    if (shouldLoadTable('admin_documents')) {
       resolveMountDataset(
         mountBootstrapPromise,
         'admin_documents',
@@ -3913,6 +4009,8 @@ export function AuthProvider({ children }) {
             setAdminDocuments(data);
           }
         });
+    }
+    if (shouldLoadTable('admin_cms')) {
       resolveMountDataset(
         mountBootstrapPromise,
         'admin_cms',
@@ -4365,6 +4463,10 @@ export function AuthProvider({ children }) {
         .catch(() => {
           setAdminCmsHydrated(true);
         });
+    } else {
+      setAdminCmsHydrated(true);
+    }
+    if (shouldLoadTable('admin_templates')) {
       resolveMountDataset(
         mountBootstrapPromise,
         'admin_templates',
@@ -4375,6 +4477,8 @@ export function AuthProvider({ children }) {
             setAdminTemplates(data);
           }
         });
+    }
+    if (shouldLoadTable('thesis_repositories')) {
       resolveMountDataset(
         mountBootstrapPromise,
         'thesis_repositories',
@@ -4386,14 +4490,14 @@ export function AuthProvider({ children }) {
             setThesisRepositories(data);
           }
         });
-
-      return () => {
-        if (typeof cleanupPollingSync === 'function') {
-          try { cleanupPollingSync(); } catch { }
-        }
-      };
     }
-  }, []);
+
+    return () => {
+      if (typeof cleanupPollingSync === 'function') {
+        try { cleanupPollingSync(); } catch { }
+      }
+    };
+  }, [currentUser?.id, currentUser?.role]);
 
   // Helper terpusat untuk memproses event bimbingan lintas kanal (Bus & BroadcastChannel) tanpa duplikasi alert/toast
   const handleIncomingBimbinganResponded = ({ consultation, notif }) => {
@@ -4566,8 +4670,12 @@ export function AuthProvider({ children }) {
     }
   };
 
-  // Multi-transport Real-time Bus Listener (BroadcastChannel, Storage Events & Supabase WebSocket)
+  // Multi-transport Real-time Bus Listener (hanya aktif saat sesi pengguna login)
   useEffect(() => {
+    if (!isAuthenticated || !currentUser) {
+      return undefined;
+    }
+
     const unsubscribe = subscribeToRealtimeNotifications((envelope) => {
       if (envelope.type === 'THESIS_TITLE_SUBMITTED' || envelope.type === 'THESIS_TITLE_REVISED') {
         const { title, notif, kaprodiNotif, dospem1Notif, dospem2Notif } = envelope.payload || {};
@@ -4648,7 +4756,7 @@ export function AuthProvider({ children }) {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [isAuthenticated, currentUser?.id]);
 
   // Cross-tab broadcast channel for instant multi-tab realtime sync
   const bimbinganBroadcastChannelRef = useRef(null);

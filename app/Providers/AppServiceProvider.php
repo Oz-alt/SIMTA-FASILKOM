@@ -26,7 +26,5 @@ class AppServiceProvider extends ServiceProvider
             Vite::useHotFile('/tmp/vite.hot');
             Vite::createAssetPathsUsing(fn (string $path) => '/'.ltrim($path, '/'));
         }
-
-        Vite::prefetch(concurrency: 3);
     }
 }

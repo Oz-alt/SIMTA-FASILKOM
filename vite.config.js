@@ -42,5 +42,35 @@ export default defineConfig({
         alias: {
             '@': path.resolve(import.meta.dirname, 'resources/js')
         }
-    }
+    },
+    build: {
+        rollupOptions: {
+            output: {
+                manualChunks(id) {
+                    const normalized = id.replace(/\\/g, '/');
+                    if (
+                        normalized.includes('/node_modules/react/') ||
+                        normalized.includes('/node_modules/react-dom/') ||
+                        normalized.includes('/node_modules/@inertiajs/') ||
+                        normalized.includes('/node_modules/axios/')
+                    ) {
+                        return 'vendor-core';
+                    }
+                    if (
+                        normalized.includes('/node_modules/gsap/') ||
+                        normalized.includes('/node_modules/lenis/') ||
+                        normalized.includes('/node_modules/lucide-react/') ||
+                        normalized.includes('/node_modules/canvas-confetti/') ||
+                        normalized.includes('/node_modules/clsx/') ||
+                        normalized.includes('/node_modules/tailwind-merge/')
+                    ) {
+                        return 'vendor-ui';
+                    }
+                    if (normalized.endsWith('/resources/js/services/mockData.js')) {
+                        return 'mock-data';
+                    }
+                },
+            },
+        },
+    },
 });

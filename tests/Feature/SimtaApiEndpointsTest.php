@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Support\SimtaTableSchema;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -424,5 +425,125 @@ class SimtaApiEndpointsTest extends TestCase
         $fallbackRes->assertOk();
         $this->assertSame([['id' => 'cons-direct-2']], $fallbackRes->json('data'));
         $this->assertSame('disetujui', DB::table('thesis_consultations')->where('id', 'cons-direct-2')->value('status'));
+    }
+
+    /**
+     * Ensure bootstrap scopes mahasiswa payloads and table file-cache invalidates cleanly on mutations.
+     */
+    public function test_bootstrap_scopes_mahasiswa_and_invalidates_table_cache_on_write(): void
+    {
+        DB::table('student_advisors')->insert([
+            [
+                'student_nim' => '09010282428031',
+                'id' => 'sa-1',
+                'student_nama' => 'Student One',
+                'dospem1_nip' => '198410012009121005',
+            ],
+            [
+                'student_nim' => '09010282428099',
+                'id' => 'sa-2',
+                'student_nama' => 'Student Other',
+                'dospem1_nip' => '198410012009121005',
+            ],
+        ]);
+
+        DB::table('thesis_consultations')->insert([
+            [
+                'id' => 'cons-scope-1',
+                'mhs_nim' => '09010282428031',
+                'mhs_nama' => 'Student One',
+                'status' => 'menunggu_tanggapan',
+            ],
+            [
+                'id' => 'cons-scope-2',
+                'mhs_nim' => '09010282428099',
+                'mhs_nama' => 'Student Other',
+                'status' => 'menunggu_tanggapan',
+            ],
+        ]);
+
+        DB::table('profiles')->insert([
+            [
+                'id' => 'prof-mhs-1',
+                'nim' => '09010282428031',
+                'nama' => 'Student One',
+                'avatar_url' => 'data:image/png;base64,AAA',
+                'role' => 'mahasiswa',
+            ],
+            [
+                'id' => 'prof-mhs-2',
+                'nim' => '09010282428099',
+                'nama' => 'Student Other',
+                'avatar_url' => 'data:image/png;base64,BBB',
+                'role' => 'mahasiswa',
+            ],
+        ]);
+
+        DB::table('admin_cms')->insert([
+            [
+                'id' => 'student-profile-09010282428031',
+                'kategori' => 'student_profile_meta',
+                'isi' => '{}',
+            ],
+            [
+                'id' => 'student-profile-09010282428099',
+                'kategori' => 'student_profile_meta',
+                'isi' => '{"avatar_url":"data:image/png;base64,BIG"}',
+            ],
+            [
+                'id' => 'settings_min_bimbingan',
+                'kategori' => 'system_settings_min_bimbingan',
+                'isi' => '{"minPerAdvisor":12}',
+            ],
+        ]);
+
+        SimtaTableSchema::$enableTableCacheInTests = true;
+        try {
+            SimtaTableSchema::invalidateTableCache('student_advisors');
+            SimtaTableSchema::invalidateTableCache('thesis_consultations');
+            SimtaTableSchema::invalidateTableCache('profiles');
+            SimtaTableSchema::invalidateTableCache('admin_cms');
+
+            $scoped = $this->getJson('/api/simta/bootstrap?tables=student_advisors,thesis_consultations,profiles,admin_cms&role=mahasiswa&nim=09010282428031');
+            $scoped->assertOk();
+            $this->assertCount(1, $scoped->json('data.student_advisors'));
+            $this->assertSame('09010282428031', $scoped->json('data.student_advisors.0.student_nim'));
+            $this->assertCount(1, $scoped->json('data.thesis_consultations'));
+            $this->assertSame('cons-scope-1', $scoped->json('data.thesis_consultations.0.id'));
+
+            $profiles = collect($scoped->json('data.profiles'))->keyBy('id');
+            $this->assertSame('data:image/png;base64,AAA', $profiles['prof-mhs-1']['avatar_url']);
+            $this->assertNull($profiles['prof-mhs-2']['avatar_url']);
+
+            $cmsIds = collect($scoped->json('data.admin_cms'))->pluck('id')->all();
+            $this->assertContains('student-profile-09010282428031', $cmsIds);
+            $this->assertContains('settings_min_bimbingan', $cmsIds);
+            $this->assertNotContains('student-profile-09010282428099', $cmsIds);
+
+            $initialVer = (int) ($scoped->json('versions.thesis_consultations') ?? 0);
+
+            // Out-of-band DB change stays cached briefly until invalidated by an API write.
+            DB::table('thesis_consultations')->where('id', 'cons-scope-1')->update(['bab_topik' => 'Raw DB']);
+            $cachedRead = $this->getJson('/api/simta/bootstrap?tables=thesis_consultations&role=mahasiswa&nim=09010282428031');
+            $this->assertNull($cachedRead->json('data.thesis_consultations.0.bab_topik'));
+
+            // API write bumps cache version and exposes updated rows immediately.
+            $this->postJson('/api/simta/consultations/cons-scope-1/review', [
+                'status' => 'disetujui',
+                'jenis_revisi' => 'Diterima',
+                'masukan_dosen' => '[Diterima] Ok',
+            ])->assertOk();
+
+            $freshRead = $this->getJson('/api/simta/bootstrap?tables=thesis_consultations&role=mahasiswa&nim=09010282428031');
+            $this->assertSame('disetujui', $freshRead->json('data.thesis_consultations.0.status'));
+            $this->assertSame('Raw DB', $freshRead->json('data.thesis_consultations.0.bab_topik'));
+            $this->assertGreaterThan($initialVer, (int) $freshRead->json('versions.thesis_consultations'));
+
+            $rtRes = $this->getJson('/api/simta/realtime/events?cursor_only=1');
+            $rtRes->assertOk();
+            $this->assertGreaterThan($initialVer, (int) $rtRes->json('versions.thesis_consultations'));
+        } finally {
+            SimtaTableSchema::$enableTableCacheInTests = false;
+        }
     }
 }

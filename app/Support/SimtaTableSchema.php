@@ -126,11 +126,100 @@ class SimtaTableSchema
     private static array $columnCache = [];
 
     /**
+     * Seconds to cache unfiltered read datasets in local file cache before refreshing from SQL.
+     */
+    public const TABLE_CACHE_TTL_SECONDS = 45;
+
+    /**
+     * Explicit opt-in flag for testing table-row caching during PHPUnit runs.
+     */
+    public static bool $enableTableCacheInTests = false;
+
+    /**
      * Clear cached schema column listings (useful for tests or schema migrations).
      */
     public static function clearColumnCache(): void
     {
         self::$columnCache = [];
+    }
+
+    /**
+     * Return per-table monotonic cache version numbers for lightweight client sync checks.
+     *
+     * @return array<string, int>
+     */
+    public static function getTableVersions(): array
+    {
+        if (app()->runningUnitTests() && ! self::$enableTableCacheInTests) {
+            return [];
+        }
+
+        try {
+            $versions = Cache::store('file')->get('simta_table_versions', []);
+
+            return is_array($versions) ? $versions : [];
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Get the current monotonic cache version for a table.
+     */
+    public static function getTableVersion(string $table): int
+    {
+        $versions = self::getTableVersions();
+
+        return (int) ($versions[$table] ?? 0);
+    }
+
+    /**
+     * Bump the cache version for a table after any mutation so subsequent reads stay fresh.
+     */
+    public static function invalidateTableCache(string $table): void
+    {
+        try {
+            $store = Cache::store('file');
+            $versions = $store->get('simta_table_versions', []);
+            if (! is_array($versions)) {
+                $versions = [];
+            }
+
+            $versions[$table] = (int) ($versions[$table] ?? 0) + 1;
+            $store->put('simta_table_versions', $versions, 3600);
+        } catch (\Throwable) {
+            // Abaikan apabila file cache tidak writable
+        }
+    }
+
+    /**
+     * Read and cache formatted rows for a table variant using its versioned cache key.
+     *
+     * @param  callable(): array<int, array<string, mixed>>  $loader
+     * @return array<int, array<string, mixed>>
+     */
+    public static function rememberTableRows(string $table, string $variantKey, callable $loader): array
+    {
+        if (app()->runningUnitTests() && ! self::$enableTableCacheInTests) {
+            return $loader();
+        }
+
+        try {
+            $store = Cache::store('file');
+            $version = self::getTableVersion($table);
+            $cacheKey = "simta_tbl_v{$version}_{$table}_{$variantKey}";
+            $cached = $store->get($cacheKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
+
+            $rows = $loader();
+            $store->put($cacheKey, $rows, self::TABLE_CACHE_TTL_SECONDS);
+
+            return $rows;
+        } catch (\Throwable) {
+            return $loader();
+        }
     }
 
     /**
