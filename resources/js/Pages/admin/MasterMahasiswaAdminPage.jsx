@@ -46,7 +46,8 @@ export default function MasterMahasiswaAdminPage() {
     thesisTitles = [],
     advisors = [],
     studentAdvisors = [],
-    assignStudentAdvisors
+    assignStudentAdvisors,
+    accountsVersion
   } = useAuth();
 
   // Search & Filter States
@@ -102,7 +103,7 @@ export default function MasterMahasiswaAdminPage() {
   // Master Mahasiswa Dataset
   const rawMahasiswaList = useMemo(() => {
     return getAllMahasiswaAccounts ? getAllMahasiswaAccounts() : [];
-  }, [getAllMahasiswaAccounts]);
+  }, [getAllMahasiswaAccounts, accountsVersion]);
 
   // Dynamic filter lists
   const availableClasses = useMemo(() => {
@@ -180,7 +181,7 @@ export default function MasterMahasiswaAdminPage() {
   const totalMahasiswa = rawMahasiswaList.length;
   const totalAktif = rawMahasiswaList.filter(s =>
     (s.status === 'aktif' || s.is_activated === true || s.password_changed === true) &&
-    s.status !== 'nonaktif' && s.status !== 'cuti' && s.status !== 'ditangguhkan'
+    s.status !== 'lulus' && s.status !== 'nonaktif' && s.status !== 'cuti' && s.status !== 'ditangguhkan'
   ).length;
   const totalNonaktif = Math.max(0, totalMahasiswa - totalAktif);
   const totalAngkatan = new Set(rawMahasiswaList.map(s => getStudentAngkatan(s)).filter(a => a && a !== 'Lainnya')).size;

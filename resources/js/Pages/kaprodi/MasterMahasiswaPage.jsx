@@ -25,6 +25,7 @@ import {
   FileText
 } from 'lucide-react';
 import { getStudentAngkatan } from '../../lib/academicUtils.js';
+import { normalizeStudentAccountStatus } from '../../services/studentCredentials.js';
 
 export default function MasterMahasiswaPage() {
   const { 
@@ -41,6 +42,7 @@ export default function MasterMahasiswaPage() {
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [angkatanFilter, setAngkatanFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   // Modal States
@@ -189,9 +191,11 @@ export default function MasterMahasiswaPage() {
         studentAngkatan.includes(q);
 
       const matchAngkatan = angkatanFilter === 'ALL' || studentAngkatan === angkatanFilter;
-      return matchQuery && matchAngkatan;
+      const canonicalStatus = normalizeStudentAccountStatus(std.status) || 'aktif';
+      const matchStatus = statusFilter === 'ALL' || canonicalStatus === statusFilter;
+      return matchQuery && matchAngkatan && matchStatus;
     });
-  }, [registeredStudents, searchQuery, angkatanFilter]);
+  }, [registeredStudents, searchQuery, angkatanFilter, statusFilter]);
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
@@ -200,7 +204,7 @@ export default function MasterMahasiswaPage() {
   // Reset to page 1 whenever filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, angkatanFilter]);
+  }, [searchQuery, angkatanFilter, statusFilter]);
 
   // Paginated Students
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
@@ -229,6 +233,15 @@ export default function MasterMahasiswaPage() {
       'Status'
     ];
 
+    const formatStatusLabel = (raw) => {
+      const s = normalizeStudentAccountStatus(raw) || 'aktif';
+      if (s === 'lulus') return 'Lulus';
+      if (s === 'nonaktif') return 'Non-Aktif';
+      if (s === 'cuti') return 'Cuti';
+      if (s === 'ditangguhkan') return 'Ditangguhkan';
+      return 'Aktif';
+    };
+
     const rows = filteredStudents.map((std) => {
       const advs = getStudentAdvisors(std);
       return [
@@ -237,7 +250,7 @@ export default function MasterMahasiswaPage() {
         String(getStudentAngkatan(std)),
         String(advs.dospem1.nama || advs.dospem1.nip || '-').trim(),
         String(advs.dospem2.nama || advs.dospem2.nip || '-').trim(),
-        String(std.status || 'aktif').trim()
+        formatStatusLabel(std.status)
       ];
     });
 
@@ -352,7 +365,7 @@ export default function MasterMahasiswaPage() {
         const rawP2 = String(r['pembimbing_2'] || r['pembimbing 2'] || r['pembimbing2'] || r['nip_pembimbing_2'] || r['pembimbing_2_nip'] || r['dospem2_nip'] || '').trim();
         const dospem2_nip = resolveAdvisorNip(rawP2);
 
-        const status = String(r['status'] || 'aktif').trim();
+        const status = normalizeStudentAccountStatus(r['status']) || 'aktif';
         const email = String(r['email'] || (nim ? `${nim}@student.unsri.ac.id` : '')).trim();
         const no_hp = String(r['no_hp'] || r['nohp'] || r['telepon'] || r['whatsapp'] || '').trim().replace(/^'/, '');
         const prodi = String(r['prodi'] || r['program_studi'] || 'D3 Manajemen Informatika').trim();
@@ -436,21 +449,28 @@ export default function MasterMahasiswaPage() {
       }
     }
 
+    const normalizedForm = {
+      ...studentForm,
+      nim: cleanNim,
+      nama: cleanNama,
+      status: normalizeStudentAccountStatus(studentForm.status) || 'aktif'
+    };
+
     if (editingStudent) {
-      await updateStudentUser(editingStudent.id || editingStudent.nim, studentForm);
+      await updateStudentUser(editingStudent.id || editingStudent.nim, normalizedForm);
       if (assignStudentAdvisors) {
-        await assignStudentAdvisors(studentForm.nim, studentForm.dospem1_nip, studentForm.dospem2_nip, studentForm.nama);
+        await assignStudentAdvisors(cleanNim, studentForm.dospem1_nip, studentForm.dospem2_nip, cleanNama);
       }
       setRefreshTrigger(v => v + 1);
-      showToast(`Berhasil memperbarui data mahasiswa ${studentForm.nama}`);
+      showToast(`Berhasil memperbarui data mahasiswa ${cleanNama}`);
       setEditingStudent(null);
     } else {
-      await addStudentUser(studentForm);
+      await addStudentUser(normalizedForm);
       if (assignStudentAdvisors && (studentForm.dospem1_nip || studentForm.dospem2_nip)) {
-        await assignStudentAdvisors(studentForm.nim, studentForm.dospem1_nip, studentForm.dospem2_nip, studentForm.nama);
+        await assignStudentAdvisors(cleanNim, studentForm.dospem1_nip, studentForm.dospem2_nip, cleanNama);
       }
       setRefreshTrigger(v => v + 1);
-      showToast(`Berhasil menambahkan mahasiswa baru ${studentForm.nama}`);
+      showToast(`Berhasil menambahkan mahasiswa baru ${cleanNama}`);
       setIsAddOpen(false);
     }
 
@@ -482,6 +502,8 @@ export default function MasterMahasiswaPage() {
   const openEditModal = (student) => {
     const advs = getStudentAdvisors(student);
     const studentAngkatan = student.angkatan || student.tahun_angkatan || getStudentAngkatan(student) || '2024';
+    const canonicalStatus = normalizeStudentAccountStatus(student.status) || 'aktif';
+    const editableStatus = ['aktif', 'lulus', 'nonaktif'].includes(canonicalStatus) ? canonicalStatus : 'nonaktif';
     setEditingStudent(student);
     setStudentForm({
       nim: student.nim || '',
@@ -491,7 +513,7 @@ export default function MasterMahasiswaPage() {
       prodi: student.prodi || 'D3 Manajemen Informatika',
       angkatan: studentAngkatan,
       kelas: studentAngkatan,
-      status: String(student.status || 'aktif').toLowerCase().replace(/[\s_-]+/g, '') === 'aktif' ? 'aktif' : 'nonaktif',
+      status: editableStatus,
       dospem1_nip: advs.dospem1.nip || '',
       dospem2_nip: advs.dospem2.nip || ''
     });
@@ -525,7 +547,7 @@ export default function MasterMahasiswaPage() {
       </div>
 
       {/* Statistics Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex items-center space-x-4">
           <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
             <GraduationCap className="w-6 h-6 text-indigo-600" />
@@ -543,7 +565,22 @@ export default function MasterMahasiswaPage() {
           <div>
             <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">Mahasiswa Aktif</p>
             <p className="text-2xl font-black text-slate-900">
-              {registeredStudents.filter(s => String(s.status || 'aktif').toLowerCase() === 'aktif').length}
+              {registeredStudents.filter(s => (normalizeStudentAccountStatus(s.status) || 'aktif') === 'aktif').length}
+            </p>
+            <p className="text-[11px] font-semibold text-rose-600 mt-0.5">
+              Non-Aktif: {registeredStudents.filter(s => normalizeStudentAccountStatus(s.status) === 'nonaktif').length}
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center shrink-0">
+            <UserCheck className="w-6 h-6 text-sky-600" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">Mahasiswa Lulus</p>
+            <p className="text-2xl font-black text-slate-900">
+              {registeredStudents.filter(s => normalizeStudentAccountStatus(s.status) === 'lulus').length}
             </p>
           </div>
         </div>
@@ -592,6 +629,17 @@ export default function MasterMahasiswaPage() {
                   ))}
                 </select>
               </div>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filter Status Keaktifan"
+                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+              >
+                <option value="ALL">Semua Status</option>
+                <option value="aktif">Aktif</option>
+                <option value="lulus">Lulus</option>
+                <option value="nonaktif">Non-Aktif</option>
+              </select>
             </div>
           </div>
 
@@ -761,14 +809,14 @@ export default function MasterMahasiswaPage() {
                       {/* Status */}
                       <td className="py-3 px-3 whitespace-nowrap text-center">
                         {(() => {
-                          const s = String(std.status || 'aktif').toLowerCase().trim();
+                          const s = normalizeStudentAccountStatus(std.status) || 'aktif';
                           const isAktif = s === 'aktif';
-                          const isUndur = s.includes('pengunduran') || s.includes('undur');
+                          const isWarning = s === 'cuti' || s === 'ditangguhkan';
                           const isLulus = s === 'lulus';
 
                           const badgeColor = isAktif
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : isUndur
+                            : isWarning
                             ? 'bg-amber-50 text-amber-700 border-amber-200'
                             : isLulus
                             ? 'bg-blue-50 text-blue-700 border-blue-200'
@@ -776,16 +824,26 @@ export default function MasterMahasiswaPage() {
 
                           const dotColor = isAktif
                             ? 'bg-emerald-500'
-                            : isUndur
+                            : isWarning
                             ? 'bg-amber-500'
                             : isLulus
                             ? 'bg-blue-500'
                             : 'bg-rose-500';
 
+                          const labelText = isAktif
+                            ? 'Aktif'
+                            : isLulus
+                            ? 'Lulus'
+                            : s === 'cuti'
+                            ? 'Cuti'
+                            : s === 'ditangguhkan'
+                            ? 'Ditangguhkan'
+                            : 'Non-Aktif';
+
                           return (
                             <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${badgeColor}`}>
                               <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
-                              <span className="capitalize">{std.status || 'Aktif'}</span>
+                              <span>{labelText}</span>
                             </span>
                           );
                         })()}
@@ -1073,7 +1131,8 @@ export default function MasterMahasiswaPage() {
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 font-bold"
                   >
                     <option value="aktif">Aktif</option>
-                    <option value="nonaktif">Non-Aktif / Lulus</option>
+                    <option value="lulus">Lulus</option>
+                    <option value="nonaktif">Non-Aktif</option>
                   </select>
                 </div>
               </div>

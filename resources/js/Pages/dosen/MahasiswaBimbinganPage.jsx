@@ -29,10 +29,19 @@ export default function MahasiswaBimbinganPage() {
     minSessionsRequirement,
     defenseSchedules = [],
     masterStudents = [],
-    studentAccounts = []
+    studentAccounts = [],
+    getAllMahasiswaAccounts,
+    accountsVersion
   } = useAuth();
   const minPerAdvisor = minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor();
   const targetTotal = minSessionsRequirement?.minTotal || getMinTotalSessionsDefense();
+
+  const resolvedStudentAccounts = useMemo(() => {
+    if (typeof getAllMahasiswaAccounts === 'function') {
+      return getAllMahasiswaAccounts();
+    }
+    return studentAccounts;
+  }, [getAllMahasiswaAccounts, studentAccounts, accountsVersion]);
 
   const advisorNameMap = useMemo(
     () => buildAdvisorNameMap(advisors, currentUser),
@@ -117,7 +126,7 @@ export default function MahasiswaBimbinganPage() {
       .filter((student) => {
         const studentNim = String(student.student_nim || '').trim();
         const title = thesisTitles.find((t) => String(t.mhs_nim || '').trim() === studentNim);
-        return !isStudentGraduated(student, title, defenseSchedules, masterStudents, studentAccounts);
+        return !isStudentGraduated(student, title, defenseSchedules, resolvedStudentAccounts, resolvedStudentAccounts);
       })
       .map((student) => {
       const studentNim = String(student.student_nim || '').trim();
@@ -221,7 +230,7 @@ export default function MahasiswaBimbinganPage() {
         isReadyForDefense: stats.isEligibleForDefense
       };
     });
-  }, [assignedStudents, advisorNameMap, thesisTitles, consultations, seenStudentMap, seenConsultationIds, currentUser, minPerAdvisor, targetTotal, defenseSchedules, masterStudents, studentAccounts]);
+  }, [assignedStudents, advisorNameMap, thesisTitles, consultations, seenStudentMap, seenConsultationIds, currentUser, minPerAdvisor, targetTotal, defenseSchedules, resolvedStudentAccounts]);
 
   // 3. Filter dan Pengurutan Otomatis:
   // Data mahasiswa yang memiliki pengajuan baru (hasNewSubmission) diprioritaskan di urutan paling atas!

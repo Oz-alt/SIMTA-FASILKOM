@@ -423,11 +423,33 @@ export function isStudentGraduated(student, title = null, defenseSchedules = [],
   if (!student && !title) return false;
 
   const cleanNim = String(student?.student_nim || student?.nim || title?.mhs_nim || '').trim();
+  const compactStatus = (val) => String(val || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
+
+  // 0. Override manual eksplisit dari Data Master Mahasiswa (Kaprodi/Admin) menjadi sumber kebenaran utama
+  if (cleanNim) {
+    const acc = (studentAccounts || []).find((a) => String(a?.nim || '').trim() === cleanNim);
+    if (acc) {
+      const aStatus = compactStatus(acc.status || acc.status_akademik);
+      if (aStatus === 'lulus' || aStatus === 'sudahlulus' || aStatus === 'alumni') return true;
+      if (acc.status_manual === true && ['aktif', 'nonaktif', 'tidakaktif', 'cuti', 'ditangguhkan'].includes(aStatus)) {
+        return false;
+      }
+    }
+
+    const master = (masterStudents || []).find((m) => String(m?.nim || '').trim() === cleanNim);
+    if (master) {
+      const mStatus = compactStatus(master.status || master.status_akademik);
+      if (mStatus === 'lulus' || mStatus === 'sudahlulus' || mStatus === 'alumni') return true;
+      if (master.status_manual === true && ['aktif', 'nonaktif', 'tidakaktif', 'cuti', 'ditangguhkan'].includes(mStatus)) {
+        return false;
+      }
+    }
+  }
 
   // 1. Status langsung pada objek student
-  const sStatus = String(student?.status || '').toLowerCase().trim();
-  const sKelulusan = String(student?.status_kelulusan || '').toLowerCase().trim();
-  const sSidang = String(student?.status_sidang || '').toLowerCase().trim();
+  const sStatus = compactStatus(student?.status);
+  const sKelulusan = compactStatus(student?.status_kelulusan);
+  const sSidang = compactStatus(student?.status_sidang);
   if (
     sStatus === 'lulus' || sStatus === 'alumni' || sStatus.includes('lulus') ||
     sKelulusan === 'lulus' || sSidang === 'selesai' ||
@@ -438,9 +460,9 @@ export function isStudentGraduated(student, title = null, defenseSchedules = [],
 
   // 2. Status pada judul tugas akhir (thesisTitles)
   if (title) {
-    const tKelulusan = String(title.status_kelulusan || '').toLowerCase().trim();
-    const tSidang = String(title.status_sidang || '').toLowerCase().trim();
-    const tStatus = String(title.status || '').toLowerCase().trim();
+    const tKelulusan = compactStatus(title.status_kelulusan);
+    const tSidang = compactStatus(title.status_sidang);
+    const tStatus = compactStatus(title.status);
     if (tKelulusan === 'lulus' || tSidang === 'selesai' || tStatus === 'lulus' || tStatus.includes('lulus')) {
       return true;
     }
@@ -450,25 +472,10 @@ export function isStudentGraduated(student, title = null, defenseSchedules = [],
   if (cleanNim && Array.isArray(defenseSchedules)) {
     const hasFinished = defenseSchedules.some((sch) => {
       const schNim = String(sch?.mhs_nim || sch?.nim || '').trim();
-      const schStatus = String(sch?.status || '').toLowerCase().trim();
+      const schStatus = compactStatus(sch?.status);
       return schNim === cleanNim && (schStatus === 'selesai' || schStatus === 'lulus');
     });
     if (hasFinished) return true;
-  }
-
-  // 4. Status pada master mahasiswa atau akun mahasiswa
-  if (cleanNim) {
-    const master = (masterStudents || []).find((m) => String(m?.nim || '').trim() === cleanNim);
-    if (master) {
-      const mStatus = String(master.status || master.status_akademik || '').toLowerCase().trim();
-      if (mStatus === 'lulus' || mStatus === 'alumni' || mStatus.includes('lulus')) return true;
-    }
-
-    const acc = (studentAccounts || []).find((a) => String(a?.nim || '').trim() === cleanNim);
-    if (acc) {
-      const aStatus = String(acc.status || acc.status_akademik || '').toLowerCase().trim();
-      if (aStatus === 'lulus' || aStatus === 'alumni' || aStatus.includes('lulus')) return true;
-    }
   }
 
   return false;

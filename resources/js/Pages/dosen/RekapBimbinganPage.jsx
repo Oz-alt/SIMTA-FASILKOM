@@ -29,9 +29,18 @@ export default function RekapBimbinganPage() {
     consultations,
     studentAccounts = [],
     masterStudents = [],
+    getAllMahasiswaAccounts,
+    accountsVersion,
     minSessionsRequirement,
     defenseSchedules = []
   } = useAuth();
+
+  const resolvedStudentAccounts = useMemo(() => {
+    if (typeof getAllMahasiswaAccounts === 'function') {
+      return getAllMahasiswaAccounts();
+    }
+    return studentAccounts;
+  }, [getAllMahasiswaAccounts, studentAccounts, accountsVersion]);
 
   const advisorNameMap = useMemo(
     () => buildAdvisorNameMap(advisors, currentUser),
@@ -66,7 +75,7 @@ export default function RekapBimbinganPage() {
 
   const getStudentAngkatan = (nim, titleObj) => {
     const cleanNim = String(nim || '').trim();
-    const acc = (studentAccounts || []).find(a => String(a.nim || '').trim() === cleanNim);
+    const acc = (resolvedStudentAccounts || []).find(a => String(a.nim || '').trim() === cleanNim);
     const master = (masterStudents || []).find(m => String(m.nim || '').trim() === cleanNim);
     return (
       (titleObj?.mhs_kelas && titleObj.mhs_kelas !== '-' && titleObj.mhs_kelas !== 'MI 2024' ? titleObj.mhs_kelas : '') ||
@@ -102,7 +111,7 @@ export default function RekapBimbinganPage() {
       .filter((student) => {
         const studentNim = String(student.student_nim || '').trim();
         const title = thesisTitles.find((t) => String(t.mhs_nim || '').trim() === studentNim);
-        return !isStudentGraduated(student, title, defenseSchedules, masterStudents, studentAccounts);
+        return !isStudentGraduated(student, title, defenseSchedules, resolvedStudentAccounts, resolvedStudentAccounts);
       })
       .map((student) => {
       const studentNim = String(student.student_nim || '').trim();
@@ -166,7 +175,7 @@ export default function RekapBimbinganPage() {
         isEligible
       };
     });
-  }, [assignedStudents, advisorNameMap, thesisTitles, consultations, studentAccounts, masterStudents, currentUser, MIN_BIMBINGAN, defenseSchedules]);
+  }, [assignedStudents, advisorNameMap, thesisTitles, consultations, resolvedStudentAccounts, masterStudents, currentUser, MIN_BIMBINGAN, defenseSchedules]);
 
   const availableAngkatan = useMemo(() => {
     const set = new Set(['2025', '2024', '2023', '2022']);

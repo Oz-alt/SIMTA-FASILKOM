@@ -23,6 +23,31 @@ const PROFILE_META_PREFIX = 'student-profile-';
 const PROFILE_META_CATEGORY = 'student_profile_meta';
 
 /**
+ * Normalisasi status keaktifan/kelulusan mahasiswa ke nilai kanonik:
+ * 'aktif' | 'lulus' | 'nonaktif' | 'cuti' | 'ditangguhkan' | null.
+ */
+export const normalizeStudentAccountStatus = (val) => {
+    const compact = String(val || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
+    if (!compact) return null;
+    if (compact === 'lulus' || compact === 'sudahlulus' || compact === 'alumni' || compact === 'graduated') {
+        return 'lulus';
+    }
+    if (compact === 'nonaktif' || compact === 'tidakaktif' || compact === 'inactive') {
+        return 'nonaktif';
+    }
+    if (compact === 'cuti') {
+        return 'cuti';
+    }
+    if (compact === 'ditangguhkan' || compact === 'suspended') {
+        return 'ditangguhkan';
+    }
+    if (compact === 'aktif' || compact === 'active') {
+        return 'aktif';
+    }
+    return null;
+};
+
+/**
  * @typedef {{ exists?: boolean, hasPassword: boolean, isProfileCompleted: boolean, nama?: string|null, noHp?: string|null, no_hp?: string|null, kelas?: string|null, prodi?: string|null, fromServer?: boolean }} CredentialStatus
  */
 
@@ -182,10 +207,22 @@ const persistLocalCred = (nim, status) => {
             const isCompleted = status.isProfileCompleted !== undefined
                 ? Boolean(status.isProfileCompleted)
                 : Boolean(prev.isProfileCompleted || cleanPhone);
+            const resolvedAccountStatus = normalizeStudentAccountStatus(status.accountStatus ?? status.status)
+                || normalizeStudentAccountStatus(prev.accountStatus ?? prev.status)
+                || null;
+            const resolvedStatusManual = status.statusManual !== undefined
+                ? Boolean(status.statusManual)
+                : (status.status_manual !== undefined
+                    ? Boolean(status.status_manual)
+                    : Boolean(prev.statusManual ?? prev.status_manual));
             map[nim] = {
                 exists: Boolean(status.exists !== undefined ? status.exists : prev.exists),
                 hasPassword: Boolean(status.hasPassword !== undefined ? status.hasPassword : prev.hasPassword),
                 isProfileCompleted: isCompleted,
+                status: resolvedAccountStatus,
+                accountStatus: resolvedAccountStatus,
+                statusManual: resolvedStatusManual,
+                status_manual: resolvedStatusManual,
                 nama: status.nama || prev.nama || null,
                 email: status.email || prev.email || null,
                 noHp: cleanPhone,
@@ -204,10 +241,11 @@ const persistLocalCred = (nim, status) => {
 /**
  * Hidrasi cache profil mahasiswa terverifikasi dari baris metadata Supabase (`admin_cms`).
  * Dipanggil otomatis saat aplikasi memuat data awal sehingga seluruh halaman (Kaprodi/Dosen/Mahasiswa)
- * langsung memiliki nomor WhatsApp dan Angkatan terbaru lintas perangkat.
+ * langsung memiliki nomor WhatsApp, Angkatan, dan Status Keaktifan/Kelulusan terbaru lintas perangkat.
  */
 export const hydrateStudentProfileMeta = (rows = []) => {
-    if (!Array.isArray(rows)) return;
+    if (!Array.isArray(rows)) return false;
+    let didChange = false;
     rows.forEach((row) => {
         if (!row) return;
         const idStr = String(row.id || '');
@@ -223,10 +261,27 @@ export const hydrateStudentProfileMeta = (rows = []) => {
             const incomingAvatar = parsed?.avatar_url !== undefined ? parsed.avatar_url : parsed?.avatarUrl;
             const cleanRemoteAvatar = sanitizeStudentAvatarUrl(incomingAvatar);
             const resolvedAvatar = cleanRemoteAvatar || sanitizeStudentAvatarUrl(prev.avatar_url || prev.avatarUrl) || null;
+            const parsedAccountStatus = normalizeStudentAccountStatus(parsed?.accountStatus ?? parsed?.status);
+            const prevAccountStatus = normalizeStudentAccountStatus(prev.accountStatus ?? prev.status);
+            const resolvedAccountStatus = parsedAccountStatus || prevAccountStatus || null;
+            const resolvedStatusManual = parsed?.statusManual !== undefined
+                ? Boolean(parsed.statusManual)
+                : (parsed?.status_manual !== undefined
+                    ? Boolean(parsed.status_manual)
+                    : Boolean(prev.statusManual ?? prev.status_manual ?? parsedAccountStatus));
+            const resolvedHasPassword = prev.hasPassword !== undefined
+                ? Boolean(prev.hasPassword)
+                : (parsed?.hasPassword !== undefined
+                    ? Boolean(parsed.hasPassword)
+                    : Boolean(parsed?.isProfileCompleted === true || parsed?.noHp || parsed?.no_hp));
             const merged = {
                 exists: true,
-                hasPassword: Boolean(prev.hasPassword ?? true),
+                hasPassword: resolvedHasPassword,
                 isProfileCompleted: parsed?.isProfileCompleted !== undefined ? Boolean(parsed.isProfileCompleted) : Boolean(prev.isProfileCompleted ?? true),
+                status: resolvedAccountStatus,
+                accountStatus: resolvedAccountStatus,
+                statusManual: resolvedStatusManual,
+                status_manual: resolvedStatusManual,
                 nama: parsed?.nama || prev.nama || null,
                 email: parsed?.email || prev.email || null,
                 noHp: parsed?.noHp || parsed?.no_hp || prev.noHp || prev.no_hp || null,
@@ -237,10 +292,24 @@ export const hydrateStudentProfileMeta = (rows = []) => {
                 avatarUrl: resolvedAvatar,
                 fromServer: true,
             };
+            if (
+                prev.accountStatus !== merged.accountStatus ||
+                prev.statusManual !== merged.statusManual ||
+                prev.nama !== merged.nama ||
+                prev.email !== merged.email ||
+                prev.noHp !== merged.noHp ||
+                prev.kelas !== merged.kelas ||
+                prev.prodi !== merged.prodi ||
+                prev.isProfileCompleted !== merged.isProfileCompleted ||
+                prev.avatar_url !== merged.avatar_url
+            ) {
+                didChange = true;
+            }
             cache.set(nim, merged);
             persistLocalCred(nim, merged);
         } catch {}
     });
+    return didChange;
 };
 
 export const getCachedStudentCredential = (nim) => {
@@ -259,15 +328,23 @@ export const getCachedStudentCredential = (nim) => {
             }
         } catch { }
         const localFallback = scanLocalStudentFallback(key);
-        if (credEntry || localFallback.noHp || localFallback.avatar_url || localFallback.isProfileCompleted) {
+        const entryStatus = normalizeStudentAccountStatus(credEntry?.accountStatus ?? credEntry?.status);
+        if (credEntry || localFallback.noHp || localFallback.avatar_url || localFallback.isProfileCompleted || entryStatus) {
             const base = credEntry || {};
             const resolvedPhone = (isValidStudentPhone(base.noHp || base.no_hp) ? (base.noHp || base.no_hp) : null) || localFallback.noHp || null;
             const resolvedAvatar = (base.avatar_url !== undefined ? base.avatar_url : base.avatarUrl) || localFallback.avatar_url || null;
+            const resolvedStatusManual = base.statusManual !== undefined
+                ? Boolean(base.statusManual)
+                : (base.status_manual !== undefined ? Boolean(base.status_manual) : Boolean(entryStatus));
             return {
                 ...base,
-                exists: Boolean(base.exists || resolvedPhone || localFallback.isProfileCompleted),
+                exists: Boolean(base.exists || resolvedPhone || localFallback.isProfileCompleted || entryStatus),
                 hasPassword: Boolean(base.hasPassword || localFallback.hasPassword),
                 isProfileCompleted: Boolean(base.isProfileCompleted || localFallback.isProfileCompleted || resolvedPhone),
+                status: entryStatus || null,
+                accountStatus: entryStatus || null,
+                statusManual: resolvedStatusManual,
+                status_manual: resolvedStatusManual,
                 nama: base.nama || localFallback.nama || null,
                 email: base.email || localFallback.email || null,
                 noHp: resolvedPhone,
@@ -414,6 +491,14 @@ export const getStudentCredential = async (nim, options = {}) => {
             const remoteAvatar = sanitizeStudentAvatarUrl(remoteMeta?.avatar_url !== undefined ? remoteMeta.avatar_url : remoteMeta?.avatarUrl);
             const localAvatar = sanitizeStudentAvatarUrl(prev.avatar_url || prev.avatarUrl || localFallback.avatar_url);
             const resolvedAvatar = remoteAvatar || localAvatar || null;
+            const remoteAccountStatus = normalizeStudentAccountStatus(remoteMeta?.accountStatus ?? remoteMeta?.status);
+            const prevAccountStatus = normalizeStudentAccountStatus(prev.accountStatus ?? prev.status);
+            const resolvedAccountStatus = remoteAccountStatus || prevAccountStatus || null;
+            const resolvedStatusManual = remoteMeta?.statusManual !== undefined
+                ? Boolean(remoteMeta.statusManual)
+                : (remoteMeta?.status_manual !== undefined
+                    ? Boolean(remoteMeta.status_manual)
+                    : Boolean(prev.statusManual ?? prev.status_manual ?? remoteAccountStatus));
 
             // Indikasi profil telah selesai/lengkap:
             // - row.is_profile_completed dari student_credentials
@@ -452,9 +537,10 @@ export const getStudentCredential = async (nim, options = {}) => {
                                 avatar_url: resolvedAvatar || '',
                                 avatarUrl: resolvedAvatar || '',
                                 isProfileCompleted: isCompleted,
+                                ...(resolvedAccountStatus ? { status: resolvedAccountStatus, accountStatus: resolvedAccountStatus, statusManual: resolvedStatusManual } : {}),
                                 updated_at: new Date().toISOString(),
                             }),
-                            status: 'aktif',
+                            status: resolvedAccountStatus || 'aktif',
                             penulis: 'Student Profile Auto-Heal',
                             updated_at: new Date().toISOString(),
                         }], { onConflict: 'id' });
@@ -462,13 +548,17 @@ export const getStudentCredential = async (nim, options = {}) => {
                 })();
             }
 
-            const existsOnServer = Boolean(row || remoteMeta || profPhone || ttNama);
+            const existsOnServer = Boolean(row || remoteMeta || profPhone || ttNama || resolvedAccountStatus);
 
             if (!existsOnServer && !prev.exists) {
                 const emptyStatus = {
                     exists: false,
                     hasPassword: false,
                     isProfileCompleted: false,
+                    status: null,
+                    accountStatus: null,
+                    statusManual: false,
+                    status_manual: false,
                     nama: null,
                     noHp: null,
                     no_hp: null,
@@ -488,6 +578,10 @@ export const getStudentCredential = async (nim, options = {}) => {
                 exists: true,
                 hasPassword: row?.has_password === true || Boolean(prev.hasPassword),
                 isProfileCompleted: isCompleted,
+                status: resolvedAccountStatus,
+                accountStatus: resolvedAccountStatus,
+                statusManual: resolvedStatusManual,
+                status_manual: resolvedStatusManual,
                 nama: resolvedNama,
                 email: resolvedEmail,
                 noHp: resolvedNoHp,
@@ -514,12 +608,12 @@ export const getStudentCredential = async (nim, options = {}) => {
 };
 
 /**
- * Simpan kata sandi dan/atau status profil lengkap ke server.
+ * Simpan kata sandi dan/atau status profil/keaktifan mahasiswa ke server.
  *
- * @param {{ nim: string, password?: string, isProfileCompleted?: boolean, nama?: string, email?: string, noHp?: string, kelas?: string, prodi?: string, avatarUrl?: string, avatar_url?: string }} params
+ * @param {{ nim: string, password?: string, isProfileCompleted?: boolean, nama?: string, email?: string, noHp?: string, kelas?: string, prodi?: string, avatarUrl?: string, avatar_url?: string, status?: string, accountStatus?: string, statusManual?: boolean, status_manual?: boolean }} params
  * @returns {Promise<{ success: boolean, tableMissing?: boolean, message?: string }>}
  */
-export const saveStudentCredential = async ({ nim, password, isProfileCompleted, nama, email, noHp, kelas, prodi, avatarUrl, avatar_url }) => {
+export const saveStudentCredential = async ({ nim, password, isProfileCompleted, nama, email, noHp, kelas, prodi, avatarUrl, avatar_url, accountStatus, status, statusManual, status_manual }) => {
     const key = normalizeNim(nim);
     if (!key) {
         return { success: false, message: 'NIM tidak valid.' };
@@ -536,8 +630,11 @@ export const saveStudentCredential = async ({ nim, password, isProfileCompleted,
     const cleanProdi = typeof prodi === 'string' && prodi.trim() ? prodi.trim() : null;
     const hasAvatarUpdate = avatar_url !== undefined || avatarUrl !== undefined;
     const cleanAvatar = sanitizeStudentAvatarUrl(avatar_url !== undefined ? avatar_url : avatarUrl);
+    const cleanAccountStatus = normalizeStudentAccountStatus(accountStatus ?? status);
+    const hasExplicitStatusUpdate = Boolean(cleanAccountStatus);
+    const hasManualFlagUpdate = typeof statusManual === 'boolean' || typeof status_manual === 'boolean';
 
-    if (!plainPassword && typeof isProfileCompleted !== 'boolean' && !cleanNama && !cleanEmail && !cleanNoHp && !cleanKelas && !hasAvatarUpdate) {
+    if (!plainPassword && typeof isProfileCompleted !== 'boolean' && !cleanNama && !cleanEmail && !cleanNoHp && !cleanKelas && !cleanProdi && !hasAvatarUpdate && !hasExplicitStatusUpdate && !hasManualFlagUpdate) {
         return { success: true };
     }
 
@@ -553,7 +650,7 @@ export const saveStudentCredential = async ({ nim, password, isProfileCompleted,
         }
 
         // Ambil metadata yang sudah ada di admin_cms terlebih dahulu agar update parsial
-        // (misal ganti foto atau ganti password dari perangkat lain) TIDAK PERNAH menghapus noHp / avatar_url yang sudah ada
+        // (misal ganti foto, ganti password, atau ubah status dari perangkat lain) TIDAK PERNAH menghapus field yang sudah ada
         let existingRemote = {};
         try {
             const { data: existingRow } = await supabase
@@ -566,7 +663,7 @@ export const saveStudentCredential = async ({ nim, password, isProfileCompleted,
             }
         } catch {}
 
-        // Simpan selalu metadata profil (nama, noHp, kelas/angkatan, prodi, avatar_url) ke Supabase admin_cms
+        // Simpan selalu metadata profil (nama, noHp, kelas/angkatan, prodi, avatar_url, status) ke Supabase admin_cms
         // agar lintas perangkat/browser selalu sinkron tanpa bergantung pada status RPC
         const prev = cache.get(key) || getCachedStudentCredential(key) || { hasPassword: false, isProfileCompleted: false };
         const normalizedKelas = normalizeStudentAngkatan(cleanKelas || existingRemote?.kelas || prev.kelas) || null;
@@ -577,11 +674,29 @@ export const saveStudentCredential = async ({ nim, password, isProfileCompleted,
         const mergedCompleted = typeof isProfileCompleted === 'boolean'
             ? isProfileCompleted
             : Boolean(existingRemote?.isProfileCompleted || prev.isProfileCompleted || mergedNoHp);
+        const mergedAccountStatus = cleanAccountStatus
+            || normalizeStudentAccountStatus(existingRemote?.accountStatus ?? existingRemote?.status)
+            || normalizeStudentAccountStatus(prev.accountStatus ?? prev.status)
+            || null;
+        const mergedStatusManual = typeof statusManual === 'boolean'
+            ? statusManual
+            : (typeof status_manual === 'boolean'
+                ? status_manual
+                : (existingRemote?.statusManual !== undefined
+                    ? Boolean(existingRemote.statusManual)
+                    : (existingRemote?.status_manual !== undefined
+                        ? Boolean(existingRemote.status_manual)
+                        : Boolean(prev.statusManual ?? prev.status_manual ?? mergedAccountStatus))));
+        const mergedHasPassword = Boolean(prev.hasPassword || plainPassword || existingRemote?.hasPassword);
 
         const nextStatus = {
             exists: true,
-            hasPassword: prev.hasPassword || Boolean(plainPassword),
+            hasPassword: mergedHasPassword,
             isProfileCompleted: mergedCompleted,
+            status: mergedAccountStatus,
+            accountStatus: mergedAccountStatus,
+            statusManual: mergedStatusManual,
+            status_manual: mergedStatusManual,
             nama: cleanNama || existingRemote?.nama || prev.nama || null,
             email: cleanEmail || existingRemote?.email || prev.email || null,
             noHp: mergedNoHp,
@@ -596,7 +711,7 @@ export const saveStudentCredential = async ({ nim, password, isProfileCompleted,
         cacheLoadedAt = Date.now();
         persistLocalCred(key, nextStatus);
 
-        if (nextStatus.nama || nextStatus.email || nextStatus.noHp || nextStatus.kelas || nextStatus.prodi || hasAvatarUpdate || typeof isProfileCompleted === 'boolean') {
+        if (nextStatus.nama || nextStatus.email || nextStatus.noHp || nextStatus.kelas || nextStatus.prodi || hasAvatarUpdate || typeof isProfileCompleted === 'boolean' || hasExplicitStatusUpdate || hasManualFlagUpdate) {
             try {
                 await supabase.from('admin_cms').upsert([{
                     id: `${PROFILE_META_PREFIX}${key}`,
@@ -612,10 +727,14 @@ export const saveStudentCredential = async ({ nim, password, isProfileCompleted,
                         prodi: nextStatus.prodi,
                         avatar_url: nextStatus.avatar_url,
                         avatarUrl: nextStatus.avatarUrl,
+                        hasPassword: nextStatus.hasPassword,
                         isProfileCompleted: nextStatus.isProfileCompleted,
+                        status: nextStatus.status,
+                        accountStatus: nextStatus.accountStatus,
+                        statusManual: nextStatus.statusManual,
                         updated_at: new Date().toISOString(),
                     }),
-                    status: 'aktif',
+                    status: nextStatus.accountStatus || 'aktif',
                     penulis: 'Student Profile Sync',
                     updated_at: new Date().toISOString(),
                 }], { onConflict: 'id' });

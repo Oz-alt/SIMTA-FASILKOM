@@ -25,10 +25,19 @@ export default function DataLulusanPage() {
     consultations,
     studentAccounts = [],
     masterStudents = [],
+    getAllMahasiswaAccounts,
+    accountsVersion,
     defenseSchedules = [],
     thesisRepositories = [],
     thesisArchives = []
   } = useAuth();
+
+  const resolvedStudentAccounts = useMemo(() => {
+    if (typeof getAllMahasiswaAccounts === 'function') {
+      return getAllMahasiswaAccounts();
+    }
+    return studentAccounts;
+  }, [getAllMahasiswaAccounts, studentAccounts, accountsVersion]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAngkatan, setFilterAngkatan] = useState('all');
@@ -65,12 +74,12 @@ export default function DataLulusanPage() {
       .filter((student) => {
         const studentNim = String(student.student_nim || '').trim();
         const title = thesisTitles.find((t) => String(t.mhs_nim || '').trim() === studentNim);
-        return isStudentGraduated(student, title, defenseSchedules, masterStudents, studentAccounts);
+        return isStudentGraduated(student, title, defenseSchedules, resolvedStudentAccounts, resolvedStudentAccounts);
       })
       .map((student) => {
         const studentNim = String(student.student_nim || '').trim();
         const title = thesisTitles.find((t) => String(t.mhs_nim || '').trim() === studentNim);
-        const angkatan = getStudentAngkatan(studentNim, title, masterStudents, studentAccounts);
+        const angkatan = getStudentAngkatan(studentNim, title, resolvedStudentAccounts, resolvedStudentAccounts);
         const realTitle = title?.judul || (!isDummyTitle(student.judul_ta) ? student.judul_ta : '-');
         const studentNama = student.student_nama || title?.mhs_nama || '-';
         const studentConsultations = consultations.filter(
@@ -96,7 +105,7 @@ export default function DataLulusanPage() {
           reportUrl
         };
       });
-  }, [assignedStudents, thesisTitles, defenseSchedules, masterStudents, studentAccounts, consultations, thesisRepositories, thesisArchives]);
+  }, [assignedStudents, thesisTitles, defenseSchedules, resolvedStudentAccounts, consultations, thesisRepositories, thesisArchives]);
 
   // Daftar angkatan unik untuk dropdown filter
   const availableAngkatan = useMemo(() => {
