@@ -56,6 +56,8 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
     advisors,
     studentAdvisors,
     getAllRegisteredStudents,
+    accountsVersion,
+    minSessionsRequirement,
     thesisTitles,
     consultations,
     rooms
@@ -143,21 +145,24 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
   // Student list for autocomplete dropdown
   const registeredStudents = useMemo(() => {
     return getAllRegisteredStudents ? getAllRegisteredStudents() : [];
-  }, [getAllRegisteredStudents]);
+  }, [getAllRegisteredStudents, accountsVersion]);
 
-  // Hanya mahasiswa yang siap sidang (judul sah, bimbingan cukup, di-ACC kedua pembimbing)
+  // Hanya mahasiswa yang siap sidang (minimal bimbingan per pembimbing terpenuhi & di-ACC kedua pembimbing)
   const eligibleStudents = useMemo(() => {
+    const minPerAdvisor = minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor();
     return registeredStudents.filter(s => {
       const nim = String(s.nim || '').trim();
       if (!nim) return false;
+      if (String(s.status || '').toLowerCase().trim() === 'lulus') return false;
       return checkStudentDefenseEligibility({
         studentNim: nim,
         consultations,
         thesisTitles,
-        studentAdvisors
+        studentAdvisors,
+        options: { minPerAdvisor }
       }).isEligible;
     });
-  }, [registeredStudents, consultations, thesisTitles, studentAdvisors]);
+  }, [registeredStudents, consultations, thesisTitles, studentAdvisors, minSessionsRequirement]);
 
   const resolveStudentAdvisors = (nim, stdRecord = null) => {
     const cleanNim = String(nim || '').trim();
@@ -1189,7 +1194,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
                     ))}
                   </select>
                   <p className="mt-1 text-[10px] text-slate-400">
-                    Hanya mahasiswa dengan judul sah, minimal {getMinSessionsPerAdvisor()}x bimbingan per pembimbing, dan di-ACC kedua dospem.
+                    Mahasiswa dengan minimal {minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor()}x bimbingan per pembimbing dan di-ACC kedua dospem otomatis dimuat (judul terisi otomatis bila sudah diajukan).
                   </p>
                 </div>
               )}

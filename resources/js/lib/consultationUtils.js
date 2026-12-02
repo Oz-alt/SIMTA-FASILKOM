@@ -740,22 +740,22 @@ export function checkCanAdvisorAccept(studentConsultationsWithAdvisor = [], opti
 
 /**
  * Memeriksa kelayakan mahasiswa masuk daftar jadwal sidang tugas akhir.
- * 
- * Persyaratan:
- * 1. Sudah memiliki judul Tugas Akhir (tidak kosong).
- * 2. Sudah bimbingan minimal target di Pembimbing 1 (countPemb1 >= minPerAdvisor).
- * 3. Sudah bimbingan minimal target di Pembimbing 2 (countPemb2 >= minPerAdvisor).
- * 4. Pembimbing 1 sudah memberikan status 'Diterima' (ACC) pada sesi bimbingan.
- * 5. Pembimbing 2 sudah memberikan status 'Diterima' (ACC) pada sesi bimbingan.
- * (Wajib kedua dosen pembimbing memberikan status menerima; jika salah satu belum menerima, tidak boleh masuk list).
- * 
+ *
+ * Persyaratan utama kelayakan sidang:
+ * 1. Sudah bimbingan minimal target di Pembimbing 1 (countPemb1 >= minPerAdvisor).
+ * 2. Sudah bimbingan minimal target di Pembimbing 2 (countPemb2 >= minPerAdvisor).
+ * 3. Pembimbing 1 sudah memberikan status 'Disetujui' (ACC) pada sesi bimbingan.
+ * 4. Pembimbing 2 sudah memberikan status 'Disetujui' (ACC) pada sesi bimbingan.
+ * (Judul TA tetap diselesaikan/dimuat otomatis bila sudah terdaftar di thesisTitles atau studentAdvisors,
+ *  namun tidak memblokir mahasiswa yang sudah memenuhi 100% bimbingan & ACC kedua pembimbing).
+ *
  * @param {Object} params
  * @param {string} params.studentNim - NIM mahasiswa
  * @param {Array} params.consultations - Daftar seluruh bimbingan
  * @param {Array} params.thesisTitles - Daftar judul TA
  * @param {Array} params.studentAdvisors - Daftar alokasi dospem mahasiswa
  * @param {Object} [params.options] - Opsi konfigurasi syarat
- * @returns {{ isEligible: boolean, reason: string, judul: string, stats: Object }}
+ * @returns {{ isEligible: boolean, hasTitle: boolean, reason: string, judul: string, stats: Object }}
  */
 export function checkStudentDefenseEligibility({
   studentNim,
@@ -764,12 +764,12 @@ export function checkStudentDefenseEligibility({
   studentAdvisors = [],
   options = {}
 }) {
-  const nim = String(studentNim || '').trim();
+  const nim = String(studentNim || '').trim().replace(/^'+/, '');
   if (!nim) {
-    return { isEligible: false, reason: 'NIM mahasiswa tidak valid.', judul: '', stats: null };
+    return { isEligible: false, hasTitle: false, reason: 'NIM mahasiswa tidak valid.', judul: '', stats: null };
   }
 
-  // Syarat 1: Mahasiswa sudah memiliki judul Tugas Akhir
+  // Ambil data judul & pembimbing jika sudah tersedia (tidak wajib memblokir jika bimbingan sudah ACC penuh)
   const titleMatches = (thesisTitles || []).filter(
     t => t && String(t.mhs_nim || '').trim().replace(/^'+/, '') === nim && t.status !== 'ditolak' && !isPlaceholderThesisTitle(t.judul)
   );
@@ -777,24 +777,21 @@ export function checkStudentDefenseEligibility({
     titleMatches.find(t => t.status === 'disetujui' || t.status === 'judul_fix') ||
     titleMatches[0] ||
     null;
-  const advRec = (studentAdvisors || []).find(sa => String(sa.student_nim || '').trim().replace(/^'+/, '') === nim);
-  const judul = (titleObj?.judul || (!isPlaceholderThesisTitle(advRec?.judul_ta) ? advRec?.judul_ta : '') || '').trim();
+  const advRec = (studentAdvisors || []).find(sa => String(sa.student_nim || '').trim().replace(/^'+/, '') === nim) || null;
+  const rawJudul = (titleObj?.judul || (!isPlaceholderThesisTitle(advRec?.judul_ta) ? advRec?.judul_ta : '') || '').trim();
 
-  const isPlaceholderJudul = !judul ||
-    isPlaceholderThesisTitle(judul) ||
-    (judul === 'Rancang Bangun Sistem Informasi Manajemen Tugas Akhir & Peminjaman Ruang Sidang FASILKOM UNSRI' && !titleObj);
+  const isPlaceholderJudul = !rawJudul ||
+    isPlaceholderThesisTitle(rawJudul) ||
+    (rawJudul === 'Rancang Bangun Sistem Informasi Manajemen Tugas Akhir & Peminjaman Ruang Sidang FASILKOM UNSRI' && !titleObj);
+  const judul = isPlaceholderJudul ? '' : rawJudul;
 
-  if (!judul || isPlaceholderJudul) {
-    return {
-      isEligible: false,
-      reason: 'Mahasiswa belum memiliki judul Tugas Akhir yang sah.',
-      judul: '',
-      stats: null
-    };
-  }
-
-  // Syarat 2: Bimbingan minimal di masing-masing dospem
-  const stats = calculateBimbinganEligibility(consultations, nim, options);
+  // Syarat 1: Bimbingan minimal di masing-masing dospem (sertakan context studentAdvisor & thesisTitle)
+  const effectiveOptions = {
+    ...options,
+    studentAdvisor: options?.studentAdvisor || advRec,
+    thesisTitle: options?.thesisTitle || titleObj,
+  };
+  const stats = calculateBimbinganEligibility(consultations, nim, effectiveOptions);
   const { countPemb1, countPemb2, hasAccPemb1, hasAccPemb2, minPerPembimbing } = stats;
 
   const passedCount1 = countPemb1 >= minPerPembimbing;
@@ -803,19 +800,21 @@ export function checkStudentDefenseEligibility({
   if (!passedCount1 || !passedCount2) {
     return {
       isEligible: false,
+      hasTitle: Boolean(judul),
       reason: `Jumlah bimbingan belum memenuhi target (Pembimbing 1: ${countPemb1}/${minPerPembimbing}, Pembimbing 2: ${countPemb2}/${minPerPembimbing}).`,
       judul,
       stats
     };
   }
 
-  // Syarat 3: Semua dospem di bimbingan sudah menerima di entry bimbingannya (kedua pihak)
+  // Syarat 2: Kedua dospem sudah memberikan konfirmasi status 'Disetujui'
   if (!hasAccPemb1 || !hasAccPemb2) {
     const unaccepted = [];
     if (!hasAccPemb1) unaccepted.push('Pembimbing 1');
     if (!hasAccPemb2) unaccepted.push('Pembimbing 2');
     return {
       isEligible: false,
+      hasTitle: Boolean(judul),
       reason: `Belum mendapatkan konfirmasi status 'Disetujui' dari ${unaccepted.join(' dan ')}.`,
       judul,
       stats
@@ -824,7 +823,10 @@ export function checkStudentDefenseEligibility({
 
   return {
     isEligible: true,
-    reason: 'Memenuhi seluruh persyaratan bimbingan dan judul Tugas Akhir.',
+    hasTitle: Boolean(judul),
+    reason: judul
+      ? 'Memenuhi seluruh persyaratan bimbingan dan judul Tugas Akhir.'
+      : 'Memenuhi syarat minimal bimbingan & disetujui kedua pembimbing (judul TA dapat dilengkapi pada formulir).',
     judul,
     stats
   };

@@ -2158,7 +2158,19 @@ export function AuthProvider({ children }) {
     });
 
     const currentList = Array.isArray(defenseSchedulesRef.current) ? defenseSchedulesRef.current : [];
-    const updated = [newSchedule, ...currentList.filter(s => String(s.id) !== String(newSchedule.id))];
+    const targetNim = String(newSchedule?.mhs_nim || '').trim();
+    const updated = [
+      newSchedule,
+      ...currentList.filter(s => {
+        if (!s) return false;
+        if (String(s.id) === String(newSchedule.id)) return false;
+        // Hapus entri placeholder sch-auto-<nim> bila Kaprodi membuat jadwal resmi lewat form Tambah
+        if (targetNim && String(s.id) === `sch-auto-${targetNim}` && s.status === 'diajukan') {
+          return false;
+        }
+        return true;
+      })
+    ];
     defenseSchedulesRef.current = updated;
     setDefenseSchedules(updated);
     try { localStorage.setItem('simta_defense_schedules', JSON.stringify(updated)); } catch { }
@@ -10358,12 +10370,14 @@ export function AuthProvider({ children }) {
       allStudents.forEach(std => {
         const nim = String(std.nim || '').trim();
         if (!nim) return;
+        if (String(std.status || '').toLowerCase().trim() === 'lulus') return;
 
         const eligibility = checkStudentDefenseEligibility({
           studentNim: nim,
           consultations,
           thesisTitles,
-          studentAdvisors
+          studentAdvisors,
+          options: { minPerAdvisor: minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor() }
         });
 
         const existing = currentMap.get(nim);
@@ -10380,7 +10394,7 @@ export function AuthProvider({ children }) {
             mhs_nim: nim,
             mhs_nama: std.nama,
             prodi: std.prodi || 'D3 Manajemen Informatika',
-            judul: eligibility.judul,
+            judul: eligibility.judul || '',
             jenis_sidang: 'Sidang Akhir',
             tanggal: '', // Kosong menunggu pengaturan dari Kaprodi
             waktu_mulai: '',
@@ -10400,7 +10414,7 @@ export function AuthProvider({ children }) {
             penguji2_nip: '',
             penguji_list: [],
             status: 'diajukan', // Status awal masuk tabel: "Diajukan"
-            catatan: `Mahasiswa otomatis masuk ke jadwal sidang setelah memenuhi syarat minimal ${getMinSessionsPerAdvisor()}x bimbingan per pembimbing dan disetujui Diterima oleh kedua pembimbing.`,
+            catatan: `Mahasiswa otomatis masuk ke jadwal sidang setelah memenuhi syarat minimal ${minSessionsRequirement?.minPerAdvisor || getMinSessionsPerAdvisor()}x bimbingan per pembimbing dan disetujui Diterima oleh kedua pembimbing.`,
             link_berkas: '',
             created_at: new Date().toISOString()
           };
@@ -10410,12 +10424,13 @@ export function AuthProvider({ children }) {
       });
 
       if (hasChange) {
+        defenseSchedulesRef.current = currentList;
         try { localStorage.setItem('simta_defense_schedules', JSON.stringify(currentList)); } catch { }
         return currentList;
       }
       return prev;
     });
-  }, [consultations, thesisTitles, studentAdvisors, advisors, minSessionsRequirement]);
+  }, [consultations, thesisTitles, studentAdvisors, advisors, minSessionsRequirement, adminCmsHydrated, accountsVersion]);
 
   // Sinkronkan otomatis judul TA terbaru mahasiswa ke entri jadwal sidang yang masih kosong/placeholder atau belum selesai
   useEffect(() => {
