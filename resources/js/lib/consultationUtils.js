@@ -1,3 +1,5 @@
+import { isPlaceholderThesisTitle } from './defenseScheduleUtils.js';
+
 /**
  * SIMTA Consultation Utility & Business Rules Engine
  * 
@@ -761,13 +763,19 @@ export function checkStudentDefenseEligibility({
   }
 
   // Syarat 1: Mahasiswa sudah memiliki judul Tugas Akhir
-  const titleObj = (thesisTitles || []).find(t => String(t.mhs_nim || '').trim() === nim);
-  const advRec = (studentAdvisors || []).find(sa => String(sa.student_nim || '').trim() === nim);
-  const judul = (titleObj?.judul || advRec?.judul_ta || '').trim();
+  const titleMatches = (thesisTitles || []).filter(
+    t => t && String(t.mhs_nim || '').trim().replace(/^'+/, '') === nim && t.status !== 'ditolak' && !isPlaceholderThesisTitle(t.judul)
+  );
+  const titleObj =
+    titleMatches.find(t => t.status === 'disetujui' || t.status === 'judul_fix') ||
+    titleMatches[0] ||
+    null;
+  const advRec = (studentAdvisors || []).find(sa => String(sa.student_nim || '').trim().replace(/^'+/, '') === nim);
+  const judul = (titleObj?.judul || (!isPlaceholderThesisTitle(advRec?.judul_ta) ? advRec?.judul_ta : '') || '').trim();
 
   const isPlaceholderJudul = !judul ||
-    judul === 'Judul Tugas Akhir' ||
-    judul === 'Rancang Bangun Sistem Informasi Manajemen Tugas Akhir & Peminjaman Ruang Sidang FASILKOM UNSRI' && !titleObj;
+    isPlaceholderThesisTitle(judul) ||
+    (judul === 'Rancang Bangun Sistem Informasi Manajemen Tugas Akhir & Peminjaman Ruang Sidang FASILKOM UNSRI' && !titleObj);
 
   if (!judul || isPlaceholderJudul) {
     return {

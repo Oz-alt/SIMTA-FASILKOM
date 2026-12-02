@@ -102,9 +102,11 @@ import { isValidNonDummyPhone } from '../lib/whatsappHelper.js';
 import {
   buildStudentDefenseNotification,
   isAssignedDefenseSchedule,
+  isPlaceholderThesisTitle,
   normalizeDefenseScheduleRecord,
   normalizeDefenseScheduleStatus,
-  getPrimaryStudentDefenseSchedule
+  getPrimaryStudentDefenseSchedule,
+  resolveDefenseScheduleTitle
 } from '../lib/defenseScheduleUtils.js';
 import {
   normalizeSessionRole,
@@ -1999,7 +2001,7 @@ export function AuthProvider({ children }) {
 
   const defenseScheduleFingerprint = (list) =>
     (list || [])
-      .map((s) => `${s.id}|${s.mhs_nim}|${s.status}|${s.tanggal || ''}|${s.waktu_mulai || ''}|${s.waktu_selesai || ''}|${s.ruangan || ''}|${s.updated_at || ''}`)
+      .map((s) => `${s.id}|${s.mhs_nim}|${s.judul || ''}|${s.status}|${s.tanggal || ''}|${s.waktu_mulai || ''}|${s.waktu_selesai || ''}|${s.ruangan || ''}|${s.updated_at || ''}`)
       .sort()
       .join('||');
 
@@ -10224,6 +10226,48 @@ export function AuthProvider({ children }) {
       return prev;
     });
   }, [consultations, thesisTitles, studentAdvisors, advisors, minSessionsRequirement]);
+
+  // Sinkronkan otomatis judul TA terbaru mahasiswa ke entri jadwal sidang yang masih kosong/placeholder atau belum selesai
+  useEffect(() => {
+    if ((!Array.isArray(thesisTitles) || thesisTitles.length === 0) && (!Array.isArray(studentAdvisors) || studentAdvisors.length === 0)) {
+      return;
+    }
+    if (!Array.isArray(defenseSchedules) || defenseSchedules.length === 0) {
+      return;
+    }
+
+    let hasChange = false;
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+
+    const updated = defenseSchedules.map(sch => {
+      if (!sch || !sch.mhs_nim) return sch;
+      const resolvedJudul = resolveDefenseScheduleTitle(sch, thesisTitles, studentAdvisors);
+      if (!isPlaceholderThesisTitle(resolvedJudul) && String(sch.judul || '').trim() !== resolvedJudul) {
+        hasChange = true;
+        return {
+          ...sch,
+          judul: resolvedJudul,
+          updated_at: nowIso,
+          _localUpdatedAt: nowMs
+        };
+      }
+      return sch;
+    });
+
+    if (!hasChange) return;
+
+    defenseSchedulesRef.current = updated;
+    setDefenseSchedules(updated);
+    try { localStorage.setItem('simta_defense_schedules', JSON.stringify(updated)); } catch { }
+
+    if (adminCmsHydrated) {
+      const role = String(currentUserRef.current?.role || '').toLowerCase();
+      if (role === 'kaprodi' || role === 'admin') {
+        persistDefenseSchedulesToServer(updated);
+      }
+    }
+  }, [thesisTitles, studentAdvisors, defenseSchedules, adminCmsHydrated]);
 
   // Auto-reconcile notifications for Thesis Title Submissions & Updates (Dosen)
   useEffect(() => {

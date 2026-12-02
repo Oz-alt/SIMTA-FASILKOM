@@ -5,7 +5,13 @@ import { getMinSessionsPerAdvisor, checkStudentDefenseEligibility } from '../../
 import { getStudentCredential } from '../../services/studentCredentials.js';
 import { exportToExcel, parseExcelFile } from '../../lib/excelUtils.js';
 import { printDocumentWithTitle, usePrintDocumentTitle } from '../../lib/printUtils.js';
-import { resolveDefenseCommittee } from '../../lib/defenseScheduleUtils.js';
+import {
+  DEFAULT_UNREGISTERED_THESIS_TITLE,
+  isPlaceholderThesisTitle,
+  resolveDefenseCommittee,
+  resolveDefenseScheduleTitle,
+  resolveStudentThesisTitle
+} from '../../lib/defenseScheduleUtils.js';
 import {
   CalendarDays,
   Clock,
@@ -119,6 +125,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   const [selectedStudentNim, setSelectedStudentNim] = useState('');
   const [loadedLocks, setLoadedLocks] = useState({
     email: false,
+    judul: false,
     pembimbing1: false,
     pembimbing2: false
   });
@@ -127,6 +134,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
   const isStudentIdentityLocked = Boolean(editingSchedule || selectedStudentNim);
   const isEmailLocked = Boolean(isStudentIdentityLocked && loadedLocks.email);
+  const isJudulLocked = Boolean(isStudentIdentityLocked && loadedLocks.judul);
   const isPembimbing1Locked = Boolean(isStudentIdentityLocked && loadedLocks.pembimbing1);
   const isPembimbing2Locked = Boolean(isStudentIdentityLocked && loadedLocks.pembimbing2);
 
@@ -189,7 +197,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   const handleOpenAdd = () => {
     setEditingSchedule(null);
     setSelectedStudentNim('');
-    setLoadedLocks({ email: false, pembimbing1: false, pembimbing2: false });
+    setLoadedLocks({ email: false, judul: false, pembimbing1: false, pembimbing2: false });
     setFormData(initialFormState);
     setIsCustomRoom(false);
     setViewMode('form');
@@ -206,12 +214,15 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     const { std, adv1, adv2 } = resolveStudentAdvisors(sch.mhs_nim);
     const committee = resolveDefenseCommittee(sch, { dospem1: adv1, dospem2: adv2 });
     const resolvedEmail = pickActiveEmail(sch.mhs_email, std?.email);
+    const resolvedJudul = resolveDefenseScheduleTitle(sch, thesisTitles, studentAdvisors, std?.id);
+    const hasRegisteredJudul = !isPlaceholderThesisTitle(resolvedJudul);
     const examinerSlots = committee.examiners.length > 0
       ? committee.examiners.map(ex => ({ nip: ex.nip || '', nama: ex.nama || '' }))
       : [{ nip: '', nama: '' }];
 
     setLoadedLocks({
       email: Boolean(resolvedEmail),
+      judul: hasRegisteredJudul,
       pembimbing1: Boolean(committee.pembimbing1.nama),
       pembimbing2: Boolean(committee.pembimbing2.nama)
     });
@@ -221,7 +232,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       mhs_nama: sch.mhs_nama || '',
       mhs_email: resolvedEmail,
       prodi: sch.prodi || 'D3 Manajemen Informatika',
-      judul: sch.judul || '',
+      judul: hasRegisteredJudul ? resolvedJudul : '',
       jenis_sidang: sch.jenis_sidang || 'Sidang Akhir',
       tanggal: sch.tanggal || new Date().toISOString().split('T')[0],
       waktu_mulai: sch.waktu_mulai || '09:00',
@@ -275,7 +286,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     const cleanNim = String(nim || '').trim();
     if (!cleanNim) {
       setSelectedStudentNim('');
-      setLoadedLocks({ email: false, pembimbing1: false, pembimbing2: false });
+      setLoadedLocks({ email: false, judul: false, pembimbing1: false, pembimbing2: false });
       setFormData(prev => ({
         ...prev,
         mhs_nim: '',
@@ -298,19 +309,19 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
     const { adv1, adv2 } = resolveStudentAdvisors(cleanNim, std);
 
-    // Find student's approved thesis title (prioritaskan judul yang disetujui)
-    const studentTitleMatches = (thesisTitles || []).filter(
-      t => String(t.mhs_nim || '').trim() === cleanNim || (std.id && t.profile_id === std.id)
-    );
-    const titleObj =
-      studentTitleMatches.find(t => t.status === 'disetujui' || t.status === 'judul_fix') ||
-      studentTitleMatches[0] ||
-      null;
+    // Find student's active registered thesis title
+    const resolvedJudul = resolveStudentThesisTitle({
+      nim: std.nim,
+      profileId: std.id,
+      thesisTitles,
+      studentAdvisors
+    });
     const initialEmail = pickActiveEmail(std.email);
 
     setSelectedStudentNim(std.nim);
     setLoadedLocks({
       email: Boolean(initialEmail),
+      judul: Boolean(resolvedJudul),
       pembimbing1: Boolean(adv1?.nama),
       pembimbing2: Boolean(adv2?.nama)
     });
@@ -321,7 +332,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       mhs_nama: std.nama,
       mhs_email: initialEmail,
       prodi: std.prodi || 'D3 Manajemen Informatika',
-      judul: titleObj?.judul || 'Judul Tugas Akhir Belum Terdaftar',
+      judul: resolvedJudul,
       pembimbing1_nama: adv1 ? adv1.nama : '',
       pembimbing1_nip: adv1 ? adv1.nip : '',
       pembimbing2_nama: adv2 ? adv2.nama : '',
@@ -411,6 +422,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       setIsSendingEmail(true);
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
       const committee = resolveDefenseCommittee(schedulePayload);
+      const resolvedEmailJudul = resolveDefenseScheduleTitle(schedulePayload, thesisTitles, studentAdvisors);
       const response = await fetch('/api/defense-schedules/send-email', {
         method: 'POST',
         headers: {
@@ -423,7 +435,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
           mhs_nama: schedulePayload.mhs_nama,
           mhs_nim: schedulePayload.mhs_nim,
           prodi: schedulePayload.prodi,
-          judul: schedulePayload.judul,
+          judul: resolvedEmailJudul,
           jenis_sidang: schedulePayload.jenis_sidang,
           tanggal: schedulePayload.tanggal,
           waktu_mulai: schedulePayload.waktu_mulai,
@@ -561,9 +573,13 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
     // Status otomatis berubah jadi 'dijadwalkan' setelah jadwal dan ruangan diatur
     const targetStatus = (formData.status === 'diajukan' || !formData.status) ? 'dijadwalkan' : formData.status;
+    const resolvedSubmitJudul = !isPlaceholderThesisTitle(formData.judul)
+      ? String(formData.judul || '').trim()
+      : resolveDefenseScheduleTitle(formData, thesisTitles, studentAdvisors);
 
     const payload = {
       ...formData,
+      judul: resolvedSubmitJudul,
       mhs_email: trimmedEmail,
       pembimbing1_nama: formData.pembimbing1_nama || formData.sekretaris_nama || '',
       pembimbing1_nip: formData.pembimbing1_nip || formData.sekretaris_nip || '',
@@ -779,13 +795,19 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
           const std = registeredStudents.find(s => String(s.nim || '').trim() === nim);
           const assignment = (studentAdvisors || []).find(sa => String(sa.student_nim || '').trim() === nim);
-          const titleObj = (thesisTitles || []).find(t => String(t.mhs_nim || '').trim() === nim || (std && t.profile_id === std.id));
+          const liveStudentJudul = resolveStudentThesisTitle({
+            nim,
+            profileId: std?.id,
+            thesisTitles,
+            studentAdvisors
+          });
+          const excelRawJudul = String(r['judul_tugas_akhir'] || r['judul'] || r['judul_ta'] || '').trim();
 
           const mhs_nama = rawNama || std?.nama || '';
           const prodi = String(r['prodi'] || r['program_studi'] || std?.prodi || 'D3 Manajemen Informatika').trim();
           const rawEmail = String(r['email_aktif'] || r['email'] || r['mhs_email'] || r['email_mahasiswa'] || '').trim();
           const mhs_email = pickActiveEmail(rawEmail, std?.email);
-          const judul = String(r['judul_tugas_akhir'] || r['judul'] || r['judul_ta'] || titleObj?.judul || '').trim() || 'Judul Tugas Akhir Belum Terdaftar';
+          const judul = liveStudentJudul || (!isPlaceholderThesisTitle(excelRawJudul) ? excelRawJudul : '') || DEFAULT_UNREGISTERED_THESIS_TITLE;
           const jenis_sidang = normalizeJenisSidang(r['jenis_sidang'] || r['tahapan'] || r['tahapan_jenis_sidang'] || r['jenis']);
           const tanggal = normalizeImportDate(r['tanggal'] || r['tanggal_sidang'] || r['tgl'] || r['tgl_sidang']);
           const waktu_mulai = normalizeImportTime(r['jam_mulai'] || r['waktu_mulai'] || r['mulai']);
@@ -988,10 +1010,11 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     return (defenseSchedules || []).filter(sch => {
       const committee = resolveDefenseCommittee(sch);
       const examinerText = committee.examiners.map(e => e.nama).join(' ');
+      const displayJudul = resolveDefenseScheduleTitle(sch, thesisTitles, studentAdvisors);
       const matchText = (
         (sch.mhs_nama || '') + ' ' +
         (sch.mhs_nim || '') + ' ' +
-        (sch.judul || '') + ' ' +
+        displayJudul + ' ' +
         committee.pembimbing1.nama + ' ' +
         committee.pembimbing2.nama + ' ' +
         committee.ketua.nama + ' ' +
@@ -1015,7 +1038,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
       return matchesSearch && matchesStage && matchesStatus && matchesRoom;
     });
-  }, [defenseSchedules, searchTerm, stageFilter, statusFilter, roomFilter]);
+  }, [defenseSchedules, thesisTitles, studentAdvisors, searchTerm, stageFilter, statusFilter, roomFilter]);
 
   // Statistics
   const stats = useMemo(() => {
@@ -1211,18 +1234,18 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
                   <span>Judul Tugas Akhir <span className="text-rose-500">*</span></span>
-                  {isStudentIdentityLocked && <span className="text-[10px] text-slate-400 font-normal">Read-Only</span>}
+                  {isJudulLocked && <span className="text-[10px] text-slate-400 font-normal">Read-Only</span>}
                 </label>
                 <textarea
                   rows={2}
                   required
-                  readOnly={isStudentIdentityLocked}
-                  tabIndex={isStudentIdentityLocked ? -1 : 0}
+                  readOnly={isJudulLocked}
+                  tabIndex={isJudulLocked ? -1 : 0}
                   value={formData.judul}
-                  onChange={(e) => !isStudentIdentityLocked && setFormData({ ...formData, judul: e.target.value })}
+                  onChange={(e) => !isJudulLocked && setFormData({ ...formData, judul: e.target.value })}
                   placeholder="Masukkan judul tugas akhir lengkap..."
                   className={`w-full px-4 py-2.5 rounded-xl border font-medium text-xs outline-none transition-all leading-relaxed ${
-                    isStudentIdentityLocked
+                    isJudulLocked
                       ? 'bg-slate-100/80 border-slate-200 text-slate-600 cursor-not-allowed select-none resize-none'
                       : 'border-slate-300 focus:border-indigo-600 text-slate-900 bg-white'
                   }`}
@@ -1664,7 +1687,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                   <div><strong>Nama:</strong> {selectedSchedule.mhs_nama}</div>
                   <div><strong>NIM:</strong> {selectedSchedule.mhs_nim}</div>
                   <div><strong>Program Studi:</strong> {selectedSchedule.prodi}</div>
-                  <div><strong>Judul Tugas Akhir:</strong> <em>"{selectedSchedule.judul}"</em></div>
+                  <div><strong>Judul Tugas Akhir:</strong> <em>"{resolveDefenseScheduleTitle(selectedSchedule, thesisTitles, studentAdvisors)}"</em></div>
                 </div>
               </div>
 
@@ -1895,9 +1918,20 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
                         {/* Judul TA */}
                         <td className="py-3 px-3 align-top">
-                          <p className="text-[11px] text-slate-800 font-medium leading-relaxed italic line-clamp-2" title={sch.judul}>
-                            "{sch.judul}"
-                          </p>
+                          {(() => {
+                            const displayJudul = resolveDefenseScheduleTitle(sch, thesisTitles, studentAdvisors);
+                            const isMissingJudul = isPlaceholderThesisTitle(displayJudul);
+                            return (
+                              <p
+                                className={`text-[11px] leading-relaxed italic line-clamp-2 ${
+                                  isMissingJudul ? 'text-slate-400 font-normal' : 'text-slate-800 font-medium'
+                                }`}
+                                title={displayJudul}
+                              >
+                                "{displayJudul}"
+                              </p>
+                            );
+                          })()}
                         </td>
 
                         {/* Jenis & Ruangan */}

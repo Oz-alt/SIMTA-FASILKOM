@@ -278,3 +278,99 @@ export const buildStudentDefenseNotification = (schedule, isUpdate = false) => {
   };
 };
 
+const normalizeScheduleNim = (val = '') => String(val || '').trim().replace(/^'+/, '');
+
+export const DEFAULT_UNREGISTERED_THESIS_TITLE = 'Judul Tugas Akhir Belum Terdaftar';
+
+export const isPlaceholderThesisTitle = (rawJudul = '') => {
+  const clean = String(rawJudul || '').trim();
+  if (!clean || clean === '-' || clean === '--') return true;
+  const lower = clean.toLowerCase();
+  return (
+    lower === 'judul tugas akhir' ||
+    lower === 'judul tugas akhir belum terdaftar' ||
+    lower === 'belum ada judul' ||
+    lower === 'belum terdaftar'
+  );
+};
+
+/**
+ * Resolves a student's canonical active thesis title from `thesisTitles`
+ * with fallback to `studentAdvisors.judul_ta`, skipping empty/rejected/placeholder entries.
+ */
+export const resolveStudentThesisTitle = ({
+  nim = '',
+  profileId = '',
+  thesisTitles = [],
+  studentAdvisors = [],
+} = {}) => {
+  const cleanNim = normalizeScheduleNim(nim);
+  const cleanProfileId = String(profileId || '').trim();
+
+  const matches = (thesisTitles || []).filter((t) => {
+    if (!t || t.status === 'ditolak' || isPlaceholderThesisTitle(t.judul)) return false;
+    const tNim = normalizeScheduleNim(t.mhs_nim);
+    const tProf = String(t.profile_id || '').trim();
+    return Boolean(
+      (cleanNim && tNim === cleanNim) ||
+      (cleanProfileId && tProf && tProf === cleanProfileId)
+    );
+  });
+
+  const preferred =
+    matches.find((t) => t.status === 'disetujui' || t.status === 'judul_fix') ||
+    matches[0] ||
+    null;
+  if (preferred && !isPlaceholderThesisTitle(preferred.judul)) {
+    return String(preferred.judul).trim();
+  }
+
+  if (cleanNim) {
+    const advRec = (studentAdvisors || []).find(
+      (sa) => sa && normalizeScheduleNim(sa.student_nim) === cleanNim
+    );
+    if (advRec && !isPlaceholderThesisTitle(advRec.judul_ta)) {
+      return String(advRec.judul_ta).trim();
+    }
+  }
+
+  return '';
+};
+
+/**
+ * Resolves the display/payload thesis title for a defense schedule record,
+ * preferring live student title data whenever the schedule title is empty, placeholder,
+ * or not yet completed (`status !== 'selesai'`).
+ */
+export const resolveDefenseScheduleTitle = (
+  schedule = null,
+  thesisTitles = [],
+  studentAdvisors = [],
+  profileId = ''
+) => {
+  const s = schedule && typeof schedule === 'object' ? schedule : {};
+  const existing = String(s.judul || '').trim();
+  const isFinished = String(s.status || '').toLowerCase().trim() === 'selesai';
+
+  if (isFinished && !isPlaceholderThesisTitle(existing)) {
+    return existing;
+  }
+
+  const liveTitle = resolveStudentThesisTitle({
+    nim: s.mhs_nim || '',
+    profileId: profileId || s.profile_id || '',
+    thesisTitles,
+    studentAdvisors,
+  });
+
+  if (liveTitle) {
+    return liveTitle;
+  }
+
+  if (!isPlaceholderThesisTitle(existing)) {
+    return existing;
+  }
+
+  return DEFAULT_UNREGISTERED_THESIS_TITLE;
+};
+
