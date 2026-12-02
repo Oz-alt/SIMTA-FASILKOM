@@ -278,18 +278,19 @@ export default function RekapBimbinganPage() {
           <table className="w-full min-w-[700px] table-fixed text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 font-semibold text-slate-500 uppercase text-[10px] tracking-wider">
-                <th className="py-3.5 pl-6 pr-3 w-[14%]">NIM</th>
-                <th className="py-3.5 px-4 w-[24%]">Nama Mahasiswa</th>
-                <th className="py-3.5 px-3 text-center w-[10%]">Angkatan</th>
-                <th className="py-3.5 px-4 w-[30%]">Judul</th>
+                <th className="py-3.5 pl-6 pr-3 w-[13%]">NIM</th>
+                <th className="py-3.5 px-4 w-[22%]">Nama Mahasiswa</th>
+                <th className="py-3.5 px-3 text-center w-[9%]">Angkatan</th>
+                <th className="py-3.5 px-4 w-[22%]">Judul</th>
+                <th className="py-3.5 px-3 w-[13%]">Kemajuan</th>
                 <th className="py-3.5 px-3 text-center w-[12%]">Status</th>
-                <th className="py-3.5 px-2 pr-6 text-center w-[10%]">Aksi</th>
+                <th className="py-3.5 px-2 pr-6 text-center w-[9%]">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredRekap.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-500 text-xs">
+                  <td colSpan={7} className="py-8 text-center text-slate-500 text-xs">
                     Tidak ada data yang sesuai.
                   </td>
                 </tr>
@@ -334,35 +335,37 @@ export default function RekapBimbinganPage() {
                         </span>
                       </td>
 
-                      {/* Judul & Progres Bimbingan */}
+                      {/* Judul */}
                       <td className="py-3.5 px-4 break-words">
-                        <div className="space-y-1.5">
-                          <p className="text-slate-700 font-normal text-[11px] leading-snug">
-                            {item.thesisTitle}
-                          </p>
-                          <div className="flex items-center space-x-2">
-                            <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${
-                                  item.isEligible
-                                    ? 'bg-emerald-500'
-                                    : item.progressPercent > 0
-                                      ? 'bg-indigo-600'
-                                      : 'bg-slate-300'
-                                }`}
-                                style={{ width: `${item.progressPercent > 0 ? Math.min(100, Math.max(4, item.progressPercent)) : 0}%` }}
-                              />
-                            </div>
-                            <span className={`font-mono text-[10px] font-semibold ${
-                              item.isEligible
-                                ? 'text-emerald-700'
-                                : item.progressPercent > 0
-                                  ? 'text-indigo-700'
-                                  : 'text-slate-500'
-                            }`}>
-                              {item.progressPercent}% Progres
-                            </span>
+                        <p className="text-slate-700 font-normal text-[11px] leading-snug">
+                          {item.thesisTitle}
+                        </p>
+                      </td>
+
+                      {/* Kemajuan */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden shrink-0">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                item.progressPercent >= 100 || item.isEligible
+                                  ? 'bg-emerald-500'
+                                  : item.progressPercent > 0
+                                    ? 'bg-indigo-600'
+                                    : 'bg-slate-200'
+                              }`}
+                              style={{ width: `${item.progressPercent > 0 ? Math.min(100, Math.max(4, item.progressPercent)) : 0}%` }}
+                            />
                           </div>
+                          <span className={`font-mono text-[10.5px] font-semibold ${
+                            item.progressPercent >= 100 || item.isEligible
+                              ? 'text-emerald-700'
+                              : item.progressPercent > 0
+                                ? 'text-indigo-700'
+                                : 'text-slate-500'
+                          }`}>
+                            {item.progressPercent}%
+                          </span>
                         </div>
                       </td>
 
