@@ -131,7 +131,7 @@ export default function KartuBimbinganPage() {
     if (j === 'Diterima' || j.toLowerCase() === 'disetujui') {
       return (
         <span className="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded border border-emerald-300 bg-emerald-50 text-emerald-700 uppercase tracking-wider print:border-black print:text-black print:bg-transparent">
-          Diterima
+          Disetujui
         </span>
       );
     }
@@ -170,8 +170,8 @@ export default function KartuBimbinganPage() {
     if (jenis === 'Menunggu') return false;
     if ((data.status === 'menunggu_tanggapan' || data.status === 'menunggu') && (!data.masukan_dosen || data.masukan_dosen.includes('[Menunggu]'))) return false;
 
-    // Jika telah disetujui, perlu_revisi, atau memiliki kategori respon aktif (Diterima, Minor, Mayor)
-    if (data.status === 'disetujui' || data.status === 'perlu_revisi' || jenis === 'Diterima' || jenis === 'Minor' || jenis === 'Mayor') {
+    // Jika telah disetujui, perlu_revisi, atau memiliki kategori respon aktif (Disetujui, Minor, Mayor)
+    if (data.status === 'disetujui' || data.status === 'perlu_revisi' || jenis === 'Diterima' || jenis === 'Disetujui' || jenis === 'Minor' || jenis === 'Mayor') {
       return true;
     }
 

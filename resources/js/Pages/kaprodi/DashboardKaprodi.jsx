@@ -1827,7 +1827,7 @@ export default function DashboardKaprodi() {
                   Dampak Perubahan Aturan:
                 </span>
                 <ul className="list-disc list-inside space-y-1 text-[11px] text-slate-500 leading-relaxed">
-                  <li>Opsi konfirmasi status <strong className="text-slate-700">'Diterima' (ACC)</strong> bagi dosen baru akan aktif setelah mahasiswa mencapai minimal <strong>{inputPerAdvisor} sesi</strong> bersama dosen bersangkutan.</li>
+                  <li>Opsi konfirmasi status <strong className="text-slate-700">'Disetujui' (ACC)</strong> bagi dosen baru akan aktif setelah mahasiswa mencapai minimal <strong>{inputPerAdvisor} sesi</strong> bersama dosen bersangkutan.</li>
                   <li>Mahasiswa dinyatakan <strong className="text-emerald-700">Layak Mendaftar Sidang</strong> bila memenuhi minimal <strong>{inputPerAdvisor} sesi di P1</strong> dan <strong>{inputPerAdvisor} sesi di P2</strong> (total {inputTotal} sesi) serta disetujui kedua dosen.</li>
                   <li>Metrik persentase kelulusan dan target bimbingan di dashboard otomatis terkalkulasi ulang.</li>
                 </ul>

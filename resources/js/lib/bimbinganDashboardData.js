@@ -65,8 +65,8 @@ export const normalizeConsultationStatus = (consultation) => {
     return 'menunggu';
   }
 
-  // Status Diterima: disetujui / diterima / ACC
-  if (raw === 'disetujui' || raw === 'diterima' || raw === 'acc' || jenis === 'diterima' || jenis === 'acc') {
+  // Status Disetujui: disetujui / diterima / ACC
+  if (raw === 'disetujui' || raw === 'diterima' || raw === 'acc' || jenis === 'disetujui' || jenis === 'diterima' || jenis === 'acc') {
     return 'disetujui';
   }
 
@@ -535,7 +535,7 @@ export function calculateBimbinganDashboardStats(
   const statusDonutItems = [
     {
       id: 'disetujui',
-      label: 'Diterima',
+      label: 'Disetujui',
       count: statusCounts.disetujui,
       color: '#10b981', // Emerald
       percentage: totalSemuaKonsultasi > 0 ? ((statusCounts.disetujui / totalSemuaKonsultasi) * 100).toFixed(1) : '0',
@@ -629,7 +629,7 @@ export function calculateBimbinganDashboardStats(
         badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200'
       },
       disetujui: {
-        label: 'Diterima',
+        label: 'Disetujui',
         count: statusCounts.disetujui,
         percentage: totalBimbingan > 0 ? ((statusCounts.disetujui / totalBimbingan) * 100).toFixed(1) : 0,
         color: '#10b981', // Emerald

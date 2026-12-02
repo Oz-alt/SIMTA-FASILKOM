@@ -2619,7 +2619,7 @@ export function AuthProvider({ children }) {
         normalizedStatus = 'perlu_revisi';
       }
     } else if (note.includes('[Diterima]') || note.includes('[Disetujui]')) {
-      parsedJenis = 'Diterima';
+      parsedJenis = 'Disetujui';
       if (normalizedStatus === 'menunggu_tanggapan' || normalizedStatus === 'menunggu') {
         normalizedStatus = 'disetujui';
       }
@@ -2628,7 +2628,7 @@ export function AuthProvider({ children }) {
     }
 
     if (!parsedJenis) {
-      parsedJenis = normalizedStatus === 'disetujui' ? 'Diterima' : normalizedStatus === 'ditolak' ? 'Ditolak' : normalizedStatus === 'perlu_revisi' ? 'Minor' : 'Menunggu';
+      parsedJenis = normalizedStatus === 'disetujui' ? 'Disetujui' : normalizedStatus === 'ditolak' ? 'Ditolak' : normalizedStatus === 'perlu_revisi' ? 'Minor' : 'Menunggu';
     }
     return { ...c, status: normalizedStatus, jenis_revisi: parsedJenis };
   };
@@ -3700,11 +3700,11 @@ export function AuthProvider({ children }) {
                     if (!alreadyExists) {
                       const studentNim = String(item.mhs_nim || cleanNim || '').trim();
                       const resolvedJenisRevisi = item.jenis_revisi || (
-                        item.status === 'disetujui' ? 'Diterima' :
+                        item.status === 'disetujui' ? 'Disetujui' :
                           item.status === 'ditolak' ? 'Ditolak' : 'Minor'
                       );
                       const notifTitle = item.status === 'disetujui'
-                        ? `Bimbingan Disetujui (${resolvedJenisRevisi})`
+                        ? 'Bimbingan Disetujui'
                         : `Tanggapan Bimbingan: ${resolvedJenisRevisi === 'Ditolak' ? 'Ditolak' : `Revisi ${resolvedJenisRevisi}`}`;
                       const cleanNote = String(item.masukan_dosen || '').replace(/^\[.*?\]\s*/, '').trim();
                       const notifMessage = `${item.dosen_nama || 'Dosen Pembimbing'} telah memvalidasi sesi bimbingan "${item.bab_topik || 'Tugas Akhir'}": "${cleanNote || 'Silakan cek kartu dan catatan bimbingan Anda.'}"`;
@@ -7644,7 +7644,7 @@ export function AuthProvider({ children }) {
   // Review consultation / feedback (Dosen / Kaprodi)
   const reviewConsultation = async (consultationId, status, feedbackNotes, jenisRevisi) => {
     const resolvedJenisRevisi = jenisRevisi || (
-      status === 'disetujui' ? 'Diterima' :
+      status === 'disetujui' ? 'Disetujui' :
         status === 'ditolak' ? 'Ditolak' :
           status === 'perlu_revisi' ? 'Minor' : 'Minor'
     );
@@ -7828,7 +7828,7 @@ export function AuthProvider({ children }) {
       const studentUser = MOCK_USERS.find(u => u.nim === studentNim);
       const studentEmail = studentUser?.email || (studentNim ? `${studentNim}@student.unsri.ac.id` : '09010182428002@student.unsri.ac.id');
       const notifTitle = status === 'disetujui'
-        ? `Bimbingan Disetujui (${resolvedJenisRevisi})`
+        ? 'Bimbingan Disetujui'
         : `Tanggapan Bimbingan: ${resolvedJenisRevisi === 'Ditolak' ? 'Ditolak' : `Revisi ${resolvedJenisRevisi}`}`;
       const cleanFeedback = feedbackNotes ? String(feedbackNotes).replace(/^\[.*?\]\s*/, '').trim() : '';
       const notifMessage = `${currentUser?.nama || targetCons.dosen_nama || 'Dosen Pembimbing'} telah memvalidasi bimbingan "${targetCons.bab_topik || 'Tugas Akhir'}" dengan status "${status === 'disetujui' ? 'Disetujui' : 'Perlu Revisi'}": "${cleanFeedback || 'Silakan periksa catatan dan kartu bimbingan Anda.'}"`;

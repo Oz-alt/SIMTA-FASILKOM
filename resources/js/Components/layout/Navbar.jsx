@@ -1107,7 +1107,7 @@ export default function Navbar() {
                         const isBimbingan = n.related_type === 'bimbingan_status' || n.related_type === 'consultation' || isBimbinganMasuk;
                         const isThesisNotif = (n.related_type === 'thesis_title' || n.related_type === 'thesis_title_revised' || Boolean(n.action_url))
                           && !isInactivityNotif && !isSiapSidangNotif && !isSimilarityNotif && !isBimbingan;
-                        const isApproved = n.status === 'disetujui' || n.jenis_revisi === 'Diterima';
+                        const isApproved = n.status === 'disetujui' || n.jenis_revisi === 'Diterima' || n.jenis_revisi === 'Disetujui';
                         const isMayor = n.jenis_revisi === 'Mayor';
                         const isDitolak = n.status === 'ditolak' || n.jenis_revisi === 'Ditolak';
 

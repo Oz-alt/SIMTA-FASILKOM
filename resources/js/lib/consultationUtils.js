@@ -152,7 +152,8 @@ export function isConsultationEvaluated(consultation) {
     status === 'perlu_revisi' ||
     jenis === 'mayor' ||
     jenis === 'minor' ||
-    jenis === 'diterima'
+    jenis === 'diterima' ||
+    jenis === 'disetujui'
   ) {
     return true;
   }
@@ -163,6 +164,37 @@ export function isConsultationEvaluated(consultation) {
   }
 
   return false;
+}
+
+/**
+ * Memeriksa apakah sesi konsultasi sudah mendapatkan status Disetujui (termasuk data lama berlabel 'Diterima').
+ */
+export function isConsultationApproved(consultation) {
+  if (!consultation) return false;
+  const status = String(consultation.status || '').trim().toLowerCase();
+  const jenis = String(consultation.jenis_revisi || '').trim().toLowerCase();
+  return status === 'disetujui' || status === 'diterima' || jenis === 'diterima' || jenis === 'disetujui';
+}
+
+/**
+ * Memformat label kategori tanggapan agar konsisten menampilkan 'Disetujui' untuk data lama ('Diterima') maupun baru.
+ */
+export function formatConsultationDecisionLabel(value, fallbackStatus = '') {
+  const raw = String(value || '').trim();
+  const lower = raw.toLowerCase();
+  if (lower === 'diterima' || lower === 'disetujui' || (!raw && String(fallbackStatus || '').trim().toLowerCase() === 'disetujui')) {
+    return 'Disetujui';
+  }
+  if (lower === 'mayor' || lower === 'revisi mayor') {
+    return 'Revisi Mayor';
+  }
+  if (lower === 'minor' || lower === 'revisi minor') {
+    return 'Revisi Minor';
+  }
+  if (lower === 'menunggu' || lower === 'menunggu tanggapan') {
+    return 'Menunggu';
+  }
+  return raw || 'Menunggu';
 }
 
 /**
@@ -644,12 +676,9 @@ export function calculateBimbinganEligibility(consultations = [], studentNim = '
   const approvedPemb2 = Math.min(countPemb2, minPerPembimbing);
   const progressPercent = Math.min(100, Math.round(((approvedPemb1 + approvedPemb2) / minRequired) * 100));
 
-  // Cek apakah masing-masing pembimbing sudah pernah memberikan status ACC 'Diterima'
-  const isAcceptedSession = (c) =>
-    String(c?.status || '').trim().toLowerCase() === 'disetujui' ||
-    String(c?.jenis_revisi || '').trim().toLowerCase() === 'diterima';
-  const hasAccPemb1 = evaluatedSessions.some(c => isPemb1(c) && isAcceptedSession(c));
-  const hasAccPemb2 = evaluatedSessions.some(c => isPemb2(c) && isAcceptedSession(c));
+  // Cek apakah masing-masing pembimbing sudah pernah memberikan status ACC 'Disetujui'
+  const hasAccPemb1 = evaluatedSessions.some(c => isPemb1(c) && isConsultationApproved(c));
+  const hasAccPemb2 = evaluatedSessions.some(c => isPemb2(c) && isConsultationApproved(c));
 
   const isEligibleForDefense =
     countPemb1 >= minPerPembimbing &&
@@ -772,7 +801,7 @@ export function checkStudentDefenseEligibility({
     if (!hasAccPemb2) unaccepted.push('Pembimbing 2');
     return {
       isEligible: false,
-      reason: `Belum mendapatkan konfirmasi status 'Diterima' dari ${unaccepted.join(' dan ')}.`,
+      reason: `Belum mendapatkan konfirmasi status 'Disetujui' dari ${unaccepted.join(' dan ')}.`,
       judul,
       stats
     };

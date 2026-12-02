@@ -8,6 +8,8 @@ import { Eye, CheckCircle2, AlertCircle, Loader2, X } from 'lucide-react';
 import {
   buildAdvisorNameMap,
   calculateBimbinganEligibility,
+  formatConsultationDecisionLabel,
+  isConsultationApproved,
   resolveAdvisorDisplayName,
   sortConsultationsChronologically,
   getMinSessionsPerAdvisor
@@ -458,9 +460,9 @@ export default function BimbinganPage() {
   };
 
   // Helper badge untuk jenis revisi (tanpa icon)
-  // Revisi Mayor: Merah, Revisi Minor: Biru, Menunggu: Kuning, Diterima: Hijau
+  // Revisi Mayor: Merah, Revisi Minor: Biru, Menunggu: Kuning, Disetujui: Hijau
   const renderStatusBadge = (c) => {
-    const isApproved = c.status === 'disetujui' || c.jenis_revisi === 'Diterima';
+    const isApproved = isConsultationApproved(c);
     const isMayor = c.jenis_revisi === 'Mayor';
     const isMinor = c.jenis_revisi === 'Minor' || (!c.jenis_revisi && c.status === 'perlu_revisi');
     const isMenunggu = c.status === 'menunggu_tanggapan' || (!c.status && !c.jenis_revisi) || c.jenis_revisi === 'Menunggu';
@@ -468,7 +470,7 @@ export default function BimbinganPage() {
     if (isApproved) {
       return (
         <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium text-[11px]">
-          Diterima
+          Disetujui
         </span>
       );
     }
@@ -551,7 +553,7 @@ export default function BimbinganPage() {
     
     const chosenJenis = feedback.jenis !== undefined 
       ? feedback.jenis 
-      : (targetCons?.jenis_revisi || (targetCons?.status === 'disetujui' ? 'Diterima' : targetCons?.status === 'menunggu_tanggapan' ? 'Menunggu' : targetCons?.status === 'perlu_revisi' ? 'Minor' : 'Menunggu'));
+      : (targetCons?.jenis_revisi || (targetCons?.status === 'disetujui' ? 'Disetujui' : targetCons?.status === 'menunggu_tanggapan' ? 'Menunggu' : targetCons?.status === 'perlu_revisi' ? 'Minor' : 'Menunggu'));
       
     const rawNotes = feedback.catatan !== undefined 
       ? feedback.catatan 
@@ -560,7 +562,7 @@ export default function BimbinganPage() {
 
     // 1. Validasi: Hasil evaluasi wajib dipilih dosen (tidak boleh Menunggu)
     if (!chosenJenis || chosenJenis === 'Menunggu') {
-      showToast('Silakan pilih hasil evaluasi bimbingan: Revisi Mayor, Revisi Minor, atau Diterima.', 'error', 4500);
+      showToast('Silakan pilih hasil evaluasi bimbingan: Revisi Mayor, Revisi Minor, atau Disetujui.', 'error', 4500);
       return;
     }
 
@@ -570,16 +572,19 @@ export default function BimbinganPage() {
       return;
     }
 
-    // 3. Validasi barrier per-pembimbing: 'Diterima' wajib minimal TARGET_TERVALIDASI (12x) khusus pada pembimbing sesi ini
+    const isApprovedChoice = chosenJenis === 'Diterima' || chosenJenis === 'Disetujui';
+    const normalizedJenis = isApprovedChoice ? 'Disetujui' : chosenJenis;
+
+    // 3. Validasi barrier per-pembimbing: 'Disetujui' wajib minimal TARGET_TERVALIDASI (12x) khusus pada pembimbing sesi ini
     const targetRoleLabel = resolveAdvisorRole(targetCons);
     const roleCount = getAdvisorSessionCount(targetCons);
-    if (chosenJenis === 'Diterima' && roleCount < TARGET_TERVALIDASI) {
-      showToast(`Status Diterima terkunci: bimbingan dengan ${targetRoleLabel} baru ${roleCount}/${TARGET_TERVALIDASI} sesi.`, 'error', 4500);
+    if (isApprovedChoice && roleCount < TARGET_TERVALIDASI) {
+      showToast(`Status Disetujui terkunci: bimbingan dengan ${targetRoleLabel} baru ${roleCount}/${TARGET_TERVALIDASI} sesi.`, 'error', 4500);
       return;
     }
 
     let status = 'perlu_revisi';
-    if (chosenJenis === 'Diterima') {
+    if (isApprovedChoice) {
       status = 'disetujui';
     } else if (chosenJenis === 'Mayor' || chosenJenis === 'Minor') {
       status = 'perlu_revisi';
@@ -588,7 +593,7 @@ export default function BimbinganPage() {
     setSavingId(consId);
     try {
       if (reviewConsultation) {
-        await reviewConsultation(consId, status, cleanNotes, chosenJenis);
+        await reviewConsultation(consId, status, cleanNotes, normalizedJenis);
       }
       setDetailModalCons(null);
       showToast('Berhasil Disimpan', 'success', 5500);
@@ -942,9 +947,10 @@ export default function BimbinganPage() {
                   (c.masukan_dosen && c.status !== 'menunggu_tanggapan' && c.status !== 'menunggu')
                 );
 
-                const currentJenis = feedbackState[c.id]?.jenis !== undefined 
+                const rawSelectedJenis = feedbackState[c.id]?.jenis !== undefined 
                   ? feedbackState[c.id].jenis 
-                  : (c.jenis_revisi || (c.status === 'disetujui' ? 'Diterima' : c.status === 'menunggu_tanggapan' ? 'Menunggu' : c.status === 'perlu_revisi' ? 'Minor' : 'Menunggu'));
+                  : (c.jenis_revisi || (c.status === 'disetujui' ? 'Disetujui' : c.status === 'menunggu_tanggapan' ? 'Menunggu' : c.status === 'perlu_revisi' ? 'Minor' : 'Menunggu'));
+                const currentJenis = rawSelectedJenis === 'Diterima' ? 'Disetujui' : rawSelectedJenis;
 
                 const rawCatatan = feedbackState[c.id]?.catatan !== undefined 
                   ? feedbackState[c.id].catatan 
@@ -973,7 +979,7 @@ export default function BimbinganPage() {
                       {isCompleted ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
-                            currentJenis === 'Diterima'
+                            currentJenis === 'Disetujui'
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                               : currentJenis === 'Mayor'
                                 ? 'bg-rose-50 text-rose-800 border-rose-300'
@@ -982,7 +988,7 @@ export default function BimbinganPage() {
                                   : 'bg-amber-50 text-amber-800 border-amber-300'
                           }`}>
                             <span>
-                              {currentJenis === 'Mayor' ? 'Revisi Mayor' : currentJenis === 'Minor' ? 'Revisi Minor' : currentJenis}
+                              {formatConsultationDecisionLabel(currentJenis, c.status)}
                             </span>
                           </span>
                         </div>
@@ -1036,27 +1042,27 @@ export default function BimbinganPage() {
                               <span>Revisi Minor</span>
                             </button>
 
-                            {/* 4. Diterima */}
+                            {/* 4. Disetujui */}
                             <button
                               type="button"
                               disabled={!isAuthorized || isDiterimaDisabled}
-                              onClick={() => isAuthorized && !isDiterimaDisabled && handleSelectJenis(c.id, 'Diterima')}
+                              onClick={() => isAuthorized && !isDiterimaDisabled && handleSelectJenis(c.id, 'Disetujui')}
                               title={
                                 !isAuthorized
                                   ? 'Hanya dapat dipilih oleh dosen pembimbing bersangkutan'
                                   : !isEligibleForDiterima
-                                    ? `Tombol Diterima baru aktif setelah mahasiswa mencapai minimal ${TARGET_TERVALIDASI} kali bimbingan dengan ${activeAdvisorRole} (saat ini: ${activeAdvisorBimbinganCount}/${TARGET_TERVALIDASI} sesi).`
-                                    : 'Beri status Diterima'
+                                    ? `Tombol Disetujui baru aktif setelah mahasiswa mencapai minimal ${TARGET_TERVALIDASI} kali bimbingan dengan ${activeAdvisorRole} (saat ini: ${activeAdvisorBimbinganCount}/${TARGET_TERVALIDASI} sesi).`
+                                    : 'Beri status Disetujui'
                               }
                               className={`px-3 py-2.5 rounded-xl text-xs font-semibold border transition-all text-center ${
-                                currentJenis === 'Diterima'
+                                currentJenis === 'Disetujui'
                                   ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs cursor-pointer'
                                   : (!isAuthorized || isDiterimaDisabled)
                                     ? 'bg-slate-100 text-slate-400 border-slate-200/80 cursor-not-allowed opacity-60'
                                     : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300 cursor-pointer'
                               }`}
                             >
-                              <span>Diterima</span>
+                              <span>Disetujui</span>
                             </button>
 
                           </div>
@@ -1117,7 +1123,7 @@ export default function BimbinganPage() {
               const currentFeedback = feedbackState[c.id] || {};
               const currentJenis = currentFeedback.jenis !== undefined 
                 ? currentFeedback.jenis 
-                : (c.jenis_revisi || (c.status === 'disetujui' ? 'Diterima' : c.status === 'menunggu_tanggapan' ? 'Menunggu' : 'Menunggu'));
+                : (c.jenis_revisi || (c.status === 'disetujui' ? 'Disetujui' : c.status === 'menunggu_tanggapan' ? 'Menunggu' : 'Menunggu'));
               const rawCatatan = currentFeedback.catatan !== undefined 
                 ? currentFeedback.catatan 
                 : (c.masukan_dosen || '');

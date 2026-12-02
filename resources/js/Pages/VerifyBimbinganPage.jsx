@@ -123,6 +123,7 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
       data.status === 'disetujui' ||
       data.status === 'perlu_revisi' ||
       jenis === 'Diterima' ||
+      jenis === 'Disetujui' ||
       jenis === 'Minor' ||
       jenis === 'Mayor'
     );
@@ -298,7 +299,7 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
                     <td className="py-3 px-4 text-slate-500 font-semibold border-r border-slate-100 bg-slate-50/60">Status Respon Dosen</td>
                     <td className="py-3 px-4 font-bold text-slate-900">
                       {(() => {
-                        const j = targetLog.jenis_revisi || (targetLog.status === 'disetujui' ? 'Diterima' : targetLog.status === 'perlu_revisi' ? 'Minor' : 'Menunggu');
+                        const j = targetLog.jenis_revisi || (targetLog.status === 'disetujui' ? 'Disetujui' : targetLog.status === 'perlu_revisi' ? 'Minor' : 'Menunggu');
                         if (j === 'Mayor' || j.toLowerCase() === 'revisi mayor') {
                           return <span className="inline-block px-2.5 py-0.5 rounded text-xs font-extrabold bg-rose-100 text-rose-700 border border-rose-300">Revisi Mayor</span>;
                         }
@@ -308,7 +309,7 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
                         if (j === 'Menunggu' || j.toLowerCase() === 'menunggu tanggapan') {
                           return <span className="inline-block px-2.5 py-0.5 rounded text-xs font-extrabold bg-amber-100 text-amber-700 border border-amber-300">Menunggu</span>;
                         }
-                        return <span className="inline-block px-2.5 py-0.5 rounded text-xs font-extrabold bg-emerald-100 text-emerald-700 border border-emerald-300">Diterima</span>;
+                        return <span className="inline-block px-2.5 py-0.5 rounded text-xs font-extrabold bg-emerald-100 text-emerald-700 border border-emerald-300">Disetujui</span>;
                       })()}
                     </td>
                   </tr>

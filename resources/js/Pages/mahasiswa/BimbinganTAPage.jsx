@@ -27,7 +27,12 @@ import ModalAjukanBimbingan from '../../Components/common/ModalAjukanBimbingan.j
 import ModalEditBimbingan from '../../Components/common/ModalEditBimbingan.jsx';
 import BimbinganReminderBanner from '../../Components/common/BimbinganReminderBanner.jsx';
 import { calculateBimbinganReminder } from '../../lib/bimbinganReminder.js';
-import { calculateBimbinganEligibility, isConsultationEvaluated } from '../../lib/consultationUtils.js';
+import {
+  calculateBimbinganEligibility,
+  formatConsultationDecisionLabel,
+  isConsultationApproved,
+  isConsultationEvaluated
+} from '../../lib/consultationUtils.js';
 
 export default function BimbinganTAPage() {
   const { currentUser, consultations, reviewConsultation, minSessionsRequirement } = useAuth();
@@ -394,18 +399,18 @@ export default function BimbinganTAPage() {
                       {/* Jenis Revisi Badge */}
                       {item.jenis_revisi && (
                         <span className={`px-2.5 py-0.5 rounded-full font-extrabold text-[10px] inline-flex items-center whitespace-nowrap gap-1 border shrink-0 ${
-                          item.jenis_revisi === 'Diterima' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' :
+                          isConsultationApproved(item) ? 'bg-emerald-100 text-emerald-800 border-emerald-300' :
                           item.jenis_revisi === 'Minor' ? 'bg-blue-100 text-blue-800 border-blue-300' :
                           item.jenis_revisi === 'Mayor' ? 'bg-rose-100 text-rose-800 border-rose-300' :
                           item.jenis_revisi === 'Menunggu' ? 'bg-amber-100 text-amber-800 border-amber-300' :
                           'bg-rose-100 text-rose-800 border-rose-300'
                         }`}>
-                          {item.jenis_revisi === 'Diterima' && <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />}
+                          {isConsultationApproved(item) && <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />}
                           {item.jenis_revisi === 'Minor' && <AlertCircle className="w-3 h-3 text-blue-600 shrink-0" />}
                           {item.jenis_revisi === 'Mayor' && <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />}
                           {item.jenis_revisi === 'Menunggu' && <Clock className="w-3 h-3 text-amber-600 shrink-0" />}
                           {item.jenis_revisi === 'Ditolak' && <X className="w-3 h-3 text-rose-600 shrink-0" />}
-                          <span>Revisi: {item.jenis_revisi}</span>
+                          <span>{isConsultationApproved(item) ? 'Disetujui' : `Revisi: ${item.jenis_revisi}`}</span>
                         </span>
                       )}
 
@@ -456,7 +461,7 @@ export default function BimbinganTAPage() {
                   {/* Masukan Dosen Pembimbing */}
                   {item.masukan_dosen && (
                     <div className={`p-3.5 rounded-xl border text-xs space-y-2 ${
-                      item.jenis_revisi === 'Diterima' ? 'bg-emerald-50/70 border-emerald-200' :
+                      isConsultationApproved(item) ? 'bg-emerald-50/70 border-emerald-200' :
                       item.jenis_revisi === 'Minor' ? 'bg-blue-50/70 border-blue-200' :
                       item.jenis_revisi === 'Mayor' ? 'bg-rose-50/70 border-rose-200' :
                       item.jenis_revisi === 'Menunggu' ? 'bg-amber-50/70 border-amber-200' :
@@ -470,7 +475,7 @@ export default function BimbinganTAPage() {
                         </span>
                         {item.jenis_revisi && (
                           <span className="shrink-0 whitespace-nowrap text-[10px] font-extrabold text-slate-700 bg-white/90 px-2.5 py-0.5 rounded-md border border-slate-200 shadow-sm">
-                            Kategori: {item.jenis_revisi}
+                            Kategori: {formatConsultationDecisionLabel(item.jenis_revisi, item.status)}
                           </span>
                         )}
                       </div>

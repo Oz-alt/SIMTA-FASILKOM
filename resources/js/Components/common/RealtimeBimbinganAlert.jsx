@@ -77,7 +77,7 @@ export default function RealtimeBimbinganAlert() {
   const isDosenView = activeRole === 'dosen' || Boolean(isDosenAlert && activeRole !== 'mahasiswa');
   if (isDosenAlert && activeRole === 'mahasiswa') return null;
 
-  const isApproved = status === 'disetujui' || jenis_revisi === 'Diterima';
+  const isApproved = status === 'disetujui' || jenis_revisi === 'Diterima' || jenis_revisi === 'Disetujui';
   const isMayor = jenis_revisi === 'Mayor';
   const isMinor = jenis_revisi === 'Minor';
   const isDitolak = status === 'ditolak' || jenis_revisi === 'Ditolak';
