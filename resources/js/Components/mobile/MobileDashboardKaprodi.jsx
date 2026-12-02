@@ -78,7 +78,7 @@ export default function MobileDashboardKaprodi({
           >
             <span className="flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-blue-200" />
-              Monitoring Judul
+              Daftar Tugas Akhir
             </span>
             <ChevronRight className="w-3.5 h-3.5" />
           </Link>

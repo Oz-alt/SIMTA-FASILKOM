@@ -1,8 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Link, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import SimilarityGauge from '../../Components/common/SimilarityGauge.jsx';
-import StatusBadge from '../../Components/common/StatusBadge.jsx';
 import { checkClientMultiFieldSimilarity } from '../../lib/similarityEngine.js';
 import { getStudentSemester } from '../../lib/academicUtils.js';
 import {
@@ -13,9 +12,9 @@ import {
 import {
   ArrowLeft,
   AlertCircle,
+  CheckCircle2,
   GraduationCap,
   BookOpen,
-  History,
   Calendar,
   Users
 } from 'lucide-react';
@@ -141,18 +140,19 @@ export default function DetailTinjauJudulPage({ titleId: propTitleId }) {
   if (!title) {
     return (
       <div className="space-y-6">
+        <Head title="Daftar Tugas Akhir" />
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4 max-w-xl mx-auto shadow-sm my-12">
           <AlertCircle className="w-12 h-12 text-amber-500 mx-auto" />
-          <h2 className="text-lg font-bold text-slate-800">Data Pengajuan Tidak Ditemukan</h2>
+          <h2 className="text-lg font-bold text-slate-800">Data Tugas Akhir Tidak Ditemukan</h2>
           <p className="text-xs text-slate-500">
-            Pengajuan Tugas Akhir dengan ID tersebut tidak ditemukan dalam sistem SIMONITA.
+            Data Tugas Akhir dengan ID tersebut tidak ditemukan dalam sistem SIMONITA.
           </p>
           <Link
             href="/kaprodi/titles"
             className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Daftar Tinjauan TA</span>
+            <span>Kembali ke Daftar Tugas Akhir</span>
           </Link>
         </div>
       </div>
@@ -160,9 +160,11 @@ export default function DetailTinjauJudulPage({ titleId: propTitleId }) {
   }
 
   const studentSem = getStudentSemester(title);
+  const abstractContent = String(title.deskripsi || title.abstrak || '').trim();
 
   return (
     <div className="space-y-6 pb-12">
+      <Head title={`Detail Tugas Akhir - ${title.mhs_nama}`} />
 
       {/* Navigation Top Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
@@ -172,14 +174,17 @@ export default function DetailTinjauJudulPage({ titleId: propTitleId }) {
             className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-indigo-600 bg-white border border-slate-200 hover:border-indigo-300 px-3.5 py-2 rounded-xl transition-all shadow-2xs hover:shadow-sm cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Daftar Pengajuan</span>
+            <span>Kembali ke Daftar Tugas Akhir</span>
           </Link>
           <span className="text-slate-300 text-sm">/</span>
           <span className="text-xs font-bold text-slate-500">Detail Tugas Akhir</span>
         </div>
 
         <div className="flex items-center gap-2">
-          <StatusBadge type="thesis" status={title.status} />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>Judul Tetap</span>
+          </span>
           <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">
             {studentSem}
           </span>
@@ -193,12 +198,12 @@ export default function DetailTinjauJudulPage({ titleId: propTitleId }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-500/20 text-blue-200 border border-blue-400/30 text-xs font-bold uppercase tracking-wider backdrop-blur-sm">
               <GraduationCap className="w-3.5 h-3.5 text-blue-300" />
-              <span>Usulan Tugas Akhir D3 Manajemen Informatika</span>
+              <span>Tugas Akhir D3 Manajemen Informatika</span>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-blue-200 font-mono">
               <Calendar className="w-3.5 h-3.5" />
-              <span>Diajukan: {formatDate(title.created_at || title.tanggal_pengajuan)}</span>
+              <span>Terdaftar: {formatDate(title.created_at || title.tanggal_pengajuan)}</span>
             </div>
           </div>
 
@@ -235,7 +240,7 @@ export default function DetailTinjauJudulPage({ titleId: propTitleId }) {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-indigo-600" />
-                <span>Judul Tugas Akhir (Versi Terkini)</span>
+                <span>Judul &amp; Ringkasan Tugas Akhir</span>
               </h3>
               <span className="text-xs font-mono font-bold text-slate-500">
                 Skor Similarity: <strong className="text-indigo-600">{liveSimilarity.highestScore}%</strong>
@@ -248,14 +253,18 @@ export default function DetailTinjauJudulPage({ titleId: propTitleId }) {
               </p>
             </div>
 
-            {title.deskripsi && (
-              <div className="space-y-1.5 pt-1">
-                <span className="text-xs font-bold text-slate-700 block">Deskripsi / Ringkasan Topik Penelitian:</span>
-                <p className="text-xs text-slate-600 bg-slate-50/60 p-3.5 rounded-xl border border-slate-200 leading-relaxed">
-                  {title.deskripsi}
+            <div className="space-y-1.5 pt-1">
+              <span className="text-xs font-bold text-slate-700 block">Ringkasan / Abstrak Topik Penelitian:</span>
+              {abstractContent ? (
+                <p className="text-xs text-slate-600 bg-slate-50/60 p-3.5 rounded-xl border border-slate-200 leading-relaxed whitespace-pre-line">
+                  {abstractContent}
                 </p>
-              </div>
-            )}
+              ) : (
+                <p className="text-xs text-slate-400 italic bg-slate-50/60 p-3.5 rounded-xl border border-slate-200">
+                  Belum ada ringkasan atau abstrak penelitian yang tercatat untuk tugas akhir ini.
+                </p>
+              )}
+            </div>
 
             {/* Similarity Gauge Analysis */}
             <div className="pt-2">
@@ -265,77 +274,6 @@ export default function DetailTinjauJudulPage({ titleId: propTitleId }) {
                 abstractScore={liveSimilarity.highestAbstractScore}
                 hasAbstract={liveSimilarity.hasAbstract}
               />
-            </div>
-          </div>
-
-          {/* SECTION: RIWAYAT REVISI & CATATAN RAPAT BERDASARKAN TANGGAL */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <History className="w-4 h-4 text-indigo-600" />
-                <span>Riwayat Log Revisi &amp; Catatan Rapat (Tersimpan Berdasarkan Tanggal)</span>
-              </h3>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
-                {title.riwayat_revisi ? title.riwayat_revisi.length : 1} Catatan
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {(!title.riwayat_revisi || title.riwayat_revisi.length === 0) ? (
-                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500 italic text-center">
-                  Belum ada riwayat revisi tambahan. Pengajuan berada di tahap awal peninjauan.
-                </div>
-              ) : (
-                title.riwayat_revisi.map((rev, index) => {
-                  const isFixLog = rev.tipe === 'judul_fix';
-                  const isProdiNote = rev.tipe === 'catatan_prodi';
-                  const isMhsRevision = rev.tipe === 'revisi_mahasiswa';
-
-                  return (
-                    <div 
-                      key={rev.id || index}
-                      className={`p-4 rounded-xl border text-xs space-y-2 transition-all ${
-                        isFixLog 
-                          ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' 
-                          : isProdiNote
-                          ? 'bg-amber-50/80 border-amber-200 text-amber-950'
-                          : isMhsRevision
-                          ? 'bg-indigo-50/70 border-indigo-200 text-indigo-950'
-                          : 'bg-slate-50 border-slate-200 text-slate-800'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white border shadow-2xs">
-                          {isFixLog && '✓ Judul Ditetapkan Fix'}
-                          {isProdiNote && '💬 Catatan Rapat Prodi'}
-                          {isMhsRevision && '✏️ Revisi Judul Mahasiswa'}
-                          {!isFixLog && !isProdiNote && !isMhsRevision && '📄 Pengajuan Awal'}
-                        </span>
-                        <span className="font-mono text-slate-500">
-                          {formatDate(rev.tanggal)}
-                        </span>
-                      </div>
-
-                      {rev.judul && rev.judul !== title.judul && (
-                        <div className="text-[11px] font-medium text-slate-600 line-through">
-                          Judul Sebelumnya: &ldquo;{rev.judul}&rdquo;
-                        </div>
-                      )}
-
-                      <p className="text-xs font-semibold leading-relaxed">
-                        &ldquo;{rev.catatan}&rdquo;
-                      </p>
-
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 text-[11px] text-slate-500">
-                        <span>Pencatat: <strong>{rev.oleh || 'Sistem SIMONITA'}</strong></span>
-                        {rev.skor_similarity !== undefined && (
-                          <span className="font-mono font-semibold">Similarity saat itu: {rev.skor_similarity}%</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
             </div>
           </div>
 

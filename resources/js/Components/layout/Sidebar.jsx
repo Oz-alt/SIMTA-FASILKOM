@@ -121,7 +121,7 @@ export default function Sidebar() {
               label: 'Tugas Akhir',
               icon: GraduationCap,
               items: [
-                { to: '/kaprodi/titles', label: 'Monitoring', icon: CheckSquare },
+                { to: '/kaprodi/titles', label: 'Daftar Tugas Akhir', icon: BookOpen },
                 { to: '/kaprodi/defense-schedules', label: 'Manajemen Jadwal Sidang', icon: CalendarDays }
               ]
             },

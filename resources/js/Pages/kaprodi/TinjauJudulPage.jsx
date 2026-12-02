@@ -1,17 +1,16 @@
 import React, { useState, useMemo } from 'react';
-import { Link } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getStudentSemester, AVAILABLE_SEMESTERS } from '../../lib/academicUtils.js';
 import { checkClientMultiFieldSimilarity } from '../../lib/similarityEngine.js';
 import { getCachedStudentCredential, normalizeStudentAngkatan } from '../../services/studentCredentials.js';
-import { 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle, 
-  Search, 
-  GraduationCap, 
+import {
+  CheckCircle2,
+  FileText,
+  Search,
+  GraduationCap,
   BookOpen,
-  MessageSquare
+  Users
 } from 'lucide-react';
 
 export default function TinjauJudulPage() {
@@ -68,80 +67,79 @@ export default function TinjauJudulPage() {
     return normalizeStudentAngkatan(t.angkatan || t.mhs_kelas || '');
   };
 
-  // Toast Notification
-  const [toastMessage, setToastMessage] = useState('');
+  const resolveAdvisorsForTitle = (t) => {
+    const assigned = (typeof getStudentAdvisors === 'function' && t?.mhs_nim) ? getStudentAdvisors(t.mhs_nim) : null;
+    const pembimbing1Nama = t?.pembimbing_1_nama || t?.pembimbing_1 || assigned?.dospem1?.nama || '';
+    const pembimbing1Nip = t?.pembimbing_1_nip || assigned?.dospem1?.nip || '';
+    const pembimbing2Nama = t?.pembimbing_2_nama || t?.pembimbing_2 || assigned?.dospem2?.nama || '';
+    const pembimbing2Nip = t?.pembimbing_2_nip || assigned?.dospem2?.nip || '';
+    return { pembimbing1Nama, pembimbing1Nip, pembimbing2Nama, pembimbing2Nip };
+  };
 
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [semesterFilter, setSemesterFilter] = useState('Semua Semester');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'tinjauan' | 'perlu_revisi' | 'disetujui'
+  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'with_abstract' | 'with_advisors' | 'low_similarity'
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 4000);
-  };
-
-  // Stats calculation
+  // Stats calculation (Read-only summary for Daftar Tugas Akhir)
   const stats = useMemo(() => {
-    const total = thesisTitles.length;
-    const tinjauan = thesisTitles.filter(t => t.status === 'tinjauan' || t.status === 'diajukan').length;
-    const perluRevisi = thesisTitles.filter(t => t.status === 'perlu_revisi').length;
-    const judulFix = thesisTitles.filter(t => t.status === 'disetujui' || t.status === 'judul_fix').length;
+    const list = thesisTitles || [];
+    let withAbstract = 0;
+    let withAdvisors = 0;
+    let lowSimilarity = 0;
 
-    return { total, tinjauan, perluRevisi, judulFix };
-  }, [thesisTitles]);
+    for (const t of list) {
+      if (String(t?.deskripsi || t?.abstrak || '').trim()) {
+        withAbstract++;
+      }
+      const { pembimbing1Nama, pembimbing2Nama } = resolveAdvisorsForTitle(t);
+      if (pembimbing1Nama && pembimbing2Nama) {
+        withAdvisors++;
+      }
+      const syncedScore = liveScoreById.has(t.id)
+        ? liveScoreById.get(t.id)
+        : (Number(t?.skor_kemiripan_terakhir) || 0);
+      if (syncedScore <= 30) {
+        lowSimilarity++;
+      }
+    }
+
+    return { total: list.length, withAbstract, withAdvisors, lowSimilarity };
+  }, [thesisTitles, liveScoreById, getStudentAdvisors]);
 
   // Filtered titles
   const filteredTitles = useMemo(() => {
-    return thesisTitles.filter(t => {
+    return (thesisTitles || []).filter(t => {
       const q = searchQuery.toLowerCase().trim();
-      const matchSearch = !q || 
+      const desc = String(t.deskripsi || t.abstrak || '').trim();
+      const matchSearch = !q ||
         t.mhs_nama?.toLowerCase().includes(q) ||
         t.mhs_nim?.toLowerCase().includes(q) ||
         t.judul?.toLowerCase().includes(q) ||
+        desc.toLowerCase().includes(q) ||
         t.mhs_kelas?.toLowerCase().includes(q);
 
       const sem = getStudentSemester(t);
       const matchSemester = semesterFilter === 'Semua Semester' || sem === semesterFilter;
 
-      const norm = String(t.status || '').toLowerCase().trim();
-      const matchStatus = 
-        statusFilter === 'all' ? true :
-        statusFilter === 'tinjauan' ? (norm === 'tinjauan' || norm === 'diajukan') :
-        statusFilter === 'perlu_revisi' ? norm === 'perlu_revisi' :
-        statusFilter === 'disetujui' ? (norm === 'disetujui' || norm === 'judul_fix') : true;
+      const { pembimbing1Nama, pembimbing2Nama } = resolveAdvisorsForTitle(t);
+      const syncedScore = liveScoreById.has(t.id)
+        ? liveScoreById.get(t.id)
+        : (Number(t?.skor_kemiripan_terakhir) || 0);
 
-      return matchSearch && matchSemester && matchStatus;
+      const matchFilter =
+        filterMode === 'all' ? true :
+        filterMode === 'with_abstract' ? Boolean(desc) :
+        filterMode === 'with_advisors' ? Boolean(pembimbing1Nama && pembimbing2Nama) :
+        filterMode === 'low_similarity' ? syncedScore <= 30 : true;
+
+      return matchSearch && matchSemester && matchFilter;
     });
-  }, [thesisTitles, searchQuery, semesterFilter, statusFilter]);
-
-  // Format timestamp helper
-  const formatDate = (isoString) => {
-    if (!isoString) return '-';
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      }) + ' WIB';
-    } catch {
-      return isoString;
-    }
-  };
+  }, [thesisTitles, searchQuery, semesterFilter, filterMode, liveScoreById, getStudentAdvisors]);
 
   return (
     <div className="space-y-6">
-      
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center space-x-3 text-xs sm:text-sm font-semibold border border-slate-700 animate-in fade-in slide-in-from-top-4">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <Head title="Daftar Tugas Akhir" />
 
       {/* Header Banner */}
       <div className="relative rounded-3xl bg-gradient-to-r from-blue-900 via-blue-800 to-blue-950 text-white p-6 sm:p-8 overflow-hidden shadow-xl border border-blue-700/40">
@@ -154,134 +152,137 @@ export default function TinjauJudulPage() {
               </div>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              Peninjauan &amp; Catatan Revisi Judul TA
+              Daftar Tugas Akhir
             </h1>
             <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed font-normal">
-              Pengajuan judul mahasiswa otomatis masuk ke tahap peninjauan secara real-time. Berikan catatan jika terdapat revisi dari rapat Prodi, lacak riwayat perubahan bersama dosen pembimbing, dan tetapkan judul yang sudah fix.
+              Pantau dan baca seluruh judul serta ringkasan topik tugas akhir mahasiswa yang telah ditetapkan bersama dosen pembimbing.
             </p>
           </div>
         </div>
       </div>
 
-      {/* KPI Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      {/* KPI Stats Cards (Read-only & topic focused) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
-          onClick={() => setStatusFilter('all')}
+          onClick={() => setFilterMode('all')}
           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-            statusFilter === 'all'
+            filterMode === 'all'
               ? 'bg-indigo-50/80 border-indigo-300 ring-2 ring-indigo-500/20 shadow-xs'
               : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
         >
-          <div className="text-xs font-bold text-slate-500 uppercase">Total Pengajuan</div>
+          <div className="text-xs font-bold text-slate-600 uppercase flex items-center justify-between">
+            <span>Total Tugas Akhir</span>
+            <BookOpen className="w-4 h-4 text-indigo-600" />
+          </div>
           <div className="text-2xl font-black text-slate-900 mt-1">{stats.total}</div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Semua data usulan TA</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">Seluruh judul tugas akhir mahasiswa</p>
         </button>
 
         <button
           type="button"
-          onClick={() => setStatusFilter('tinjauan')}
+          onClick={() => setFilterMode('with_abstract')}
           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-            statusFilter === 'tinjauan'
-              ? 'bg-yellow-50 border-yellow-300 ring-2 ring-yellow-500/20 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-yellow-200'
+            filterMode === 'with_abstract'
+              ? 'bg-sky-50 border-sky-300 ring-2 ring-sky-500/20 shadow-xs'
+              : 'bg-white border-slate-200 hover:border-sky-200'
           }`}
         >
-          <div className="text-xs font-bold text-yellow-800 uppercase flex items-center justify-between">
-            <span>Dalam Tinjauan</span>
-            <Clock className="w-4 h-4 text-yellow-600" />
+          <div className="text-xs font-bold text-sky-800 uppercase flex items-center justify-between">
+            <span>Ringkasan Topik</span>
+            <FileText className="w-4 h-4 text-sky-600" />
           </div>
-          <div className="text-2xl font-black text-yellow-800 mt-1">{stats.tinjauan}</div>
-          <p className="text-[11px] text-yellow-700/80 mt-0.5">Otomatis masuk tahap tinjauan</p>
+          <div className="text-2xl font-black text-sky-900 mt-1">{stats.withAbstract}</div>
+          <p className="text-[11px] text-sky-700/80 mt-0.5">Memiliki deskripsi / abstrak TA</p>
         </button>
 
         <button
           type="button"
-          onClick={() => setStatusFilter('perlu_revisi')}
+          onClick={() => setFilterMode('with_advisors')}
           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-            statusFilter === 'perlu_revisi'
-              ? 'bg-amber-50 border-amber-300 ring-2 ring-amber-500/20 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-amber-200'
+            filterMode === 'with_advisors'
+              ? 'bg-blue-50 border-blue-300 ring-2 ring-blue-500/20 shadow-xs'
+              : 'bg-white border-slate-200 hover:border-blue-200'
           }`}
         >
-          <div className="text-xs font-bold text-amber-800 uppercase flex items-center justify-between">
-            <span>Perlu Revisi</span>
-            <AlertCircle className="w-4 h-4 text-amber-600" />
+          <div className="text-xs font-bold text-blue-800 uppercase flex items-center justify-between">
+            <span>Pembimbing Lengkap</span>
+            <Users className="w-4 h-4 text-blue-600" />
           </div>
-          <div className="text-2xl font-black text-amber-800 mt-1">{stats.perluRevisi}</div>
-          <p className="text-[11px] text-amber-700/80 mt-0.5">Ada catatan rapat / similarity</p>
+          <div className="text-2xl font-black text-blue-900 mt-1">{stats.withAdvisors}</div>
+          <p className="text-[11px] text-blue-700/80 mt-0.5">Sudah ditetapkan Pembimbing 1 &amp; 2</p>
         </button>
 
         <button
           type="button"
-          onClick={() => setStatusFilter('disetujui')}
+          onClick={() => setFilterMode('low_similarity')}
           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-            statusFilter === 'disetujui'
+            filterMode === 'low_similarity'
               ? 'bg-emerald-50 border-emerald-300 ring-2 ring-emerald-500/20 shadow-xs'
               : 'bg-white border-slate-200 hover:border-emerald-200'
           }`}
         >
           <div className="text-xs font-bold text-emerald-800 uppercase flex items-center justify-between">
-            <span>Judul Fix</span>
+            <span>Similarity Aman (&le; 30%)</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-black text-emerald-700 mt-1">{stats.judulFix}</div>
-          <p className="text-[11px] text-emerald-700/80 mt-0.5">Judul final disetujui Prodi</p>
+          <div className="text-2xl font-black text-emerald-700 mt-1">{stats.lowSimilarity}</div>
+          <p className="text-[11px] text-emerald-700/80 mt-0.5">Skor kemiripan dalam batas aman</p>
         </button>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
-        <div className="relative w-full md:w-80">
+      <div className="flex flex-col lg:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+        <div className="relative w-full lg:w-80">
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama mahasiswa, NIM, atau judul TA..."
+            placeholder="Cari nama mahasiswa, NIM, judul, atau topik TA..."
             className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 text-xs sm:text-sm outline-none transition-all"
           />
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-          {/* Status Tabs */}
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-bold">
+        <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-end">
+          {/* Quick Topic Filters */}
+          <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-bold">
             <button
               type="button"
-              onClick={() => setStatusFilter('all')}
+              onClick={() => setFilterMode('all')}
               className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                statusFilter === 'all' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                filterMode === 'all' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Semua ({stats.total})
             </button>
             <button
               type="button"
-              onClick={() => setStatusFilter('tinjauan')}
+              onClick={() => setFilterMode('with_abstract')}
               className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                statusFilter === 'tinjauan' ? 'bg-white text-yellow-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                filterMode === 'with_abstract' ? 'bg-white text-sky-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Tinjauan ({stats.tinjauan})
+              Ada Ringkasan ({stats.withAbstract})
             </button>
             <button
               type="button"
-              onClick={() => setStatusFilter('perlu_revisi')}
+              onClick={() => setFilterMode('with_advisors')}
               className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                statusFilter === 'perlu_revisi' ? 'bg-white text-amber-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                filterMode === 'with_advisors' ? 'bg-white text-blue-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Revisi ({stats.perluRevisi})
+              Pembimbing ({stats.withAdvisors})
             </button>
             <button
               type="button"
-              onClick={() => setStatusFilter('disetujui')}
+              onClick={() => setFilterMode('low_similarity')}
               className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                statusFilter === 'disetujui' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                filterMode === 'low_similarity' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Fix ({stats.judulFix})
+              Aman ({stats.lowSimilarity})
             </button>
           </div>
 
@@ -308,7 +309,7 @@ export default function TinjauJudulPage() {
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px]">
                 <th className="py-3 px-4 w-[24%] min-w-[210px]">Mahasiswa (NIM &amp; Angkatan)</th>
-                <th className="py-3 px-4 w-[28%] min-w-[220px]">Judul Tugas Akhir</th>
+                <th className="py-3 px-4 w-[28%] min-w-[220px]">Judul &amp; Ringkasan TA</th>
                 <th className="py-3 px-3 w-[16%] min-w-[140px]">Pembimbing 1</th>
                 <th className="py-3 px-3 w-[16%] min-w-[140px]">Pembimbing 2</th>
                 <th className="py-3 px-4 text-center w-24 whitespace-nowrap">Similarity</th>
@@ -319,18 +320,15 @@ export default function TinjauJudulPage() {
               {filteredTitles.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
-                    Tidak ada pengajuan TA yang sesuai dengan kriteria filter saat ini.
+                    Tidak ada data tugas akhir yang sesuai dengan kriteria filter saat ini.
                   </td>
                 </tr>
               ) : (
                 filteredTitles.map(t => {
                   const studentSem = getStudentSemester(t);
                   const studentAngkatan = resolveAngkatanForTitle(t);
-                  const assigned = (typeof getStudentAdvisors === 'function' && t.mhs_nim) ? getStudentAdvisors(t.mhs_nim) : null;
-                  const pembimbing1Nama = t.pembimbing_1_nama || t.pembimbing_1 || assigned?.dospem1?.nama;
-                  const pembimbing1Nip = t.pembimbing_1_nip || assigned?.dospem1?.nip;
-                  const pembimbing2Nama = t.pembimbing_2_nama || t.pembimbing_2 || assigned?.dospem2?.nama;
-                  const pembimbing2Nip = t.pembimbing_2_nip || assigned?.dospem2?.nip;
+                  const { pembimbing1Nama, pembimbing1Nip, pembimbing2Nama, pembimbing2Nip } = resolveAdvisorsForTitle(t);
+                  const abstractPreview = String(t.deskripsi || t.abstrak || '').trim();
 
                   return (
                     <tr key={t.id} className="hover:bg-slate-50/60 transition-colors">
@@ -369,11 +367,10 @@ export default function TinjauJudulPage() {
                         <p className="text-xs font-semibold text-slate-900 leading-relaxed italic line-clamp-2" title={t.judul}>
                           "{t.judul}"
                         </p>
-                        {t.catatan_kaprodi && (
-                          <div className="mt-1.5 text-[11px] text-amber-800 bg-amber-50/80 px-2.5 py-1 rounded-lg border border-amber-200 flex items-start space-x-1.5">
-                            <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                            <span className="line-clamp-1 italic">{t.catatan_kaprodi}</span>
-                          </div>
+                        {abstractPreview && (
+                          <p className="mt-1 text-[11px] text-slate-500 leading-snug line-clamp-2" title={abstractPreview}>
+                            {abstractPreview}
+                          </p>
                         )}
                       </td>
 
@@ -428,9 +425,11 @@ export default function TinjauJudulPage() {
                             : (Number(t.skor_kemiripan_terakhir) || 0);
                           return (
                             <span className={`inline-block font-mono font-bold px-2 py-0.5 rounded-full text-xs border ${
-                              syncedScore > 40
+                              syncedScore > 50
                                 ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : syncedScore > 30
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             }`}>
                               {syncedScore}%
                             </span>

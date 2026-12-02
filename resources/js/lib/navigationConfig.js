@@ -78,7 +78,7 @@ export function getRoleMenuGroups(role) {
           id: 'ta',
           label: 'Tugas Akhir',
           items: [
-            { label: 'Monitoring Judul', to: '/kaprodi/titles', icon: BookOpen },
+            { label: 'Daftar Tugas Akhir', to: '/kaprodi/titles', icon: BookOpen },
             { label: 'Manajemen Jadwal Sidang', to: '/kaprodi/defense-schedules', icon: CalendarDays },
           ],
         },
@@ -217,7 +217,7 @@ export function getMobileBottomTabs(role) {
     case 'kaprodi':
       return [
         { label: 'Beranda', to: '/kaprodi/dashboard', icon: LayoutDashboard },
-        { label: 'Judul TA', to: '/kaprodi/titles', icon: BookOpen },
+        { label: 'Daftar TA', to: '/kaprodi/titles', icon: BookOpen },
         { label: 'Monitoring', to: '/kaprodi/monitoring-mahasiswa', icon: Users },
         { label: 'Analitik', to: '/kaprodi/analytics', icon: BarChart3 },
       ];
