@@ -11,8 +11,8 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import diklatImg from '../../assets/photo/diklat.jpg';
-import computerLabImg from '../../assets/photo/computer_lab.jpg';
-import serverRoomImg from '../../assets/photo/server_room.jpg';
+import fasilkomImg from '../../assets/photo/fasilkom.jpg';
+import rektoratImg from '../../assets/photo/rektorat.jpg';
 
 const SLIDES = [
   {
@@ -23,12 +23,12 @@ const SLIDES = [
   {
     title: 'Similarity Check Engine',
     desc: 'Analisis kemiripan judul & abstrak bilingual secara real-time terhadap arsip UNSRI.',
-    image: computerLabImg,
+    image: fasilkomImg,
   },
   {
     title: 'Ruang Sidang Terpadu',
     desc: 'Pengajuan ruang Sempro, Semhas, & Sidang Akhir otomatis terintegrasi profil TA.',
-    image: serverRoomImg,
+    image: rektoratImg,
   },
 ];
 

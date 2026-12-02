@@ -10,8 +10,8 @@ gsap.registerPlugin(ScrollTrigger);
 
 // Photo assets
 import diklatImg from '../assets/photo/diklat.jpg';
-import computerLabImg from '../assets/photo/computer_lab.jpg';
-import serverRoomImg from '../assets/photo/server_room.jpg';
+import fasilkomImg from '../assets/photo/fasilkom.jpg';
+import rektoratImg from '../assets/photo/rektorat.jpg';
 
 import {
   GraduationCap,
@@ -46,11 +46,11 @@ export default function BerandaPage() {
     },
     {
       title: 'Real-Time Similarity Check Engine',
-      image: computerLabImg
+      image: fasilkomImg
     },
     {
       title: 'Peminjaman Ruang Sidang Terpadu',
-      image: serverRoomImg
+      image: rektoratImg
     }
   ];
 
