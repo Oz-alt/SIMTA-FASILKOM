@@ -122,8 +122,15 @@ export default function RekapBimbinganPage() {
       const selfAdvisorRole = getDosenRoleForStudent(student, title, currentUser);
       const inactivity = getConsultationInactivity(studentConsultations, refMs);
 
-      // Wajib memenuhi minimal target pada Pembimbing 1 DAN Pembimbing 2 secara terpisah
-      const isEligible = stats.countPemb1 >= MIN_BIMBINGAN && stats.countPemb2 >= MIN_BIMBINGAN;
+      // Wajib memenuhi minimal target pada Pembimbing 1 DAN Pembimbing 2 DAN ACC 'Diterima' keduanya
+      const isEligible = stats.isEligibleForDefense;
+      const missingAccAdvisors = [
+        !stats.hasAccPemb1 && 'Pembimbing 1',
+        !stats.hasAccPemb2 && 'Pembimbing 2'
+      ].filter(Boolean);
+      const pendingAccLabel = stats.countPemb1 >= MIN_BIMBINGAN && stats.countPemb2 >= MIN_BIMBINGAN && missingAccAdvisors.length > 0
+        ? `Menunggu ACC ${missingAccAdvisors.join(' & ')}`
+        : '';
       const isUnder24 = !isEligible;
       const isOverdue30 = !isEligible && (inactivity.daysInactive === null || inactivity.daysInactive > 30);
       const isOverdue60 = !isEligible && (inactivity.daysInactive === null || inactivity.daysInactive > 60);
@@ -164,6 +171,10 @@ export default function RekapBimbinganPage() {
         daysInactive: inactivity.daysInactive,
         lastDateFormatted: inactivity.lastDateFormatted,
         inactivityLabel: inactivity.label,
+        progressPercent: stats.progressPercent,
+        hasAccPemb1: stats.hasAccPemb1,
+        hasAccPemb2: stats.hasAccPemb2,
+        pendingAccLabel,
         isUnder24,
         isOverdue30,
         isOverdue60,
@@ -350,21 +361,42 @@ export default function RekapBimbinganPage() {
                         </span>
                       </td>
 
-                      {/* Judul & Similarity */}
+                      {/* Judul & Progres Bimbingan */}
                       <td className="py-3.5 px-4 break-words">
                         <div className="space-y-1.5">
                           <p className="text-slate-700 font-normal text-[11px] leading-snug">
                             {item.thesisTitle}
                           </p>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  item.isEligible
+                                    ? 'bg-emerald-500'
+                                    : item.progressPercent > 0
+                                      ? 'bg-indigo-600'
+                                      : 'bg-slate-300'
+                                }`}
+                                style={{ width: `${item.progressPercent > 0 ? Math.min(100, Math.max(4, item.progressPercent)) : 0}%` }}
+                              />
+                            </div>
+                            <span className={`font-mono text-[10px] font-semibold ${
+                              item.isEligible
+                                ? 'text-emerald-700'
+                                : item.progressPercent > 0
+                                  ? 'text-indigo-700'
+                                  : 'text-slate-500'
+                            }`}>
+                              {item.progressPercent}% Progres
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              (P1 {item.countPemb1}/{MIN_BIMBINGAN} • P2 {item.countPemb2}/{MIN_BIMBINGAN})
+                            </span>
+                          </div>
                           {item.thesisTitle && item.thesisTitle !== '-' && (
-                            <div className="flex items-center space-x-2">
-                              <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full ${similarity.barColor}`}
-                                  style={{ width: `${Math.min(100, Math.max(6, scoreNum))}%` }}
-                                />
-                              </div>
-                              <span className={`font-mono text-[10px] font-semibold ${similarity.textColor}`}>
+                            <div className="flex items-center gap-1.5 text-[10px]">
+                              <span className="text-slate-400">Kemiripan judul:</span>
+                              <span className={`font-mono font-semibold ${similarity.textColor}`}>
                                 {scoreNum}%
                               </span>
                             </div>
@@ -374,15 +406,22 @@ export default function RekapBimbinganPage() {
 
                       {/* Status */}
                       <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center">
+                        <div className="flex flex-col items-center justify-center gap-1">
                           {item.isEligible ? (
                             <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
                               <span>Disetujui</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
-                              <span>Belum Memenuhi</span>
-                            </span>
+                            <>
+                              <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
+                                <span>Belum Memenuhi</span>
+                              </span>
+                              {item.pendingAccLabel && (
+                                <span className="text-[10px] font-medium text-amber-700">
+                                  {item.pendingAccLabel}
+                                </span>
+                              )}
+                            </>
                           )}
                         </div>
                       </td>

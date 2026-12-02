@@ -644,11 +644,18 @@ export function calculateBimbinganEligibility(consultations = [], studentNim = '
   const approvedPemb2 = Math.min(countPemb2, minPerPembimbing);
   const progressPercent = Math.min(100, Math.round(((approvedPemb1 + approvedPemb2) / minRequired) * 100));
 
-  const isEligibleForDefense = countPemb1 >= minPerPembimbing && countPemb2 >= minPerPembimbing;
-
   // Cek apakah masing-masing pembimbing sudah pernah memberikan status ACC 'Diterima'
-  const hasAccPemb1 = evaluatedSessions.some(c => isPemb1(c) && (c.status === 'disetujui' || String(c.jenis_revisi || '').toLowerCase() === 'diterima'));
-  const hasAccPemb2 = evaluatedSessions.some(c => isPemb2(c) && (c.status === 'disetujui' || String(c.jenis_revisi || '').toLowerCase() === 'diterima'));
+  const isAcceptedSession = (c) =>
+    String(c?.status || '').trim().toLowerCase() === 'disetujui' ||
+    String(c?.jenis_revisi || '').trim().toLowerCase() === 'diterima';
+  const hasAccPemb1 = evaluatedSessions.some(c => isPemb1(c) && isAcceptedSession(c));
+  const hasAccPemb2 = evaluatedSessions.some(c => isPemb2(c) && isAcceptedSession(c));
+
+  const isEligibleForDefense =
+    countPemb1 >= minPerPembimbing &&
+    countPemb2 >= minPerPembimbing &&
+    hasAccPemb1 &&
+    hasAccPemb2;
 
   return {
     countPemb1,
