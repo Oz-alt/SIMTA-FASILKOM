@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { playNotificationSound } from '../lib/notificationSound.js';
 import {
   MOCK_USERS,
@@ -448,19 +448,29 @@ export const getReadNotificationIds = (user = null) => {
   return new Set();
 };
 
-export const addReadNotificationIds = (idsToAdd = [], currentUser = null) => {
+export const addReadNotificationIds = (idsToAdd = [], currentUser = null, options = {}) => {
   try {
+    const { syncRemote = true } = options || {};
     const key = getUserReadNotifKey(currentUser);
     const current = getReadNotificationIds(currentUser);
-    idsToAdd.forEach(id => {
-      if (id !== undefined && id !== null && String(id).trim()) {
-        current.add(String(id).trim());
+    let hasAdded = false;
+    (idsToAdd || []).forEach(id => {
+      if (id !== undefined && id !== null) {
+        const cleanId = String(id).trim();
+        if (cleanId && !current.has(cleanId)) {
+          current.add(cleanId);
+          hasAdded = true;
+        }
       }
     });
+    if (!hasAdded) {
+      return false;
+    }
+
     const arr = Array.from(current);
     localStorage.setItem(key, JSON.stringify(arr));
 
-    if (isSupabaseConfigured && supabase && key !== 'simta_read_notif_ids_guest') {
+    if (syncRemote && isSupabaseConfigured && supabase && key !== 'simta_read_notif_ids_guest') {
       (async () => {
         try {
           await supabase.from('admin_cms').upsert([{
@@ -473,7 +483,9 @@ export const addReadNotificationIds = (idsToAdd = [], currentUser = null) => {
         } catch {}
       })();
     }
+    return true;
   } catch { }
+  return false;
 };
 
 /**
@@ -1773,6 +1785,10 @@ export function AuthProvider({ children }) {
     } catch { }
     return [];
   });
+  const notificationsRef = useRef(notifications);
+  useEffect(() => {
+    notificationsRef.current = notifications;
+  }, [notifications]);
   // Real-time Bimbingan Response Alert State for Mahasiswa
   const [activeRealtimeAlert, setActiveRealtimeAlert] = useState(null);
   const [realtimeNotifEnabled, setRealtimeNotifEnabled] = useState(() => {
@@ -1862,35 +1878,67 @@ export function AuthProvider({ children }) {
     }
     return true;
   };
-  const markNotificationAsRead = (notifId) => {
-    if (!notifId) return;
-    setNotifications(prev => {
-      const targetNotif = prev.find(n => String(n.id) === String(notifId));
-      const readKeys = [String(notifId)];
-      if (targetNotif) {
-        if (targetNotif.consultation_id) {
-          readKeys.push(`consultation_${targetNotif.consultation_id}_${targetNotif.status}`);
-          readKeys.push(`notif-sync-${targetNotif.consultation_id}-${targetNotif.status}`);
-          readKeys.push(String(targetNotif.consultation_id));
-        }
-        if (targetNotif.related_type === 'bimbingan_reminder') {
-          readKeys.push(`reminder_${targetNotif.profile_id}_${new Date().toISOString().slice(0, 10)}`);
-        }
-        if (targetNotif.related_type === 'thesis_title' || targetNotif.related_type === 'thesis_title_revised') {
-          if (targetNotif.related_id) {
-            readKeys.push(`notif-thesis-sub-${targetNotif.related_id}`);
-            readKeys.push(`notif-thesis-rev-${targetNotif.related_id}`);
-            readKeys.push(`notif-${targetNotif.related_id}`);
-          }
+  const collectReadKeysForNotif = (targetNotif, fallbackId = null) => {
+    const keys = [];
+    const resolvedId = targetNotif?.id ?? fallbackId;
+    if (resolvedId !== undefined && resolvedId !== null && String(resolvedId).trim()) {
+      keys.push(String(resolvedId).trim());
+    }
+    if (targetNotif) {
+      if (targetNotif.consultation_id) {
+        keys.push(`consultation_${targetNotif.consultation_id}_${targetNotif.status}`);
+        keys.push(`notif-sync-${targetNotif.consultation_id}-${targetNotif.status}`);
+        keys.push(String(targetNotif.consultation_id));
+      }
+      if (targetNotif.related_type === 'bimbingan_reminder') {
+        keys.push(`reminder_${targetNotif.profile_id}_${new Date().toISOString().slice(0, 10)}`);
+      }
+      if (targetNotif.related_type === 'thesis_title' || targetNotif.related_type === 'thesis_title_revised') {
+        if (targetNotif.related_id) {
+          keys.push(`notif-thesis-sub-${targetNotif.related_id}`);
+          keys.push(`notif-thesis-rev-${targetNotif.related_id}`);
+          keys.push(`notif-${targetNotif.related_id}`);
         }
       }
-      addReadNotificationIds(readKeys, currentUserRef.current || currentUser);
+    }
+    return keys;
+  };
 
-      const updated = prev.map(n => String(n.id) === String(notifId) ? { ...n, is_read: true } : n);
+  const markNotificationsAsRead = useCallback((notifIds = []) => {
+    const idSet = new Set(
+      (Array.isArray(notifIds) ? notifIds : [notifIds])
+        .filter(id => id !== undefined && id !== null && String(id).trim() !== '')
+        .map(id => String(id).trim())
+    );
+    if (idSet.size === 0) return;
+
+    const currentList = notificationsRef.current || [];
+    const readKeys = [];
+    idSet.forEach((cleanId) => {
+      const matched = currentList.find(n => n && String(n.id) === cleanId);
+      readKeys.push(...collectReadKeysForNotif(matched, cleanId));
+    });
+
+    addReadNotificationIds(readKeys, currentUserRef.current);
+
+    setNotifications(prev => {
+      const hasUnreadTarget = prev.some(n => n && idSet.has(String(n.id)) && !n.is_read);
+      if (!hasUnreadTarget) {
+        return prev;
+      }
+      const updated = prev.map(n =>
+        n && idSet.has(String(n.id)) && !n.is_read ? { ...n, is_read: true } : n
+      );
+      notificationsRef.current = updated;
       try { localStorage.setItem('simta_notifications', JSON.stringify(updated)); } catch { }
       return updated;
     });
-  };
+  }, []);
+
+  const markNotificationAsRead = useCallback((notifId) => {
+    if (!notifId) return;
+    markNotificationsAsRead([notifId]);
+  }, [markNotificationsAsRead]);
   const [bimbinganReminderLogs, setBimbinganReminderLogs] = useState(() => {
     try {
       const saved = localStorage.getItem('simta_bimbingan_reminders');
@@ -4048,7 +4096,7 @@ export function AuthProvider({ children }) {
                 if (myReadRow) {
                   const parsed = typeof myReadRow.isi === 'string' ? JSON.parse(myReadRow.isi) : myReadRow.isi;
                   if (Array.isArray(parsed) && parsed.length > 0) {
-                    addReadNotificationIds(parsed, activeUser);
+                    addReadNotificationIds(parsed, activeUser, { syncRemote: false });
                   }
                 }
               }
@@ -4205,45 +4253,47 @@ export function AuthProvider({ children }) {
                   localCandidates.set(sNim, existing);
                 };
 
-                if (currentUserRef?.current?.role === 'mahasiswa') {
+                const activeBackfillRole = String(currentUserRef?.current?.role || '').toLowerCase();
+                if (activeBackfillRole === 'mahasiswa') {
                   collectLocalStudent(currentUserRef.current);
-                }
-                const localRegUsers = getRegisteredUsers();
-                if (Array.isArray(localRegUsers)) {
-                  localRegUsers.forEach(u => {
-                    if (u && u.role === 'mahasiswa') collectLocalStudent(u);
-                  });
-                }
-                try {
-                  const rawCredMap = localStorage.getItem('simta_student_credentials_v1');
-                  if (rawCredMap) {
-                    const parsedCredMap = JSON.parse(rawCredMap);
-                    if (parsedCredMap && typeof parsedCredMap === 'object') {
-                      Object.entries(parsedCredMap).forEach(([k, v]) => {
-                        if (v && typeof v === 'object') collectLocalStudent({ ...v, nim: k, role: 'mahasiswa' });
-                      });
-                    }
+                } else {
+                  const localRegUsers = getRegisteredUsers();
+                  if (Array.isArray(localRegUsers)) {
+                    localRegUsers.forEach(u => {
+                      if (u && u.role === 'mahasiswa') collectLocalStudent(u);
+                    });
                   }
-                } catch {}
-                try {
-                  const rawAdv = localStorage.getItem('simta_student_advisors');
-                  if (rawAdv) {
-                    const parsedAdv = JSON.parse(rawAdv);
-                    if (Array.isArray(parsedAdv)) {
-                      parsedAdv.forEach(a => {
-                        if (a && a.student_nim) {
-                          collectLocalStudent({
-                            nim: a.student_nim,
-                            nama: a.student_nama,
-                            no_hp: a.no_hp,
-                            kelas: a.kelas,
-                            role: 'mahasiswa'
-                          });
-                        }
-                      });
+                  try {
+                    const rawCredMap = localStorage.getItem('simta_student_credentials_v1');
+                    if (rawCredMap) {
+                      const parsedCredMap = JSON.parse(rawCredMap);
+                      if (parsedCredMap && typeof parsedCredMap === 'object') {
+                        Object.entries(parsedCredMap).forEach(([k, v]) => {
+                          if (v && typeof v === 'object') collectLocalStudent({ ...v, nim: k, role: 'mahasiswa' });
+                        });
+                      }
                     }
-                  }
-                } catch {}
+                  } catch {}
+                  try {
+                    const rawAdv = localStorage.getItem('simta_student_advisors');
+                    if (rawAdv) {
+                      const parsedAdv = JSON.parse(rawAdv);
+                      if (Array.isArray(parsedAdv)) {
+                        parsedAdv.forEach(a => {
+                          if (a && a.student_nim) {
+                            collectLocalStudent({
+                              nim: a.student_nim,
+                              nama: a.student_nama,
+                              no_hp: a.no_hp,
+                              kelas: a.kelas,
+                              role: 'mahasiswa'
+                            });
+                          }
+                        });
+                      }
+                    }
+                  } catch {}
+                }
 
                 const rowsToBackfill = [];
                 localCandidates.forEach((loc, sNim) => {
@@ -7009,32 +7059,45 @@ export function AuthProvider({ children }) {
   };
 
   // Mark all notifications as read & keep in history with is_read: true
-  const markAllNotificationsAsRead = (targetUser = null) => {
-    const activeUser = targetUser || currentUserRef.current || currentUser;
+  const markAllNotificationsAsRead = useCallback((targetUser = null) => {
+    const activeUser = targetUser || currentUserRef.current;
+    const currentList = notificationsRef.current || [];
+    const readKeys = [];
+    let hasUnreadTarget = false;
+
+    currentList.forEach(n => {
+      if (!n) return;
+      const isBelongToUser = activeUser ? isNotificationForUser(n, activeUser, false) : true;
+      if (isBelongToUser) {
+        if (!n.is_read) {
+          hasUnreadTarget = true;
+        }
+        readKeys.push(...collectReadKeysForNotif(n));
+      }
+    });
+
+    addReadNotificationIds(readKeys, activeUser);
+    if (!hasUnreadTarget) return;
+
     setNotifications(prev => {
-      const readKeys = [];
+      let changed = false;
       const updated = prev.map(n => {
         const isBelongToUser = activeUser ? isNotificationForUser(n, activeUser, false) : true;
-        if (isBelongToUser) {
-          readKeys.push(String(n.id));
-          if (n.consultation_id) {
-            readKeys.push(`consultation_${n.consultation_id}_${n.status}`);
-            readKeys.push(`notif-sync-${n.consultation_id}-${n.status}`);
-            readKeys.push(String(n.consultation_id));
-          }
-          if (n.related_type === 'bimbingan_reminder') {
-            readKeys.push(`reminder_${n.profile_id}_${new Date().toISOString().slice(0, 10)}`);
-          }
+        if (isBelongToUser && !n.is_read) {
+          changed = true;
           return { ...n, is_read: true };
         }
         return n;
       });
 
-      addReadNotificationIds(readKeys, activeUser);
+      if (!changed) {
+        return prev;
+      }
+      notificationsRef.current = updated;
       try { localStorage.setItem('simta_notifications', JSON.stringify(updated)); } catch { }
       return updated;
     });
-  };
+  }, []);
 
   // Bulk Import Historical Titles (Kaprodi)
   const bulkImportHistorical = (newRecords) => {
@@ -10441,6 +10504,7 @@ export function AuthProvider({ children }) {
       sendBroadcastSubmissionReminder,
       latestRealtimeNotif,
       dismissRealtimeNotif,
+      markNotificationsAsRead,
       markNotificationAsRead,
       deleteNotification: markNotificationAsRead,
       triggerRealtimeTestNotif: () => {

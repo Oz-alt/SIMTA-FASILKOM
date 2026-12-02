@@ -14,7 +14,7 @@ import {
 } from '../../lib/consultationUtils.js';
 
 export default function BimbinganPage() {
-  const { currentUser, advisors, studentAdvisors, consultations, consultationsHydrated, thesisTitles, reviewConsultation, notifications, markNotificationAsRead, minSessionsRequirement } = useAuth();
+  const { currentUser, advisors, studentAdvisors, consultations, consultationsHydrated, thesisTitles, reviewConsultation, notifications, markNotificationAsRead, markNotificationsAsRead, minSessionsRequirement } = useAuth();
   const { url } = usePage();
 
   const advisorNameMap = useMemo(
@@ -224,57 +224,75 @@ export default function BimbinganPage() {
   }, [consultations, selectedNim]);
 
   // Sinkronisasi: Saat halaman dibuka, tandai bimbingan mahasiswa ini sebagai telah dilihat
-  // dan bersihkan notifikasi titik merah terkait
+  // dan bersihkan notifikasi titik merah terkait (hanya ketika memang ada item baru/belum dibaca)
   useEffect(() => {
     if (!selectedNim) return;
 
     try {
-      // 1. Simpan bahwa log bimbingan mahasiswa ini telah dibuka/dilihat oleh dosen
+      const cleanSelectedNim = String(selectedNim).trim();
+      const nowMs = Date.now();
+      let hasNewSeen = false;
+
+      // 1. Simpan bahwa log bimbingan mahasiswa ini telah dibuka/dilihat oleh dosen (throttled agar tidak memicu loop)
       const seenMap = JSON.parse(localStorage.getItem('simta_seen_student_bimbingan') || '{}');
-      seenMap[String(selectedNim).trim()] = Date.now();
-      localStorage.setItem('simta_seen_student_bimbingan', JSON.stringify(seenMap));
+      const prevSeenTs = Number(seenMap[cleanSelectedNim] || 0);
+      if (!prevSeenTs || (nowMs - prevSeenTs) > 60000) {
+        seenMap[cleanSelectedNim] = nowMs;
+        localStorage.setItem('simta_seen_student_bimbingan', JSON.stringify(seenMap));
+        hasNewSeen = true;
+      }
 
-      // 2. Simpan semua ID bimbingan mahasiswa ini ke dalam ID konsultasi yang telah dilihat
+      // 2. Simpan ID bimbingan baru mahasiswa ini ke dalam daftar ID konsultasi yang telah dilihat
       const seenIds = new Set(JSON.parse(localStorage.getItem('simta_seen_consultation_ids') || '[]'));
+      let hasNewConsId = false;
       studentConsultations.forEach(c => {
-        if (c?.id) seenIds.add(String(c.id));
+        if (c?.id && !seenIds.has(String(c.id))) {
+          seenIds.add(String(c.id));
+          hasNewConsId = true;
+        }
       });
-      localStorage.setItem('simta_seen_consultation_ids', JSON.stringify(Array.from(seenIds)));
+      if (hasNewConsId) {
+        localStorage.setItem('simta_seen_consultation_ids', JSON.stringify(Array.from(seenIds)));
+        hasNewSeen = true;
+      }
 
-      // 3. Tandai semua notifikasi terkait mahasiswa ini sebagai sudah dibaca (terisolasi per akun dosen aktif)
+      // 3. Kumpulkan HANYA notifikasi yang belum dibaca untuk mahasiswa ini lalu batch-mark tanpa re-render loop
       const userReadKey = `simta_read_notif_ids_${String(currentUser?.id || currentUser?.nim || currentUser?.nip || currentUser?.email || currentUser?.role || 'guest').trim()}`;
       const readNotifs = new Set(JSON.parse(localStorage.getItem(userReadKey) || '[]'));
-      let hasNewRead = false;
+      const unreadNotifIds = [];
       (notifications || []).forEach(n => {
-        if (!n) return;
-        const matchesStudent = 
-          String(n.mhs_nim || '').trim() === String(selectedNim).trim() ||
-          String(n.student_nim || '').trim() === String(selectedNim).trim() ||
-          String(n.recipient_nim || '').trim() === String(selectedNim).trim() ||
-          (n.message && n.message.includes(selectedNim)) ||
-          (n.action_url && n.action_url.includes(selectedNim));
+        if (!n || !n.id) return;
+        const cleanId = String(n.id);
+        if (n.is_read && readNotifs.has(cleanId)) return;
 
-        if (matchesStudent && n.id) {
-          if (!readNotifs.has(String(n.id))) {
-            readNotifs.add(String(n.id));
-            hasNewRead = true;
-          }
-          if (markNotificationAsRead) {
-            markNotificationAsRead(n.id);
-          }
+        const matchesStudent =
+          String(n.mhs_nim || '').trim() === cleanSelectedNim ||
+          String(n.student_nim || '').trim() === cleanSelectedNim ||
+          String(n.recipient_nim || '').trim() === cleanSelectedNim ||
+          (n.message && n.message.includes(cleanSelectedNim)) ||
+          (n.action_url && n.action_url.includes(cleanSelectedNim));
+
+        if (matchesStudent) {
+          unreadNotifIds.push(cleanId);
         }
       });
 
-      if (hasNewRead) {
-        localStorage.setItem(userReadKey, JSON.stringify(Array.from(readNotifs)));
+      if (unreadNotifIds.length > 0) {
+        if (typeof markNotificationsAsRead === 'function') {
+          markNotificationsAsRead(unreadNotifIds);
+        } else if (typeof markNotificationAsRead === 'function') {
+          unreadNotifIds.forEach(id => markNotificationAsRead(id));
+        }
       }
 
-      window.dispatchEvent(new Event('storage'));
-      window.dispatchEvent(new Event('simta_notifications_updated'));
+      if (hasNewSeen || unreadNotifIds.length > 0) {
+        window.dispatchEvent(new Event('storage'));
+        window.dispatchEvent(new Event('simta_notifications_updated'));
+      }
     } catch (e) {
       console.error(e);
     }
-  }, [selectedNim, studentConsultations, notifications, markNotificationAsRead]);
+  }, [selectedNim, studentConsultations, notifications, markNotificationsAsRead, markNotificationAsRead]);
 
   // Helper resolusi peran pembimbing ('Pembimbing 1' vs 'Pembimbing 2') secara konsisten per sesi
   const resolveAdvisorRole = (cons) => {

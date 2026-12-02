@@ -84,7 +84,8 @@ export default function Navbar() {
     defenseSchedules = [],
     thesisRepositories = [],
     getAllMahasiswaAccounts,
-    markAllNotificationsAsRead, 
+    markAllNotificationsAsRead,
+    markNotificationsAsRead,
     markNotificationAsRead,
     reportSessionConflict
   } = useAuth();
@@ -120,9 +121,30 @@ export default function Navbar() {
   });
 
   const saveReadNotifIds = (newSet, targetUser = currentUser) => {
-    setReadNotifIds(newSet);
-    const arr = Array.from(newSet);
+    const arr = Array.from(newSet || []);
     const key = getReadNotifStorageKey(targetUser);
+    let existingSet = new Set();
+    try {
+      const savedRaw = localStorage.getItem(key);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        if (Array.isArray(parsed)) {
+          existingSet = new Set(parsed.map(String));
+        }
+      }
+    } catch {}
+
+    const hasNewEntry = arr.some(id => !existingSet.has(String(id)));
+    setReadNotifIds(prev => {
+      if (prev.size === arr.length && arr.every(id => prev.has(id))) {
+        return prev;
+      }
+      return new Set(arr);
+    });
+    if (!hasNewEntry) {
+      return;
+    }
+
     try {
       localStorage.setItem(key, JSON.stringify(arr));
     } catch {}
@@ -192,7 +214,16 @@ export default function Navbar() {
       try {
         const saved = localStorage.getItem(getReadNotifStorageKey(currentUser));
         if (saved) {
-          setReadNotifIds(new Set(JSON.parse(saved)));
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            setReadNotifIds(prev => {
+              const nextSet = new Set(parsed.map(String));
+              if (prev.size === nextSet.size && [...nextSet].every(id => prev.has(id))) {
+                return prev;
+              }
+              return nextSet;
+            });
+          }
         }
       } catch {}
     };
@@ -689,13 +720,18 @@ export default function Navbar() {
     });
 
     if (changed) {
-      saveReadNotifIds(nextReadIds);
-      toMark.forEach(id => {
-        if (markNotificationAsRead) markNotificationAsRead(id);
-      });
+      if (typeof markNotificationsAsRead === 'function') {
+        markNotificationsAsRead(toMark);
+        setReadNotifIds(nextReadIds);
+      } else {
+        saveReadNotifIds(nextReadIds);
+        toMark.forEach(id => {
+          if (markNotificationAsRead) markNotificationAsRead(id);
+        });
+      }
       window.dispatchEvent(new Event('simta_notifications_updated'));
     }
-  }, [url, userNotifications, readNotifIds, markNotificationAsRead]);
+  }, [url, userNotifications, readNotifIds, markNotificationsAsRead, markNotificationAsRead]);
 
   const handleNotificationItemClick = (n) => {
     handleNotificationClick(n);
