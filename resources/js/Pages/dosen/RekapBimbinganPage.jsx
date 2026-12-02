@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { Link, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
+import { printDocumentWithTitle, usePrintDocumentTitle } from '../../lib/printUtils.js';
 import {
   buildAdvisorNameMap,
   calculateBimbinganEligibility,
@@ -36,6 +37,13 @@ export default function RekapBimbinganPage() {
     () => buildAdvisorNameMap(advisors, currentUser),
     [advisors, currentUser]
   );
+
+  const dosenPrintName = currentUser?.nama || currentUser?.name || '';
+  const printDocumentTitle = useMemo(
+    () => (dosenPrintName ? `Daftar Mahasiswa Bimbingan - ${dosenPrintName}` : 'Daftar Mahasiswa Bimbingan'),
+    [dosenPrintName]
+  );
+  usePrintDocumentTitle(printDocumentTitle, 'Daftar Mahasiswa Bimbingan');
 
   const readFilterFromUrl = (rawUrl) => {
     const queryStr = typeof rawUrl === 'string' && rawUrl.includes('?')
@@ -213,6 +221,7 @@ export default function RekapBimbinganPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 print:max-w-none print:w-full print:m-0 print:p-0 print:space-y-0">
+      <Head title="Evaluasi Bimbingan Mahasiswa" />
 
       {/* Tampilan Layar Web (Disembunyikan saat mencetak dokumen) */}
       <div className="space-y-6 print:hidden">
@@ -222,7 +231,7 @@ export default function RekapBimbinganPage() {
           subtitle="SISTEM MONITORING TUGAS AKHIR"
           rightContent={
             <button
-              onClick={() => window.print()}
+              onClick={() => printDocumentWithTitle(printDocumentTitle, 'Daftar Mahasiswa Bimbingan')}
               className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-semibold transition-all shadow-xs shrink-0 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5 text-slate-700" />

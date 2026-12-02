@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Link } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import PencilLoader from '../../Components/common/PencilLoader.jsx';
+import { buildPrintDocumentTitle, usePrintDocumentTitle } from '../../lib/printUtils.js';
 import { 
   ClipboardList, 
   Search, 
@@ -665,12 +666,33 @@ export default function RekapBimbinganKaprodiPage() {
       </tr>
     `).join('');
 
+    const printTitle = buildPrintDocumentTitle(
+      `Rekapitulasi Bimbingan Mahasiswa - ${new Date().toISOString().slice(0, 10)}`,
+      'Rekapitulasi Bimbingan Mahasiswa'
+    );
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Rekapitulasi Bimbingan Mahasiswa - FASILKOM UNSRI</title>
+        <title>${printTitle}</title>
         <style>
+          @page {
+            size: A4 portrait;
+            margin: 12mm 14mm 15mm 14mm;
+            @top-left { content: ""; }
+            @top-center { content: ""; }
+            @top-right { content: ""; }
+            @bottom-left { content: ""; }
+            @bottom-center { content: ""; }
+            @bottom-right {
+              content: counter(page);
+              font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+              font-size: 9pt;
+              font-weight: 600;
+              color: #1e293b;
+            }
+          }
           body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-size: 10px; color: #1e293b; margin: 20px; }
           .header { text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
           .header h1 { font-size: 16px; margin: 0; text-transform: uppercase; letter-spacing: 0.5px; }
@@ -681,7 +703,7 @@ export default function RekapBimbinganKaprodiPage() {
           th { background-color: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; padding: 6px 4px; font-size: 10px; text-transform: uppercase; }
           td { border: 1px solid #cbd5e1; padding: 5px; vertical-align: top; }
           @media print {
-            body { margin: 10mm; }
+            body { margin: 0; }
             button { display: none; }
           }
         </style>
@@ -769,6 +791,12 @@ export default function RekapBimbinganKaprodiPage() {
   // Access Control: Only Kaprodi and Admin
   const isAuthorized = currentUser?.role === 'kaprodi' || currentUser?.role === 'admin';
 
+  const pagePrintTitle = useMemo(
+    () => `Rekap Bimbingan Mahasiswa - ${new Date().toISOString().slice(0, 10)}`,
+    []
+  );
+  usePrintDocumentTitle(pagePrintTitle, 'Rekap Bimbingan Mahasiswa');
+
   if (!currentUser) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[50vh]">
@@ -801,6 +829,7 @@ export default function RekapBimbinganKaprodiPage() {
 
   return (
     <div className="w-full space-y-6 select-none">
+      <Head title="Rekap Bimbingan Mahasiswa" />
         
         {/* ===================================================================
             1. JUDUL "Rekap Seluruh Bimbingan" (Blue Gradient Hero Banner)

@@ -1,8 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { Link } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
+import { printDocumentWithTitle, usePrintDocumentTitle } from '../../lib/printUtils.js';
 import {
   filterStudentsAssignedToDosen,
   isStudentGraduated,
@@ -31,6 +32,13 @@ export default function DataLulusanPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAngkatan, setFilterAngkatan] = useState('all');
+
+  const dosenPrintName = currentUser?.nama || currentUser?.name || '';
+  const printDocumentTitle = useMemo(
+    () => (dosenPrintName ? `Daftar Mahasiswa Lulus - ${dosenPrintName}` : 'Daftar Mahasiswa Lulus'),
+    [dosenPrintName]
+  );
+  usePrintDocumentTitle(printDocumentTitle, 'Daftar Mahasiswa Lulus');
 
   // Ambil data mahasiswa yang dibimbing oleh dosen ini
   const assignedStudents = useMemo(
@@ -135,6 +143,7 @@ export default function DataLulusanPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 print:max-w-none print:w-full print:m-0 print:p-0 print:space-y-0">
+      <Head title="Data Lulusan" />
 
       {/* Tampilan Layar Web (Disembunyikan saat mencetak dokumen) */}
       <div className="space-y-6 print:hidden">
@@ -144,7 +153,7 @@ export default function DataLulusanPage() {
           subtitle="SISTEM MONITORING TUGAS AKHIR"
           rightContent={
             <button
-              onClick={() => window.print()}
+              onClick={() => printDocumentWithTitle(printDocumentTitle, 'Daftar Mahasiswa Lulus')}
               className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-semibold transition-all shadow-xs shrink-0 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5 text-slate-700" />

@@ -24,7 +24,8 @@ import {
   ExternalLink,
   Tag
 } from 'lucide-react';
-import { Link } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
+import { printDocumentWithTitle, usePrintDocumentTitle } from '../../lib/printUtils.js';
 
 // Configuration for the 3 target scientific fields (Poin 36)
 export const TOPIC_DOMAINS = {
@@ -328,12 +329,20 @@ export default function AnalitikPage() {
     document.body.removeChild(link);
   };
 
+  const printDocumentTitle = useMemo(() => {
+    const scopeSuffix = fieldFilter !== 'all' ? ` - ${fieldFilter.toUpperCase()}` : '';
+    return `Laporan Sebaran Topik Tugas Akhir${scopeSuffix}`;
+  }, [fieldFilter]);
+
+  usePrintDocumentTitle(printDocumentTitle, 'Laporan Sebaran Topik Tugas Akhir');
+
   const handlePrint = () => {
-    window.print();
+    printDocumentWithTitle(printDocumentTitle, 'Laporan Sebaran Topik Tugas Akhir');
   };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      <Head title="Analitik & Tren Topik" />
       
       {/* ── 1. Header Banner & Quick Controls ── */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 rounded-2xl p-6 text-white shadow-lg border border-indigo-800/40 relative overflow-hidden">
@@ -373,7 +382,7 @@ export default function AnalitikPage() {
             </div>
           </div>
 
-          <div className="flex flex-row md:flex-col gap-2 shrink-0">
+          <div className="flex flex-row md:flex-col gap-2 shrink-0 print:hidden">
             <button
               onClick={handleDownloadCsv}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors"

@@ -1,10 +1,11 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { ArrowLeft, Printer } from 'lucide-react';
-import { Link } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import BimbinganReminderBanner from '../../Components/common/BimbinganReminderBanner.jsx';
 import { calculateBimbinganReminder } from '../../lib/bimbinganReminder.js';
 import { getMinTotalSessionsDefense } from '../../lib/consultationUtils.js';
+import { printDocumentWithTitle, usePrintDocumentTitle } from '../../lib/printUtils.js';
 import unsriLogo from '../../assets/photo/unsri logo.png';
 
 export default function KartuBimbinganPage() {
@@ -12,6 +13,17 @@ export default function KartuBimbinganPage() {
 
   // Find advisor assignment for current student dynamically
   const studentNim = currentUser?.nim || '';
+  const studentDisplayName = currentUser?.nama || currentUser?.name || '';
+  const printDocumentTitle = useMemo(() => {
+    if (studentDisplayName && studentNim) {
+      return `Kartu Bimbingan - ${studentDisplayName} (${studentNim})`;
+    }
+    if (studentDisplayName || studentNim) {
+      return `Kartu Bimbingan - ${studentDisplayName || studentNim}`;
+    }
+    return 'Kartu Bimbingan Digital';
+  }, [studentDisplayName, studentNim]);
+  usePrintDocumentTitle(printDocumentTitle, 'Kartu Bimbingan Digital');
   const reminderStatus = useMemo(() => {
     return calculateBimbinganReminder(consultations, studentNim, 2);
   }, [consultations, studentNim]);
@@ -291,7 +303,8 @@ export default function KartuBimbinganPage() {
 
   return (
     <div className="kartu-page-wrapper max-w-4xl mx-auto space-y-4 sm:space-y-6 select-none bg-slate-50 p-1 sm:p-6 min-h-screen print:bg-white print:p-0 print:m-0 print:min-h-0">
-      
+      <Head title={printDocumentTitle} />
+
       {/* Top Action Bar (Not printed) */}
       <div className="space-y-2.5 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -308,7 +321,7 @@ export default function KartuBimbinganPage() {
             </span>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => printDocumentWithTitle(printDocumentTitle, 'Kartu Bimbingan Digital')}
               className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all flex items-center space-x-2 cursor-pointer"
             >
               <Printer className="w-4 h-4 shrink-0" />

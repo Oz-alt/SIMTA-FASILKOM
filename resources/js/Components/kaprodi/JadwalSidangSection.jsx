@@ -1,8 +1,10 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { Head } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getMinSessionsPerAdvisor, checkStudentDefenseEligibility } from '../../lib/consultationUtils.js';
 import { getStudentCredential } from '../../services/studentCredentials.js';
 import { exportToExcel, parseExcelFile } from '../../lib/excelUtils.js';
+import { printDocumentWithTitle, usePrintDocumentTitle } from '../../lib/printUtils.js';
 import {
   CalendarDays,
   Clock,
@@ -815,8 +817,23 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     return { total, diajukan, dijadwalkan, selesai };
   }, [defenseSchedules]);
 
+  const printDocumentTitle = useMemo(() => {
+    if (viewMode === 'detail' && selectedSchedule) {
+      const jenis = selectedSchedule.jenis_sidang || 'Sidang Tugas Akhir';
+      const mhsNama = selectedSchedule.mhs_nama || 'Mahasiswa';
+      const nimSuffix = selectedSchedule.mhs_nim ? ` (${selectedSchedule.mhs_nim})` : '';
+      return `Undangan ${jenis} - ${mhsNama}${nimSuffix}`;
+    }
+    return 'Daftar Jadwal Sidang Tugas Akhir';
+  }, [viewMode, selectedSchedule]);
+
+  usePrintDocumentTitle(printDocumentTitle, 'Undangan Sidang Tugas Akhir');
+
   return (
     <div className="space-y-6">
+      <Head
+        title={viewMode === 'detail' && selectedSchedule ? printDocumentTitle : 'Manajemen Jadwal Sidang'}
+      />
       {/* Toast Notification */}
       {toastMessage && (
         <div
@@ -1270,7 +1287,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
             <div className="flex items-center space-x-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printDocumentWithTitle(printDocumentTitle, 'Undangan Sidang Tugas Akhir')}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition-all flex items-center space-x-2 cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
