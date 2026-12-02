@@ -3,10 +3,12 @@ import { CalendarDays, Search } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
+import { getCurrentAcademicSemester } from '../../lib/academicUtils.js';
 
 export default function JadwalSidangDosenPage() {
   const { defenseSchedules } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
+  const currentSemesterLabel = useMemo(() => getCurrentAcademicSemester(), []);
 
   const formatTanggalIndo = (dateStr) => {
     if (!dateStr) return '-';
@@ -82,7 +84,7 @@ export default function JadwalSidangDosenPage() {
               Jadwal Terdekat
             </h2>
             <span className="px-3 py-0.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
-              Semester Genap 2024/2025
+              {currentSemesterLabel}
             </span>
           </div>
 

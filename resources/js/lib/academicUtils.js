@@ -105,3 +105,17 @@ export const getStudentAngkatan = (std) => {
 
   return '2024';
 };
+
+export const getCurrentAcademicSemester = (date = new Date()) => {
+  const refDate = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  const month = refDate.getMonth() + 1;
+  const year = refDate.getFullYear();
+
+  if (month >= 8) {
+    return `Semester Ganjil ${year}/${year + 1}`;
+  }
+  if (month === 1) {
+    return `Semester Ganjil ${year - 1}/${year}`;
+  }
+  return `Semester Genap ${year - 1}/${year}`;
+};

@@ -585,15 +585,13 @@ export default function BimbinganPage() {
       status = 'perlu_revisi';
     }
 
-    const jenisLabel = chosenJenis === 'Mayor' ? 'Revisi Mayor' : chosenJenis === 'Minor' ? 'Revisi Minor' : chosenJenis;
-
     setSavingId(consId);
     try {
       if (reviewConsultation) {
         await reviewConsultation(consId, status, cleanNotes, chosenJenis);
       }
       setDetailModalCons(null);
-      showToast(`Berhasil! Tanggapan bimbingan (${jenisLabel}) telah disimpan.`, 'success', 5500);
+      showToast('Berhasil Disimpan', 'success', 5500);
     } catch (err) {
       console.error(err);
       showToast(err?.message || 'Gagal menyimpan tanggapan.', 'error', 7000);
