@@ -15,7 +15,7 @@ const buildQueryHeaders = (isJson = true) => {
   return headers;
 };
 
-const DEFAULT_QUERY_TIMEOUT_MS = 15000;
+const DEFAULT_QUERY_TIMEOUT_MS = 12000;
 
 const buildRetryUrl = (baseUrl, attempt) => {
   if (attempt <= 0) {
@@ -69,6 +69,7 @@ const parsePostApiResponse = (status, ok, rawText) => {
       result: {
         data: json.data ?? null,
         error: json.error ?? null,
+        ...(json.versions && typeof json.versions === 'object' ? { versions: json.versions } : {}),
       },
     };
   }
@@ -209,7 +210,7 @@ const executePostWithRetry = async ({
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const requestUrl = buildRetryUrl(url, attempt);
-    const useXhr = hasXhr && (forceXhrFallback || (attempt >= 1 && attempt % 2 === 1));
+    const useXhr = hasXhr && (preferXhrFirst ? forceXhrFallback : (forceXhrFallback || (attempt >= 1 && attempt % 2 === 1)));
 
     try {
       const rawResponse = useXhr
@@ -227,12 +228,15 @@ const executePostWithRetry = async ({
     } catch (err) {
       const isAbort = err?.name === 'AbortError';
       const switchedToXhr = !useXhr && !isAbort && hasXhr;
+      const switchedFromXhr = useXhr && preferXhrFirst && !isAbort && hasFetch;
       if (switchedToXhr) {
         forceXhrFallback = true;
+      } else if (switchedFromXhr) {
+        forceXhrFallback = false;
       }
 
-      if (attempt < maxAttempts - 1) {
-        const delayMs = switchedToXhr ? 250 : 900 * (attempt + 1);
+      if (!isAbort && attempt < maxAttempts - 1) {
+        const delayMs = switchedToXhr || switchedFromXhr ? 450 : 1200 * (attempt + 1);
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         continue;
       }
@@ -242,7 +246,7 @@ const executePostWithRetry = async ({
         error: {
           code: isAbort ? 'ETIMEDOUT' : 'ENETUNREACH',
           message: isAbort
-            ? 'Koneksi ke server database timeout (>15 detik).'
+            ? `Koneksi ke server database timeout (>${Math.round(timeoutMs / 1000)} detik).`
             : (err?.message || 'Koneksi ke server Laravel gagal.'),
         },
       };
@@ -412,7 +416,7 @@ class LaravelQueryBuilder {
     };
 
     const isWriteRetryable = this._action === 'update' || this._action === 'upsert';
-    const maxAttempts = isWriteRetryable ? 4 : this._action === 'select' ? 3 : 1;
+    const maxAttempts = isWriteRetryable ? 2 : this._action === 'select' ? 2 : 1;
 
     return runWithSelectConcurrency(this._action, () =>
       executePostWithRetry({
@@ -471,8 +475,8 @@ export const laravelClient = {
       method: 'POST',
       headers: buildQueryHeaders(true),
       bodyText: JSON.stringify(payload || {}),
-      maxAttempts: 3,
-      timeoutMs: DEFAULT_QUERY_TIMEOUT_MS,
+      maxAttempts: 2,
+      timeoutMs: 15000,
       preferXhrFirst: true,
     });
   },

@@ -1,6 +1,6 @@
 const BROADCAST_CHANNEL_NAME = 'simta_realtime_notifications_bus';
 const STORAGE_EVENT_KEY = 'simta_realtime_event_trigger';
-const REALTIME_POLL_INTERVAL_MS = 15000;
+const REALTIME_POLL_INTERVAL_MS = 25000;
 
 let sharedSenderBc = null;
 const getSenderBroadcastChannel = () => {
@@ -157,7 +157,7 @@ export function subscribeToRealtimeNotifications(onReceive) {
     if (!forceCursorInit && nowMs < backoffUntilMs) {
       return;
     }
-    if (!forceCursorInit && (nowMs - lastPollAtMs) < 10000) {
+    if (!forceCursorInit && (nowMs - lastPollAtMs) < 15000) {
       return;
     }
 
@@ -184,7 +184,7 @@ export function subscribeToRealtimeNotifications(onReceive) {
       });
 
       if (response.status === 503 || response.status === 429) {
-        backoffUntilMs = Date.now() + 25000;
+        backoffUntilMs = Date.now() + 30000;
         return;
       }
 
@@ -207,7 +207,8 @@ export function subscribeToRealtimeNotifications(onReceive) {
         }
       }
     } catch {
-      // Abaikan gangguan jaringan sementara; interval berikutnya akan mencoba lagi.
+      // Mundur sementara saat koneksi di-reset atau gagal agar tidak memperberat server.
+      backoffUntilMs = Date.now() + 30000;
     } finally {
       if (timeoutId !== null) {
         clearTimeout(timeoutId);

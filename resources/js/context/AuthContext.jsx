@@ -3760,7 +3760,18 @@ export function AuthProvider({ children }) {
         let pollInFlight = false;
         let lastPollAtMs = Date.now();
         let lastSecondarySyncMs = Date.now();
-        let lastTableVersions = {};
+        let pollBackoffUntilMs = 0;
+        let lastTableVersions = null;
+
+        if (mountBootstrapPromise) {
+          mountBootstrapPromise
+            .then((bootRes) => {
+              if (bootRes?.versions && typeof bootRes.versions === 'object') {
+                lastTableVersions = { ...bootRes.versions };
+              }
+            })
+            .catch(() => {});
+        }
 
         const syncDatasetsViaPolling = async (forceFull = false, bypassCooldown = false) => {
           if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -3769,7 +3780,8 @@ export function AuthProvider({ children }) {
           if (!activeUser) return;
           if (pollInFlight) return;
           const nowAttemptMs = Date.now();
-          if (forceFull && !bypassCooldown && (nowAttemptMs - lastPollAtMs) < 30000) return;
+          if (nowAttemptMs < pollBackoffUntilMs) return;
+          if (forceFull && !bypassCooldown && (nowAttemptMs - lastPollAtMs) < 45000) return;
           pollInFlight = true;
           lastPollAtMs = nowAttemptMs;
 
@@ -3781,7 +3793,11 @@ export function AuthProvider({ children }) {
               ? supabase.from('thesis_consultations').select('*').eq('mhs_nim', mhsNim)
               : supabase.from('thesis_consultations').select('*');
             const { data: consData, error: consErr } = await consQuery;
-            if (!consErr && Array.isArray(consData)) {
+            if (consErr) {
+              pollBackoffUntilMs = Date.now() + 30000;
+              return;
+            }
+            if (Array.isArray(consData)) {
               const parsedList = consData.map(remoteItem => parseConsultationItem(remoteItem));
               setConsultations(prev => {
                 const nowMs = Date.now();
@@ -3910,6 +3926,10 @@ export function AuthProvider({ children }) {
         const handleServerVersionsUpdated = (event) => {
           const nextVersions = event?.detail;
           if (!nextVersions || typeof nextVersions !== 'object') return;
+          if (lastTableVersions === null) {
+            lastTableVersions = { ...nextVersions };
+            return;
+          }
           const secondaryChanged =
             (nextVersions.thesis_titles ?? 0) !== (lastTableVersions.thesis_titles ?? 0) ||
             (nextVersions.student_advisors ?? 0) !== (lastTableVersions.student_advisors ?? 0) ||
@@ -3924,7 +3944,7 @@ export function AuthProvider({ children }) {
           }
         };
 
-        const datasetPollTimer = setInterval(() => syncDatasetsViaPolling(false, false), 45000);
+        const datasetPollTimer = setInterval(() => syncDatasetsViaPolling(false, false), 60000);
         if (typeof window !== 'undefined') {
           window.addEventListener('focus', handlePollingVisibility);
           window.addEventListener('simta_table_versions_updated', handleServerVersionsUpdated);
@@ -7624,67 +7644,81 @@ export function AuthProvider({ children }) {
         : null;
 
       try {
-        // 1. Coba UPDATE langsung dan cek apakah ada baris yang terubah
-        const fullUpdatePayload = {
-          status: status,
-          jenis_revisi: resolvedJenisRevisi,
-          masukan_dosen: noteWithTag,
-          reviewed_at: reviewedAtIso
-        };
-        let { data: updatedRows, error } = await supabase
-          .from('thesis_consultations')
-          .update(fullUpdatePayload)
-          .eq('id', consultationId)
-          .select('id');
+        let shouldRunLegacyFallback = typeof supabase.reviewConsultationDirect !== 'function';
 
-        if (isMissingColError(error)) {
-          const retryRes = await supabase
-            .from('thesis_consultations')
-            .update({ status: status, masukan_dosen: noteWithTag })
-            .eq('id', consultationId)
-            .select('id');
-          updatedRows = retryRes.data;
-          error = retryRes.error;
-        }
-
-        if (!error && Array.isArray(updatedRows) && updatedRows.length > 0) {
-          reviewSyncErr = null;
-        } else if (fallbackUpsertRow) {
-          // 2. Fallback anti race-condition / baris belum tersinkron: upsert baris lengkap
-          // agar status respon dosen tersimpan di database tanpa tersangkut di UI.
-          let { error: upsertErr } = await supabase
-            .from('thesis_consultations')
-            .upsert([fallbackUpsertRow], { onConflict: 'id' });
-          if (isMissingColError(upsertErr)) {
-            const { dosen_nip, metode, jenis_revisi, reviewed_at, ...minimalUpsert } = fallbackUpsertRow;
-            const minRes = await supabase.from('thesis_consultations').upsert([minimalUpsert], { onConflict: 'id' });
-            upsertErr = minRes.error;
-          }
-          reviewSyncErr = upsertErr || null;
-        } else {
-          reviewSyncErr = error || new Error('Baris konsultasi tidak ditemukan di database.');
-        }
-      } catch (err) {
-        reviewSyncErr = err;
-      }
-
-      if (reviewSyncErr && typeof supabase.reviewConsultationDirect === 'function') {
-        try {
+        if (!shouldRunLegacyFallback) {
+          // Prioritaskan endpoint khusus /review dengan payload ringkas agar tidak memicu WAF/retry-burst di /api/simta/query
           const directRes = await supabase.reviewConsultationDirect(consultationId, {
             status,
             jenis_revisi: resolvedJenisRevisi,
             masukan_dosen: noteWithTag,
             reviewed_at: reviewedAtIso,
-            ...(fallbackUpsertRow ? { fallback_row: fallbackUpsertRow } : {}),
           });
+
           if (!directRes?.error && Array.isArray(directRes?.data) && directRes.data.length > 0) {
             reviewSyncErr = null;
-          } else if (directRes?.error) {
-            reviewSyncErr = directRes.error;
+          } else if (!directRes?.error && Array.isArray(directRes?.data) && directRes.data.length === 0 && fallbackUpsertRow) {
+            const upsertDirectRes = await supabase.reviewConsultationDirect(consultationId, {
+              status,
+              jenis_revisi: resolvedJenisRevisi,
+              masukan_dosen: noteWithTag,
+              reviewed_at: reviewedAtIso,
+              fallback_row: fallbackUpsertRow,
+            });
+            if (!upsertDirectRes?.error && Array.isArray(upsertDirectRes?.data) && upsertDirectRes.data.length > 0) {
+              reviewSyncErr = null;
+            } else {
+              reviewSyncErr = upsertDirectRes?.error || new Error('Baris konsultasi tidak ditemukan di database.');
+            }
+          } else if (directRes?.error?.status === 404 || directRes?.error?.status === 405) {
+            shouldRunLegacyFallback = true;
+          } else {
+            reviewSyncErr = directRes?.error || new Error('Baris konsultasi tidak ditemukan di database.');
           }
-        } catch {
-          // Pertahankan error awal apabila fallback endpoint juga gagal
         }
+
+        if (shouldRunLegacyFallback) {
+          // Fallback hanya dipakai bila endpoint khusus /review belum tersedia (404/405) atau mock client
+          const fullUpdatePayload = {
+            status: status,
+            jenis_revisi: resolvedJenisRevisi,
+            masukan_dosen: noteWithTag,
+            reviewed_at: reviewedAtIso
+          };
+          let { data: updatedRows, error } = await supabase
+            .from('thesis_consultations')
+            .update(fullUpdatePayload)
+            .eq('id', consultationId)
+            .select('id');
+
+          if (isMissingColError(error)) {
+            const retryRes = await supabase
+              .from('thesis_consultations')
+              .update({ status: status, masukan_dosen: noteWithTag })
+              .eq('id', consultationId)
+              .select('id');
+            updatedRows = retryRes.data;
+            error = retryRes.error;
+          }
+
+          if (!error && Array.isArray(updatedRows) && updatedRows.length > 0) {
+            reviewSyncErr = null;
+          } else if (!error && fallbackUpsertRow) {
+            let { error: upsertErr } = await supabase
+              .from('thesis_consultations')
+              .upsert([fallbackUpsertRow], { onConflict: 'id' });
+            if (isMissingColError(upsertErr)) {
+              const { dosen_nip, metode, jenis_revisi, reviewed_at, ...minimalUpsert } = fallbackUpsertRow;
+              const minRes = await supabase.from('thesis_consultations').upsert([minimalUpsert], { onConflict: 'id' });
+              upsertErr = minRes.error;
+            }
+            reviewSyncErr = upsertErr || null;
+          } else {
+            reviewSyncErr = error || new Error('Baris konsultasi tidak ditemukan di database.');
+          }
+        }
+      } catch (err) {
+        reviewSyncErr = err;
       }
 
       if (reviewSyncErr) {
