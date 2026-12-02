@@ -339,4 +339,90 @@ class SimtaApiEndpointsTest extends TestCase
         $this->assertSame('2026-10-16', $fallbackRow->tanggal);
         $this->assertNotNull($fallbackRow->reviewed_at);
     }
+
+    /**
+     * Ensure bootstrap endpoint returns startup datasets in one request and direct review endpoint saves feedback cleanly.
+     */
+    public function test_bootstrap_and_direct_consultation_review_endpoints_work(): void
+    {
+        DB::table('advisors')->insert([
+            [
+                'nip' => '198410012009121005',
+                'id' => 'adv-1',
+                'nama' => 'Dr. Abdiansah, S.Kom., M.Cs.',
+                'status' => 'Aktif',
+            ],
+            [
+                'nip' => '199306042024062006',
+                'id' => 'adv-2',
+                'nama' => 'Yesinta Florensia, S.Kom., M.Kom.',
+                'status' => 'Aktif',
+            ],
+        ]);
+
+        DB::table('thesis_consultations')->insert([
+            'id' => 'cons-direct-1',
+            'mhs_nim' => '09010282428031',
+            'mhs_nama' => 'MUHAMMAD RIZKY ELPARIZA',
+            'pembimbing' => 'Pembimbing 1',
+            'dosen_nama' => 'Dr. Abdiansah, S.Kom., M.Cs.',
+            'dosen_nip' => '198410012009121005',
+            'metode' => 'luring',
+            'tanggal' => '2026-10-13',
+            'waktu' => '15:00',
+            'bab_topik' => 'Diskusi lanjutan project tugas akhir',
+            'catatan_mahasiswa' => 'Diskusi lanjutan project tugas akhir',
+            'status' => 'menunggu_tanggapan',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $bootRes = $this->getJson('/api/simta/bootstrap?tables=advisors,thesis_consultations');
+        $bootRes->assertOk();
+        $bootRes->assertHeader('Alt-Svc', 'clear');
+        $this->assertCount(2, $bootRes->json('data.advisors'));
+        $this->assertSame('Dr. Abdiansah, S.Kom., M.Cs.', $bootRes->json('data.advisors.0.nama'));
+        $this->assertCount(1, $bootRes->json('data.thesis_consultations'));
+
+        $reviewRes = $this->postJson('/api/simta/consultations/cons-direct-1/review', [
+            'status' => 'perlu_revisi',
+            'jenis_revisi' => 'Minor',
+            'masukan_dosen' => '[Revisi Minor] Lanjutkan',
+            'reviewed_at' => '2026-12-02T02:16:00.000Z',
+        ]);
+        $reviewRes->assertOk();
+        $reviewRes->assertHeader('Alt-Svc', 'clear');
+        $this->assertSame([['id' => 'cons-direct-1']], $reviewRes->json('data'));
+
+        $updated = DB::table('thesis_consultations')->where('id', 'cons-direct-1')->first();
+        $this->assertNotNull($updated);
+        $this->assertSame('perlu_revisi', $updated->status);
+        $this->assertSame('Minor', $updated->jenis_revisi);
+        $this->assertSame('[Revisi Minor] Lanjutkan', $updated->masukan_dosen);
+
+        // Non-existent ID with fallback_row should upsert cleanly in the same request.
+        $fallbackRes = $this->postJson('/api/simta/consultations/cons-direct-2/review', [
+            'status' => 'disetujui',
+            'jenis_revisi' => 'Diterima',
+            'masukan_dosen' => '[Diterima] Bagus',
+            'reviewed_at' => '2026-12-02T02:17:00.000Z',
+            'fallback_row' => [
+                'mhs_nim' => '09010282428031',
+                'mhs_nama' => 'MUHAMMAD RIZKY ELPARIZA',
+                'pembimbing' => 'Pembimbing 1',
+                'metode' => 'luring',
+                'tanggal' => '2026-10-14',
+                'waktu' => '10:00',
+                'bab_topik' => 'Bab IV',
+                'masukan_dosen' => '[Diterima] Bagus',
+                'jenis_revisi' => 'Diterima',
+                'status' => 'disetujui',
+                'reviewed_at' => '2026-12-02T02:17:00.000Z',
+                'created_at' => '2026-12-02T02:17:00.000Z',
+            ],
+        ]);
+        $fallbackRes->assertOk();
+        $this->assertSame([['id' => 'cons-direct-2']], $fallbackRes->json('data'));
+        $this->assertSame('disetujui', DB::table('thesis_consultations')->where('id', 'cons-direct-2')->value('status'));
+    }
 }

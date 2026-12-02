@@ -22,7 +22,9 @@ Route::post('/defense-schedules/send-email', [DefenseScheduleNotificationControl
 
 // SIMONITA MySQL/Laravel Backend API (Menggantikan Supabase PostgREST, RPC, Storage & Realtime)
 Route::prefix('simta')->group(function (): void {
+    Route::get('/bootstrap', [SimtaQueryController::class, 'bootstrap']);
     Route::post('/query', [SimtaQueryController::class, 'handle']);
+    Route::post('/consultations/{id}/review', [SimtaQueryController::class, 'reviewConsultation']);
     Route::post('/rpc/{function}', [SimtaRpcController::class, 'handle']);
     Route::post('/storage/upload', [SimtaStorageController::class, 'upload']);
     Route::get('/storage/{bucket}/{path}', [SimtaStorageController::class, 'show'])->where('path', '.*');

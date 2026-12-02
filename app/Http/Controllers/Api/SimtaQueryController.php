@@ -13,6 +13,141 @@ use Illuminate\Support\Str;
 class SimtaQueryController extends Controller
 {
     /**
+     * Default table ordering rules for the single-request bootstrap endpoint.
+     *
+     * @var array<string, array{0: string, 1: bool}|null>
+     */
+    private const BOOTSTRAP_TABLES = [
+        'profiles' => null,
+        'advisors' => ['nama', true],
+        'student_advisors' => null,
+        'thesis_consultations' => null,
+        'thesis_titles' => ['created_at', false],
+        'bookings' => null,
+        'admin_documents' => ['tanggal_upload', false],
+        'admin_cms' => ['updated_at', false],
+        'admin_templates' => ['updated_at', false],
+        'thesis_repositories' => null,
+    ];
+
+    /**
+     * Load initial frontend datasets in a single HTTP request to minimize shared-hosting PHP boots.
+     */
+    public function bootstrap(Request $request): JsonResponse
+    {
+        $rawTables = (string) $request->query('tables', '');
+        $requested = $rawTables !== ''
+            ? array_values(array_filter(array_map('trim', explode(',', $rawTables))))
+            : array_keys(self::BOOTSTRAP_TABLES);
+
+        $datasets = [];
+
+        foreach ($requested as $table) {
+            if (! array_key_exists($table, self::BOOTSTRAP_TABLES) || ! in_array($table, SimtaTableSchema::QUERYABLE_TABLES, true)) {
+                continue;
+            }
+
+            $tableColumns = SimtaTableSchema::columnsFor($table);
+            if (count($tableColumns) === 0) {
+                $datasets[$table] = [];
+
+                continue;
+            }
+
+            $query = DB::table($table)->select('*');
+            $orderSpec = self::BOOTSTRAP_TABLES[$table];
+            if (is_array($orderSpec) && in_array($orderSpec[0], $tableColumns, true)) {
+                $query->orderBy($orderSpec[0], $orderSpec[1] ? 'asc' : 'desc');
+            }
+
+            $datasets[$table] = $query->get()
+                ->map(static fn (object $row): array => SimtaTableSchema::formatRowForResponse($row))
+                ->values()
+                ->all();
+        }
+
+        $response = response()->json([
+            'data' => $datasets,
+            'error' => null,
+        ]);
+        $response->headers->set('Alt-Svc', 'clear');
+        $response->headers->set('Cache-Control', 'no-store, no-cache, private');
+
+        return $response;
+    }
+
+    /**
+     * Dedicated lightweight endpoint to save lecturer consultation feedback without generic query-API payloads.
+     */
+    public function reviewConsultation(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'in:menunggu_tanggapan,perlu_revisi,disetujui,ditolak'],
+            'jenis_revisi' => ['nullable', 'string', 'max:100'],
+            'masukan_dosen' => ['nullable', 'string', 'max:5000'],
+            'reviewed_at' => ['nullable', 'string', 'max:64'],
+            'fallback_row' => ['nullable', 'array'],
+        ]);
+
+        $table = 'thesis_consultations';
+        $tableColumns = SimtaTableSchema::columnsFor($table);
+
+        if (count($tableColumns) === 0) {
+            return response()->json([
+                'data' => null,
+                'error' => ['message' => "Table [{$table}] does not exist in database."],
+            ], 500)->header('Alt-Svc', 'clear');
+        }
+
+        $updatePayload = [
+            'status' => $validated['status'],
+            'jenis_revisi' => $validated['jenis_revisi'] ?? null,
+            'masukan_dosen' => $validated['masukan_dosen'] ?? '',
+            'reviewed_at' => $validated['reviewed_at'] ?? now()->utc()->toIso8601String(),
+        ];
+
+        try {
+            $response = $this->handleUpdate(
+                $table,
+                $tableColumns,
+                'id',
+                $updatePayload,
+                [['type' => 'eq', 'column' => 'id', 'value' => $id]],
+                true,
+                false,
+                false
+            );
+
+            $decoded = $response->getData(true);
+            $updatedData = is_array($decoded) ? ($decoded['data'] ?? null) : null;
+
+            if ((! is_array($updatedData) || count($updatedData) === 0) && is_array($validated['fallback_row'] ?? null)) {
+                $fallbackRow = $validated['fallback_row'];
+                $fallbackRow['id'] = $id;
+                $response = $this->handleUpsert(
+                    $table,
+                    $tableColumns,
+                    'id',
+                    [$fallbackRow],
+                    'id',
+                    true,
+                    false,
+                    false
+                );
+            }
+        } catch (\Throwable $e) {
+            $response = response()->json([
+                'data' => null,
+                'error' => ['message' => $e->getMessage()],
+            ], 500);
+        }
+
+        $response->headers->set('Alt-Svc', 'clear');
+
+        return $response;
+    }
+
+    /**
      * Handle PostgREST-compatible CRUD queries safely against whitelisted SIMTA tables.
      */
     public function handle(Request $request): JsonResponse

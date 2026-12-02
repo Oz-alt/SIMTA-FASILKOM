@@ -3361,9 +3361,30 @@ export function AuthProvider({ children }) {
 
     // 2. Sync with Supabase Auth if configured
     if (isSupabaseConfigured && supabase) {
+      const resolveMountDataset = async (bootstrapPromise, tableName, fallbackFactory) => {
+        if (bootstrapPromise) {
+          try {
+            const bootRes = await bootstrapPromise;
+            if (!bootRes?.error && bootRes?.data && Array.isArray(bootRes.data[tableName])) {
+              return { data: bootRes.data[tableName], error: null };
+            }
+          } catch {
+            // Fallback ke query per tabel apabila bootstrap belum tersedia
+          }
+        }
+        return fallbackFactory();
+      };
 
-      // 2a. Fetch all core SIMTA datasets live from Supabase PostgreSQL on mount
-      const initialProfilesPromise = supabase.from('profiles').select('*');
+      const mountBootstrapPromise = typeof supabase.bootstrap === 'function'
+        ? supabase.bootstrap()
+        : null;
+
+      // 2a. Fetch all core SIMTA datasets live from backend (single-shot bootstrap with per-table fallback)
+      const initialProfilesPromise = resolveMountDataset(
+        mountBootstrapPromise,
+        'profiles',
+        () => supabase.from('profiles').select('*')
+      );
       initialProfilesPromise
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
@@ -3385,7 +3406,11 @@ export function AuthProvider({ children }) {
             setDbProfiles(cleaned);
           }
         });
-      supabase.from('advisors').select('*').order('nama', { ascending: true })
+      resolveMountDataset(
+        mountBootstrapPromise,
+        'advisors',
+        () => supabase.from('advisors').select('*').order('nama', { ascending: true })
+      )
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
             const cleanedAdvisors = data.filter(adv => {
@@ -3445,7 +3470,11 @@ export function AuthProvider({ children }) {
             }
           }
         });
-      const initialStudentAdvisorsPromise = supabase.from('student_advisors').select('*');
+      const initialStudentAdvisorsPromise = resolveMountDataset(
+        mountBootstrapPromise,
+        'student_advisors',
+        () => supabase.from('student_advisors').select('*')
+      );
       initialStudentAdvisorsPromise
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
@@ -3522,7 +3551,11 @@ export function AuthProvider({ children }) {
             }
           }
         });
-      supabase.from('thesis_consultations').select('*')
+      resolveMountDataset(
+        mountBootstrapPromise,
+        'thesis_consultations',
+        () => supabase.from('thesis_consultations').select('*')
+      )
         .then(({ data, error }) => {
           if (!error && Array.isArray(data)) {
             if (data.length === 0) {
@@ -3823,7 +3856,11 @@ export function AuthProvider({ children }) {
       } catch (pollingErr) {
         console.warn('AJAX polling sync error handled safely:', pollingErr);
       }
-      supabase.from('thesis_titles').select('*').order('created_at', { ascending: false })
+      resolveMountDataset(
+        mountBootstrapPromise,
+        'thesis_titles',
+        () => supabase.from('thesis_titles').select('*').order('created_at', { ascending: false })
+      )
         .then(async ({ data, error }) => {
           if (error) {
             console.warn('Gagal memuat thesis_titles dari Supabase:', error.message);
@@ -3856,19 +3893,31 @@ export function AuthProvider({ children }) {
           setThesisTitles(enriched);
           try { localStorage.setItem('simta_thesis_titles', JSON.stringify(enriched)); } catch {}
         });
-      supabase.from('bookings').select('*')
+      resolveMountDataset(
+        mountBootstrapPromise,
+        'bookings',
+        () => supabase.from('bookings').select('*')
+      )
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
             setBookings(data);
           }
         });
-      supabase.from('admin_documents').select('*').order('tanggal_upload', { ascending: false })
+      resolveMountDataset(
+        mountBootstrapPromise,
+        'admin_documents',
+        () => supabase.from('admin_documents').select('*').order('tanggal_upload', { ascending: false })
+      )
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
             setAdminDocuments(data);
           }
         });
-      supabase.from('admin_cms').select('*').order('updated_at', { ascending: false })
+      resolveMountDataset(
+        mountBootstrapPromise,
+        'admin_cms',
+        () => supabase.from('admin_cms').select('*').order('updated_at', { ascending: false })
+      )
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
             // Hidrasi status notifikasi yang sudah dibaca khusus pengguna aktif dari Supabase (terisolasi per akun)
@@ -4316,13 +4365,21 @@ export function AuthProvider({ children }) {
         .catch(() => {
           setAdminCmsHydrated(true);
         });
-      supabase.from('admin_templates').select('*').order('updated_at', { ascending: false })
+      resolveMountDataset(
+        mountBootstrapPromise,
+        'admin_templates',
+        () => supabase.from('admin_templates').select('*').order('updated_at', { ascending: false })
+      )
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
             setAdminTemplates(data);
           }
         });
-      supabase.from('thesis_repositories').select('*')
+      resolveMountDataset(
+        mountBootstrapPromise,
+        'thesis_repositories',
+        () => supabase.from('thesis_repositories').select('*')
+      )
         .then(({ data, error }) => {
           if (!error && data && data.length > 0) {
             setThesisArchives(data);
@@ -7436,6 +7493,28 @@ export function AuthProvider({ children }) {
             String(errObj.message || '').includes('Could not find'))
         );
 
+      const fallbackUpsertRow = targetCons
+        ? {
+            id: targetCons.id,
+            mhs_nim: String(targetCons.mhs_nim || ''),
+            mhs_nama: targetCons.mhs_nama || '',
+            pembimbing: targetCons.pembimbing || 'Pembimbing 1',
+            dosen_nama: targetCons.dosen_nama || '',
+            dosen_nip: targetCons.dosen_nip || '',
+            metode: targetCons.metode || 'luring',
+            tanggal: targetCons.tanggal || null,
+            waktu: targetCons.waktu || '10:00',
+            bab_topik: targetCons.bab_topik || '',
+            catatan_mahasiswa: targetCons.catatan_mahasiswa || '',
+            masukan_dosen: noteWithTag,
+            jenis_revisi: resolvedJenisRevisi,
+            file_revisi_url: targetCons.file_revisi_url || '',
+            status: status,
+            reviewed_at: reviewedAtIso,
+            created_at: targetCons.created_at || reviewedAtIso
+          }
+        : null;
+
       try {
         // 1. Coba UPDATE langsung dan cek apakah ada baris yang terubah
         const fullUpdatePayload = {
@@ -7462,33 +7541,14 @@ export function AuthProvider({ children }) {
 
         if (!error && Array.isArray(updatedRows) && updatedRows.length > 0) {
           reviewSyncErr = null;
-        } else if (targetCons) {
+        } else if (fallbackUpsertRow) {
           // 2. Fallback anti race-condition / baris belum tersinkron: upsert baris lengkap
           // agar status respon dosen tersimpan di database tanpa tersangkut di UI.
-          const fullUpsert = {
-            id: targetCons.id,
-            mhs_nim: String(targetCons.mhs_nim || ''),
-            mhs_nama: targetCons.mhs_nama || '',
-            pembimbing: targetCons.pembimbing || 'Pembimbing 1',
-            dosen_nama: targetCons.dosen_nama || '',
-            dosen_nip: targetCons.dosen_nip || '',
-            metode: targetCons.metode || 'luring',
-            tanggal: targetCons.tanggal || null,
-            waktu: targetCons.waktu || '10:00',
-            bab_topik: targetCons.bab_topik || '',
-            catatan_mahasiswa: targetCons.catatan_mahasiswa || '',
-            masukan_dosen: noteWithTag,
-            jenis_revisi: resolvedJenisRevisi,
-            file_revisi_url: targetCons.file_revisi_url || '',
-            status: status,
-            reviewed_at: reviewedAtIso,
-            created_at: targetCons.created_at || reviewedAtIso
-          };
           let { error: upsertErr } = await supabase
             .from('thesis_consultations')
-            .upsert([fullUpsert], { onConflict: 'id' });
+            .upsert([fallbackUpsertRow], { onConflict: 'id' });
           if (isMissingColError(upsertErr)) {
-            const { dosen_nip, metode, jenis_revisi, reviewed_at, ...minimalUpsert } = fullUpsert;
+            const { dosen_nip, metode, jenis_revisi, reviewed_at, ...minimalUpsert } = fallbackUpsertRow;
             const minRes = await supabase.from('thesis_consultations').upsert([minimalUpsert], { onConflict: 'id' });
             upsertErr = minRes.error;
           }
@@ -7498,6 +7558,25 @@ export function AuthProvider({ children }) {
         }
       } catch (err) {
         reviewSyncErr = err;
+      }
+
+      if (reviewSyncErr && typeof supabase.reviewConsultationDirect === 'function') {
+        try {
+          const directRes = await supabase.reviewConsultationDirect(consultationId, {
+            status,
+            jenis_revisi: resolvedJenisRevisi,
+            masukan_dosen: noteWithTag,
+            reviewed_at: reviewedAtIso,
+            ...(fallbackUpsertRow ? { fallback_row: fallbackUpsertRow } : {}),
+          });
+          if (!directRes?.error && Array.isArray(directRes?.data) && directRes.data.length > 0) {
+            reviewSyncErr = null;
+          } else if (directRes?.error) {
+            reviewSyncErr = directRes.error;
+          }
+        } catch {
+          // Pertahankan error awal apabila fallback endpoint juga gagal
+        }
       }
 
       if (reviewSyncErr) {

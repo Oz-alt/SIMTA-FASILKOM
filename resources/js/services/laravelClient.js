@@ -80,7 +80,13 @@ const parsePostApiResponse = (status, ok, rawText) => {
   };
 };
 
-const sendPostViaFetch = async (url, headers, bodyText, timeoutMs = DEFAULT_QUERY_TIMEOUT_MS) => {
+const sendViaFetch = async ({
+  url,
+  method = 'POST',
+  headers,
+  bodyText = null,
+  timeoutMs = DEFAULT_QUERY_TIMEOUT_MS,
+}) => {
   if (typeof fetch !== 'function') {
     throw new TypeError('Fetch API tidak tersedia.');
   }
@@ -92,14 +98,18 @@ const sendPostViaFetch = async (url, headers, bodyText, timeoutMs = DEFAULT_QUER
       timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     }
 
-    const response = await fetch(url, {
-      method: 'POST',
+    const fetchOptions = {
+      method,
       headers,
       credentials: 'same-origin',
       cache: 'no-store',
-      body: bodyText,
       ...(controller ? { signal: controller.signal } : {}),
-    });
+    };
+    if (bodyText !== null && method !== 'GET' && method !== 'HEAD') {
+      fetchOptions.body = bodyText;
+    }
+
+    const response = await fetch(url, fetchOptions);
 
     const rawText = await response.text().catch(() => '');
     return {
@@ -114,7 +124,13 @@ const sendPostViaFetch = async (url, headers, bodyText, timeoutMs = DEFAULT_QUER
   }
 };
 
-const sendPostViaXhr = (url, headers, bodyText, timeoutMs = DEFAULT_QUERY_TIMEOUT_MS) =>
+const sendViaXhr = ({
+  url,
+  method = 'POST',
+  headers,
+  bodyText = null,
+  timeoutMs = DEFAULT_QUERY_TIMEOUT_MS,
+}) =>
   new Promise((resolve, reject) => {
     if (typeof XMLHttpRequest !== 'function') {
       reject(new TypeError('XMLHttpRequest tidak tersedia.'));
@@ -122,7 +138,7 @@ const sendPostViaXhr = (url, headers, bodyText, timeoutMs = DEFAULT_QUERY_TIMEOU
     }
 
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url, true);
+    xhr.open(method, url, true);
     xhr.withCredentials = true;
     xhr.timeout = timeoutMs;
 
@@ -167,7 +183,7 @@ const sendPostViaXhr = (url, headers, bodyText, timeoutMs = DEFAULT_QUERY_TIMEOU
     };
 
     try {
-      xhr.send(bodyText);
+      xhr.send(method === 'GET' || method === 'HEAD' ? null : bodyText);
     } catch (err) {
       reject(err);
     }
@@ -175,10 +191,12 @@ const sendPostViaXhr = (url, headers, bodyText, timeoutMs = DEFAULT_QUERY_TIMEOU
 
 const executePostWithRetry = async ({
   url,
+  method = 'POST',
   headers,
-  bodyText,
+  bodyText = null,
   maxAttempts,
   timeoutMs = DEFAULT_QUERY_TIMEOUT_MS,
+  preferXhrFirst = false,
 }) => {
   const hasFetch = typeof fetch === 'function';
   const hasXhr = typeof XMLHttpRequest === 'function';
@@ -187,7 +205,7 @@ const executePostWithRetry = async ({
     return { data: null, error: { message: 'Fetch API tidak tersedia.' } };
   }
 
-  let forceXhrFallback = !hasFetch && hasXhr;
+  let forceXhrFallback = (!hasFetch || preferXhrFirst) && hasXhr;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const requestUrl = buildRetryUrl(url, attempt);
@@ -195,8 +213,8 @@ const executePostWithRetry = async ({
 
     try {
       const rawResponse = useXhr
-        ? await sendPostViaXhr(requestUrl, headers, bodyText, timeoutMs)
-        : await sendPostViaFetch(requestUrl, headers, bodyText, timeoutMs);
+        ? await sendViaXhr({ url: requestUrl, method, headers, bodyText, timeoutMs })
+        : await sendViaFetch({ url: requestUrl, method, headers, bodyText, timeoutMs });
 
       const parsed = parsePostApiResponse(rawResponse.status, rawResponse.ok, rawResponse.rawText);
 
@@ -422,6 +440,32 @@ class LaravelQueryBuilder {
 export const laravelClient = {
   from(tableName) {
     return new LaravelQueryBuilder(tableName);
+  },
+
+  async bootstrap(tables = []) {
+    const query = Array.isArray(tables) && tables.length > 0
+      ? `?tables=${encodeURIComponent(tables.join(','))}`
+      : '';
+    return executePostWithRetry({
+      url: `/api/simta/bootstrap${query}`,
+      method: 'GET',
+      headers: buildQueryHeaders(false),
+      bodyText: null,
+      maxAttempts: 2,
+      timeoutMs: DEFAULT_QUERY_TIMEOUT_MS,
+    });
+  },
+
+  async reviewConsultationDirect(consultationId, payload = {}) {
+    return executePostWithRetry({
+      url: `/api/simta/consultations/${encodeURIComponent(String(consultationId || ''))}/review`,
+      method: 'POST',
+      headers: buildQueryHeaders(true),
+      bodyText: JSON.stringify(payload || {}),
+      maxAttempts: 3,
+      timeoutMs: DEFAULT_QUERY_TIMEOUT_MS,
+      preferXhrFirst: true,
+    });
   },
 
   async rpc(functionName, params = {}) {
