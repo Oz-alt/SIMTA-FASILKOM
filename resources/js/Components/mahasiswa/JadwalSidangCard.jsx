@@ -4,6 +4,7 @@ import {
   formatDefenseScheduleDate,
   formatDefenseTimeRange,
   getPrimaryStudentDefenseSchedule,
+  resolveDefenseCommittee,
 } from '../../lib/defenseScheduleUtils.js';
 
 /**
@@ -39,11 +40,15 @@ export default function JadwalSidangCard({
       ? { label: 'Menunggu Penjadwalan', cls: 'bg-amber-100 text-amber-800 border-amber-300' }
       : { label: 'Belum Dijadwalkan', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
 
+  const committee = useMemo(() => resolveDefenseCommittee(primary), [primary]);
+
   const committeeParts = [
-    primary?.ketua_penguji_nama ? `Ketua: ${primary.ketua_penguji_nama}` : '',
-    primary?.sekretaris_nama ? `Sekretaris: ${primary.sekretaris_nama}` : '',
-    primary?.penguji1_nama ? `Penguji 1: ${primary.penguji1_nama}` : '',
-    primary?.penguji2_nama ? `Penguji 2: ${primary.penguji2_nama}` : '',
+    committee.pembimbing1.nama ? `Dospem 1: ${committee.pembimbing1.nama}` : '',
+    committee.pembimbing2.nama ? `Dospem 2: ${committee.pembimbing2.nama}` : '',
+    committee.ketua.nama ? `Ketua: ${committee.ketua.nama}` : '',
+    ...committee.examiners.map((ex, idx, arr) =>
+      ex.nama ? `${arr.length > 1 ? `Penguji ${idx + 1}` : 'Penguji'}: ${ex.nama}` : ''
+    ),
   ].filter(Boolean);
 
   return (

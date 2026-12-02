@@ -155,29 +155,58 @@
             <td class="label">Ruangan</td>
             <td class="value">{{ $ruangan }}</td>
           </tr>
-          @if(!empty($ketuaPenguji))
-          <tr>
-            <td class="label">Ketua Penguji</td>
-            <td class="value">{{ $ketuaPenguji }}</td>
-          </tr>
-          @endif
-          @if(!empty($sekretaris))
-          <tr>
-            <td class="label">Sekretaris / Pembimbing 1</td>
-            <td class="value">{{ $sekretaris }}</td>
-          </tr>
-          @endif
-          @if(!empty($penguji1))
-          <tr>
-            <td class="label">Penguji 1 / Pembimbing 2</td>
-            <td class="value">{{ $penguji1 }}</td>
-          </tr>
-          @endif
-          @if(!empty($penguji2))
-          <tr>
-            <td class="label">Penguji 2</td>
-            <td class="value">{{ $penguji2 }}</td>
-          </tr>
+          @if(!empty($pembimbing1) || !empty($pembimbing2) || !empty($pengujiList))
+            @if(!empty($pembimbing1))
+            <tr>
+              <td class="label">Dosen Pembimbing 1</td>
+              <td class="value">{{ $pembimbing1 }}</td>
+            </tr>
+            @endif
+            @if(!empty($pembimbing2))
+            <tr>
+              <td class="label">Dosen Pembimbing 2</td>
+              <td class="value">{{ $pembimbing2 }}</td>
+            </tr>
+            @endif
+            @if(!empty($ketuaPenguji))
+            <tr>
+              <td class="label">Ketua Penguji</td>
+              <td class="value">{{ $ketuaPenguji }}</td>
+            </tr>
+            @endif
+            @foreach($pengujiList as $idx => $examinerName)
+              @if(!empty($examinerName))
+              <tr>
+                <td class="label">{{ count($pengujiList) > 1 ? 'Penguji ' . ($idx + 1) : 'Penguji' }}</td>
+                <td class="value">{{ $examinerName }}</td>
+              </tr>
+              @endif
+            @endforeach
+          @else
+            @if(!empty($ketuaPenguji))
+            <tr>
+              <td class="label">Ketua Penguji</td>
+              <td class="value">{{ $ketuaPenguji }}</td>
+            </tr>
+            @endif
+            @if(!empty($sekretaris))
+            <tr>
+              <td class="label">Sekretaris / Pembimbing 1</td>
+              <td class="value">{{ $sekretaris }}</td>
+            </tr>
+            @endif
+            @if(!empty($penguji1))
+            <tr>
+              <td class="label">Penguji 1 / Pembimbing 2</td>
+              <td class="value">{{ $penguji1 }}</td>
+            </tr>
+            @endif
+            @if(!empty($penguji2))
+            <tr>
+              <td class="label">Penguji 2</td>
+              <td class="value">{{ $penguji2 }}</td>
+            </tr>
+            @endif
           @endif
           @if(!empty($linkBerkas))
           <tr>

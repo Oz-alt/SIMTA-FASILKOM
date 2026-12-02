@@ -5,6 +5,7 @@ import { getMinSessionsPerAdvisor, checkStudentDefenseEligibility } from '../../
 import { getStudentCredential } from '../../services/studentCredentials.js';
 import { exportToExcel, parseExcelFile } from '../../lib/excelUtils.js';
 import { printDocumentWithTitle, usePrintDocumentTitle } from '../../lib/printUtils.js';
+import { resolveDefenseCommittee } from '../../lib/defenseScheduleUtils.js';
 import {
   CalendarDays,
   Clock,
@@ -96,6 +97,10 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     waktu_mulai: '09:00',
     waktu_selesai: '10:30',
     ruangan: 'Ruang Sidang MI',
+    pembimbing1_nama: '',
+    pembimbing1_nip: '',
+    pembimbing2_nama: '',
+    pembimbing2_nip: '',
     ketua_penguji_nama: '',
     ketua_penguji_nip: '',
     sekretaris_nama: '',
@@ -104,14 +109,26 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     penguji1_nip: '',
     penguji2_nama: '',
     penguji2_nip: '',
+    penguji_list: [{ nip: '', nama: '' }],
     status: 'terjadwal',
     catatan: '',
     link_berkas: ''
   };
 
   const [formData, setFormData] = useState(initialFormState);
+  const [selectedStudentNim, setSelectedStudentNim] = useState('');
+  const [loadedLocks, setLoadedLocks] = useState({
+    email: false,
+    pembimbing1: false,
+    pembimbing2: false
+  });
   const [isCustomRoom, setIsCustomRoom] = useState(false);
   const CUSTOM_ROOM_VALUE = '__lainnya__';
+
+  const isStudentIdentityLocked = Boolean(editingSchedule || selectedStudentNim);
+  const isEmailLocked = Boolean(isStudentIdentityLocked && loadedLocks.email);
+  const isPembimbing1Locked = Boolean(isStudentIdentityLocked && loadedLocks.pembimbing1);
+  const isPembimbing2Locked = Boolean(isStudentIdentityLocked && loadedLocks.pembimbing2);
 
   // Student list for autocomplete dropdown
   const registeredStudents = useMemo(() => {
@@ -132,6 +149,35 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     });
   }, [registeredStudents, consultations, thesisTitles, studentAdvisors]);
 
+  const resolveStudentAdvisors = (nim, stdRecord = null) => {
+    const cleanNim = String(nim || '').trim();
+    const std = stdRecord || registeredStudents.find(s => String(s.nim || '').trim() === cleanNim) || {};
+    const assignment = (studentAdvisors || []).find(sa => String(sa.student_nim || '').trim() === cleanNim);
+
+    const resolveOne = (nip, nama) => {
+      const cleanNip = String(nip || '').trim();
+      const cleanNama = String(nama || '').trim();
+      const lowerNama = cleanNama.toLowerCase();
+      const matched =
+        (advisors || []).find(a => cleanNip && String(a.nip || '').trim() === cleanNip) ||
+        (advisors || []).find(a => lowerNama && String(a.nama || '').trim().toLowerCase() === lowerNama);
+      if (matched) return { nip: matched.nip || cleanNip, nama: matched.nama };
+      if (cleanNama || cleanNip) return { nip: cleanNip, nama: cleanNama || `NIP. ${cleanNip}` };
+      return null;
+    };
+
+    const adv1 = resolveOne(
+      assignment?.dospem1_nip || std.pembimbing_1_nip,
+      assignment?.dospem1_nama || std.pembimbing_1_nama || std.pembimbing_1
+    );
+    const adv2 = resolveOne(
+      assignment?.dospem2_nip || std.pembimbing_2_nip,
+      assignment?.dospem2_nama || std.pembimbing_2_nama || std.pembimbing_2
+    );
+
+    return { std, adv1, adv2 };
+  };
+
   // Handle Toast
   const showToast = (msg, type = 'success') => {
     setToastType(type);
@@ -142,6 +188,8 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   // Buka Halaman Form Tambah
   const handleOpenAdd = () => {
     setEditingSchedule(null);
+    setSelectedStudentNim('');
+    setLoadedLocks({ email: false, pembimbing1: false, pembimbing2: false });
     setFormData(initialFormState);
     setIsCustomRoom(false);
     setViewMode('form');
@@ -151,11 +199,22 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   // Buka Halaman Form Edit / Atur Jadwal
   const handleOpenEdit = (sch) => {
     setEditingSchedule(sch);
+    setSelectedStudentNim(String(sch.mhs_nim || '').trim());
     setIsCustomRoom(Boolean(sch.ruangan) && !availableRooms.includes(sch.ruangan));
     // Jika status awalnya 'diajukan', form otomatis mengarahkan ke 'dijadwalkan' setelah Kaprodi menentukan tanggal & ruangan
     const nextStatus = (sch.status === 'diajukan' || !sch.tanggal) ? 'dijadwalkan' : (sch.status || 'dijadwalkan');
-    const std = registeredStudents.find(s => String(s.nim || '').trim() === String(sch.mhs_nim || '').trim());
+    const { std, adv1, adv2 } = resolveStudentAdvisors(sch.mhs_nim);
+    const committee = resolveDefenseCommittee(sch, { dospem1: adv1, dospem2: adv2 });
     const resolvedEmail = pickActiveEmail(sch.mhs_email, std?.email);
+    const examinerSlots = committee.examiners.length > 0
+      ? committee.examiners.map(ex => ({ nip: ex.nip || '', nama: ex.nama || '' }))
+      : [{ nip: '', nama: '' }];
+
+    setLoadedLocks({
+      email: Boolean(resolvedEmail),
+      pembimbing1: Boolean(committee.pembimbing1.nama),
+      pembimbing2: Boolean(committee.pembimbing2.nama)
+    });
 
     setFormData({
       mhs_nim: sch.mhs_nim || '',
@@ -168,18 +227,38 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       waktu_mulai: sch.waktu_mulai || '09:00',
       waktu_selesai: sch.waktu_selesai || '10:30',
       ruangan: sch.ruangan || 'Ruang Sidang MI',
-      ketua_penguji_nama: sch.ketua_penguji_nama || '',
-      ketua_penguji_nip: sch.ketua_penguji_nip || '',
-      sekretaris_nama: sch.sekretaris_nama || '',
-      sekretaris_nip: sch.sekretaris_nip || '',
-      penguji1_nama: sch.penguji1_nama || '',
-      penguji1_nip: sch.penguji1_nip || '',
-      penguji2_nama: sch.penguji2_nama || '',
-      penguji2_nip: sch.penguji2_nip || '',
+      pembimbing1_nama: committee.pembimbing1.nama,
+      pembimbing1_nip: committee.pembimbing1.nip,
+      pembimbing2_nama: committee.pembimbing2.nama,
+      pembimbing2_nip: committee.pembimbing2.nip,
+      ketua_penguji_nama: committee.ketua.nama,
+      ketua_penguji_nip: committee.ketua.nip,
+      sekretaris_nama: committee.pembimbing1.nama,
+      sekretaris_nip: committee.pembimbing1.nip,
+      penguji1_nama: examinerSlots[0]?.nama || '',
+      penguji1_nip: examinerSlots[0]?.nip || '',
+      penguji2_nama: examinerSlots[1]?.nama || '',
+      penguji2_nip: examinerSlots[1]?.nip || '',
+      penguji_list: examinerSlots,
       status: nextStatus,
       catatan: sch.catatan || '',
       link_berkas: sch.link_berkas || ''
     });
+
+    if (!resolvedEmail && sch.mhs_nim) {
+      getStudentCredential(sch.mhs_nim, { fresh: true }).then((cred) => {
+        const freshEmail = pickActiveEmail(cred?.email);
+        if (freshEmail) {
+          setFormData(prev => (
+            prev.mhs_nim === sch.mhs_nim && !String(prev.mhs_email || '').trim()
+              ? { ...prev, mhs_email: freshEmail }
+              : prev
+          ));
+          setLoadedLocks(prev => ({ ...prev, email: true }));
+        }
+      }).catch(() => {});
+    }
+
     setViewMode('form');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -193,32 +272,48 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
   // Handle Auto-fill when Student is selected
   const handleStudentSelect = (nim) => {
-    if (!nim) return;
-    const cleanNim = String(nim).trim();
+    const cleanNim = String(nim || '').trim();
+    if (!cleanNim) {
+      setSelectedStudentNim('');
+      setLoadedLocks({ email: false, pembimbing1: false, pembimbing2: false });
+      setFormData(prev => ({
+        ...prev,
+        mhs_nim: '',
+        mhs_nama: '',
+        mhs_email: '',
+        prodi: 'D3 Manajemen Informatika',
+        judul: '',
+        pembimbing1_nama: '',
+        pembimbing1_nip: '',
+        pembimbing2_nama: '',
+        pembimbing2_nip: '',
+        sekretaris_nama: '',
+        sekretaris_nip: ''
+      }));
+      return;
+    }
+
     const std = registeredStudents.find(s => String(s.nim || '').trim() === cleanNim);
     if (!std) return;
 
-    // Cari dospem 1 & 2 milik mahasiswa (NIP, lalu fallback nama pembimbing)
-    const assignment = (studentAdvisors || []).find(sa => String(sa.student_nim || '').trim() === cleanNim);
-    const resolveAdvisor = (nip, nama) => {
-      const cleanNip = String(nip || '').trim();
-      const cleanNama = String(nama || '').trim().toLowerCase();
-      return (advisors || []).find(a => cleanNip && String(a.nip || '').trim() === cleanNip)
-        || (advisors || []).find(a => cleanNama && String(a.nama || '').trim().toLowerCase() === cleanNama)
-        || null;
-    };
-    const adv1 = resolveAdvisor(
-      assignment?.dospem1_nip || std.pembimbing_1_nip,
-      assignment?.dospem1_nama || std.pembimbing_1_nama || std.pembimbing_1
-    );
-    const adv2 = resolveAdvisor(
-      assignment?.dospem2_nip || std.pembimbing_2_nip,
-      assignment?.dospem2_nama || std.pembimbing_2_nama || std.pembimbing_2
-    );
+    const { adv1, adv2 } = resolveStudentAdvisors(cleanNim, std);
 
-    // Find student's approved thesis title
-    const titleObj = (thesisTitles || []).find(t => String(t.mhs_nim || '').trim() === cleanNim || t.profile_id === std.id);
+    // Find student's approved thesis title (prioritaskan judul yang disetujui)
+    const studentTitleMatches = (thesisTitles || []).filter(
+      t => String(t.mhs_nim || '').trim() === cleanNim || (std.id && t.profile_id === std.id)
+    );
+    const titleObj =
+      studentTitleMatches.find(t => t.status === 'disetujui' || t.status === 'judul_fix') ||
+      studentTitleMatches[0] ||
+      null;
     const initialEmail = pickActiveEmail(std.email);
+
+    setSelectedStudentNim(std.nim);
+    setLoadedLocks({
+      email: Boolean(initialEmail),
+      pembimbing1: Boolean(adv1?.nama),
+      pembimbing2: Boolean(adv2?.nama)
+    });
 
     setFormData(prev => ({
       ...prev,
@@ -226,20 +321,81 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       mhs_nama: std.nama,
       mhs_email: initialEmail,
       prodi: std.prodi || 'D3 Manajemen Informatika',
-      judul: titleObj?.judul || prev.judul || 'Judul Tugas Akhir Belum Terdaftar',
+      judul: titleObj?.judul || 'Judul Tugas Akhir Belum Terdaftar',
+      pembimbing1_nama: adv1 ? adv1.nama : '',
+      pembimbing1_nip: adv1 ? adv1.nip : '',
+      pembimbing2_nama: adv2 ? adv2.nama : '',
+      pembimbing2_nip: adv2 ? adv2.nip : '',
       sekretaris_nama: adv1 ? adv1.nama : '',
-      sekretaris_nip: adv1 ? adv1.nip : '',
-      penguji1_nama: adv2 ? adv2.nama : '',
-      penguji1_nip: adv2 ? adv2.nip : ''
+      sekretaris_nip: adv1 ? adv1.nip : ''
     }));
 
-    // Ambil email aktif terbaru mahasiswa dari Supabase (hasil verifikasi profil mahasiswa)
+    // Ambil email aktif terbaru mahasiswa dari backend (hasil verifikasi profil mahasiswa)
     getStudentCredential(std.nim, { fresh: true }).then((cred) => {
       const freshEmail = pickActiveEmail(cred?.email);
       if (freshEmail) {
         setFormData(prev => (prev.mhs_nim === std.nim ? { ...prev, mhs_email: freshEmail } : prev));
+        setLoadedLocks(prev => ({ ...prev, email: true }));
       }
     }).catch(() => {});
+  };
+
+  const handleExaminerChange = (index, selectedNip) => {
+    const adv = (advisors || []).find(a => String(a.nip || '').trim() === String(selectedNip || '').trim());
+    setFormData(prev => {
+      const nextList = Array.isArray(prev.penguji_list) && prev.penguji_list.length > 0
+        ? [...prev.penguji_list]
+        : [{ nip: '', nama: '' }];
+      nextList[index] = {
+        nip: selectedNip || '',
+        nama: adv ? adv.nama : ''
+      };
+      return {
+        ...prev,
+        penguji_list: nextList,
+        penguji1_nama: nextList[0]?.nama || '',
+        penguji1_nip: nextList[0]?.nip || '',
+        penguji2_nama: nextList[1]?.nama || '',
+        penguji2_nip: nextList[1]?.nip || ''
+      };
+    });
+  };
+
+  const handleAddExaminer = () => {
+    setFormData(prev => {
+      const currentList = Array.isArray(prev.penguji_list) && prev.penguji_list.length > 0
+        ? prev.penguji_list
+        : [{ nip: '', nama: '' }];
+      return {
+        ...prev,
+        penguji_list: [...currentList, { nip: '', nama: '' }]
+      };
+    });
+  };
+
+  const handleRemoveExaminer = (index) => {
+    setFormData(prev => {
+      const currentList = Array.isArray(prev.penguji_list) ? [...prev.penguji_list] : [{ nip: '', nama: '' }];
+      if (currentList.length <= 1) {
+        return {
+          ...prev,
+          penguji_list: [{ nip: '', nama: '' }],
+          penguji1_nama: '',
+          penguji1_nip: '',
+          penguji2_nama: '',
+          penguji2_nip: ''
+        };
+      }
+      const nextList = currentList.filter((_, idx) => idx !== index);
+      return {
+        ...prev,
+        penguji_list: nextList,
+        penguji1_nama: nextList[0]?.nama || '',
+        penguji1_nip: nextList[0]?.nip || '',
+        penguji2_nama: nextList[1]?.nama || '',
+        penguji2_nip: nextList[1]?.nip || ''
+      };
+    });
   };
 
   const sendDefenseScheduleEmail = async (schedulePayload, isUpdate = false) => {
@@ -254,6 +410,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     try {
       setIsSendingEmail(true);
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+      const committee = resolveDefenseCommittee(schedulePayload);
       const response = await fetch('/api/defense-schedules/send-email', {
         method: 'POST',
         headers: {
@@ -272,10 +429,13 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
           waktu_mulai: schedulePayload.waktu_mulai,
           waktu_selesai: schedulePayload.waktu_selesai,
           ruangan: schedulePayload.ruangan,
-          ketua_penguji_nama: schedulePayload.ketua_penguji_nama,
-          sekretaris_nama: schedulePayload.sekretaris_nama,
-          penguji1_nama: schedulePayload.penguji1_nama,
-          penguji2_nama: schedulePayload.penguji2_nama,
+          pembimbing1_nama: committee.pembimbing1.nama,
+          pembimbing2_nama: committee.pembimbing2.nama,
+          ketua_penguji_nama: committee.ketua.nama,
+          sekretaris_nama: committee.pembimbing1.nama,
+          penguji1_nama: committee.examiners[0]?.nama || '',
+          penguji2_nama: committee.examiners[1]?.nama || '',
+          penguji_list: committee.examiners.map(e => e.nama).filter(Boolean),
           catatan: schedulePayload.catatan,
           link_berkas: schedulePayload.link_berkas,
           is_update: isUpdate,
@@ -339,12 +499,35 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       return;
     }
 
+    const activeExaminers = (formData.penguji_list || [])
+      .map((ex) => ({
+        nip: String(ex?.nip || '').trim(),
+        nama: String(ex?.nama || '').trim()
+      }))
+      .filter((ex) => Boolean(ex.nip || ex.nama));
+
     // Validasi duplikasi dosen dalam susunan dewan penguji pada satu sesi sidang
     const committeeList = [
-      { role: 'Ketua Penguji', key: (formData.ketua_penguji_nip || formData.ketua_penguji_nama || '').trim().toLowerCase(), label: formData.ketua_penguji_nama },
-      { role: 'Sekretaris', key: (formData.sekretaris_nip || formData.sekretaris_nama || '').trim().toLowerCase(), label: formData.sekretaris_nama },
-      { role: 'Penguji 1', key: (formData.penguji1_nip || formData.penguji1_nama || '').trim().toLowerCase(), label: formData.penguji1_nama },
-      { role: 'Penguji 2', key: (formData.penguji2_nip || formData.penguji2_nama || '').trim().toLowerCase(), label: formData.penguji2_nama },
+      {
+        role: 'Dosen Pembimbing 1',
+        key: (formData.pembimbing1_nip || formData.pembimbing1_nama || formData.sekretaris_nip || formData.sekretaris_nama || '').trim().toLowerCase(),
+        label: formData.pembimbing1_nama || formData.sekretaris_nama
+      },
+      {
+        role: 'Dosen Pembimbing 2',
+        key: (formData.pembimbing2_nip || formData.pembimbing2_nama || '').trim().toLowerCase(),
+        label: formData.pembimbing2_nama
+      },
+      {
+        role: 'Ketua Penguji',
+        key: (formData.ketua_penguji_nip || formData.ketua_penguji_nama || '').trim().toLowerCase(),
+        label: formData.ketua_penguji_nama
+      },
+      ...activeExaminers.map((ex, idx) => ({
+        role: activeExaminers.length > 1 ? `Penguji ${idx + 1}` : 'Penguji',
+        key: (ex.nip || ex.nama || '').trim().toLowerCase(),
+        label: ex.nama
+      }))
     ].filter((item) => Boolean(item.key));
 
     const seenExaminers = new Map();
@@ -382,6 +565,17 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     const payload = {
       ...formData,
       mhs_email: trimmedEmail,
+      pembimbing1_nama: formData.pembimbing1_nama || formData.sekretaris_nama || '',
+      pembimbing1_nip: formData.pembimbing1_nip || formData.sekretaris_nip || '',
+      pembimbing2_nama: formData.pembimbing2_nama || '',
+      pembimbing2_nip: formData.pembimbing2_nip || '',
+      sekretaris_nama: formData.pembimbing1_nama || formData.sekretaris_nama || '',
+      sekretaris_nip: formData.pembimbing1_nip || formData.sekretaris_nip || '',
+      penguji_list: activeExaminers,
+      penguji1_nama: activeExaminers[0]?.nama || '',
+      penguji1_nip: activeExaminers[0]?.nip || '',
+      penguji2_nama: activeExaminers[1]?.nama || '',
+      penguji2_nip: activeExaminers[1]?.nip || '',
       status: targetStatus
     };
 
@@ -601,18 +795,21 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
           const ketua = resolveAdvisorInput(r['ketua_penguji'] || r['ketua'] || r['ketua_penguji_nama'] || r['ketua_penguji_nip']);
 
-          const rawSekr = r['sekretaris_dospem_1'] || r['sekretaris'] || r['sekretaris_penguji'] || r['dospem_1'] || r['pembimbing_1'] || '';
+          const rawSekr = r['dosen_pembimbing_1'] || r['pembimbing_1'] || r['dospem_1'] || r['sekretaris_dospem_1'] || r['sekretaris'] || r['sekretaris_penguji'] || '';
           const sekrFromExcel = resolveAdvisorInput(rawSekr);
           const sekrFallback = resolveAdvisorInput(assignment?.dospem1_nip || std?.pembimbing_1_nip || assignment?.dospem1_nama || std?.pembimbing_1_nama || std?.pembimbing_1);
-          const sekretaris = sekrFromExcel.nama ? sekrFromExcel : sekrFallback;
+          const pembimbing1 = sekrFromExcel.nama ? sekrFromExcel : sekrFallback;
 
-          const rawP1 = r['penguji_1_dospem_2'] || r['penguji_1'] || r['anggota_penguji_1'] || r['dospem_2'] || r['pembimbing_2'] || '';
-          const p1FromExcel = resolveAdvisorInput(rawP1);
-          const p1Fallback = resolveAdvisorInput(assignment?.dospem2_nip || std?.pembimbing_2_nip || assignment?.dospem2_nama || std?.pembimbing_2_nama || std?.pembimbing_2);
-          const penguji1 = p1FromExcel.nama ? p1FromExcel : p1Fallback;
+          const rawDospem2 = r['dosen_pembimbing_2'] || r['pembimbing_2'] || r['dospem_2'] || r['penguji_1_dospem_2'] || '';
+          const dospem2FromExcel = resolveAdvisorInput(rawDospem2);
+          const dospem2Fallback = resolveAdvisorInput(assignment?.dospem2_nip || std?.pembimbing_2_nip || assignment?.dospem2_nama || std?.pembimbing_2_nama || std?.pembimbing_2);
+          const pembimbing2 = dospem2FromExcel.nama ? dospem2FromExcel : dospem2Fallback;
 
-          const rawP2 = r['penguji_2_tamu'] || r['penguji_2'] || r['anggota_penguji_2'] || r['penguji_tamu'] || '';
-          const penguji2 = resolveAdvisorInput(rawP2);
+          const examinerCandidates = [
+            resolveAdvisorInput(r['penguji'] || r['penguji_1'] || r['anggota_penguji_1'] || ''),
+            resolveAdvisorInput(r['penguji_2_tamu'] || r['penguji_2'] || r['anggota_penguji_2'] || r['penguji_tamu'] || ''),
+            resolveAdvisorInput(r['penguji_3'] || r['anggota_penguji_3'] || '')
+          ].filter(ex => Boolean(ex.nama));
 
           // Cek apakah sudah ada jadwal diajukan / jenis sidang sama untuk mahasiswa ini
           const existingSchedule = (defenseSchedules || []).find(sch => {
@@ -638,9 +835,12 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
           // Validasi dosen rangkap dalam satu sesi
           const committee = [
             { role: 'Ketua', key: (ketua.nip || ketua.nama || '').trim().toLowerCase() },
-            { role: 'Sekretaris', key: (sekretaris.nip || sekretaris.nama || '').trim().toLowerCase() },
-            { role: 'Penguji 1', key: (penguji1.nip || penguji1.nama || '').trim().toLowerCase() },
-            { role: 'Penguji 2', key: (penguji2.nip || penguji2.nama || '').trim().toLowerCase() }
+            { role: 'Dospem 1', key: (pembimbing1.nip || pembimbing1.nama || '').trim().toLowerCase() },
+            { role: 'Dospem 2', key: (pembimbing2.nip || pembimbing2.nama || '').trim().toLowerCase() },
+            ...examinerCandidates.map((ex, i) => ({
+              role: `Penguji ${i + 1}`,
+              key: (ex.nip || ex.nama || '').trim().toLowerCase()
+            }))
           ].filter(item => Boolean(item.key));
           const seen = new Set();
           for (const member of committee) {
@@ -682,14 +882,19 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
             waktu_mulai,
             waktu_selesai,
             ruangan,
+            pembimbing1_nama: pembimbing1.nama,
+            pembimbing1_nip: pembimbing1.nip,
+            pembimbing2_nama: pembimbing2.nama,
+            pembimbing2_nip: pembimbing2.nip,
             ketua_penguji_nama: ketua.nama,
             ketua_penguji_nip: ketua.nip,
-            sekretaris_nama: sekretaris.nama,
-            sekretaris_nip: sekretaris.nip,
-            penguji1_nama: penguji1.nama,
-            penguji1_nip: penguji1.nip,
-            penguji2_nama: penguji2.nama,
-            penguji2_nip: penguji2.nip,
+            sekretaris_nama: pembimbing1.nama,
+            sekretaris_nip: pembimbing1.nip,
+            penguji1_nama: examinerCandidates[0]?.nama || '',
+            penguji1_nip: examinerCandidates[0]?.nip || '',
+            penguji2_nama: examinerCandidates[1]?.nama || '',
+            penguji2_nip: examinerCandidates[1]?.nip || '',
+            penguji_list: examinerCandidates,
             status: 'dijadwalkan',
             catatan: '',
             link_berkas
@@ -781,11 +986,16 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   // Filtered schedules
   const filteredSchedules = useMemo(() => {
     return (defenseSchedules || []).filter(sch => {
+      const committee = resolveDefenseCommittee(sch);
+      const examinerText = committee.examiners.map(e => e.nama).join(' ');
       const matchText = (
         (sch.mhs_nama || '') + ' ' +
         (sch.mhs_nim || '') + ' ' +
         (sch.judul || '') + ' ' +
-        (sch.ketua_penguji_nama || '') + ' ' +
+        committee.pembimbing1.nama + ' ' +
+        committee.pembimbing2.nama + ' ' +
+        committee.ketua.nama + ' ' +
+        examinerText + ' ' +
         (sch.ruangan || '')
       ).toLowerCase();
 
@@ -889,10 +1099,10 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                   <Users className="w-5 h-5 text-indigo-600" />
                   <span>1. Identitas Mahasiswa &amp; Tugas Akhir</span>
                 </div>
-                {editingSchedule && (
+                {isStudentIdentityLocked && (
                   <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold">
                     <Lock className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Identitas Mahasiswa Terkunci (Tetap)</span>
+                    <span>Data Mahasiswa Terkunci (Read-Only)</span>
                   </span>
                 )}
               </div>
@@ -904,6 +1114,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                     Pilih Mahasiswa Siap Sidang (Auto-fill data mahasiswa, judul &amp; pembimbing)
                   </label>
                   <select
+                    value={selectedStudentNim}
                     onChange={(e) => handleStudentSelect(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
                   >
@@ -928,18 +1139,18 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
                     <span>NIM Mahasiswa <span className="text-rose-500">*</span></span>
-                    {editingSchedule && <span className="text-[10px] text-slate-400 font-normal">Terkunci</span>}
+                    {isStudentIdentityLocked && <span className="text-[10px] text-slate-400 font-normal">Read-Only</span>}
                   </label>
                   <input
                     type="text"
                     required
-                    readOnly={!!editingSchedule}
-                    tabIndex={editingSchedule ? -1 : 0}
+                    readOnly={isStudentIdentityLocked}
+                    tabIndex={isStudentIdentityLocked ? -1 : 0}
                     value={formData.mhs_nim}
-                    onChange={(e) => !editingSchedule && setFormData({ ...formData, mhs_nim: e.target.value.replace(/\D/g, '') })}
+                    onChange={(e) => !isStudentIdentityLocked && setFormData({ ...formData, mhs_nim: e.target.value.replace(/\D/g, '') })}
                     placeholder="Contoh: 09031182328001"
                     className={`w-full px-4 py-2.5 rounded-xl border font-mono font-semibold text-xs outline-none transition-all ${
-                      editingSchedule
+                      isStudentIdentityLocked
                         ? 'bg-slate-100/80 border-slate-200 text-slate-600 cursor-not-allowed select-none'
                         : 'border-slate-300 focus:border-indigo-600 text-slate-900 bg-white'
                     }`}
@@ -949,18 +1160,18 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
                     <span>Nama Mahasiswa <span className="text-rose-500">*</span></span>
-                    {editingSchedule && <span className="text-[10px] text-slate-400 font-normal">Terkunci</span>}
+                    {isStudentIdentityLocked && <span className="text-[10px] text-slate-400 font-normal">Read-Only</span>}
                   </label>
                   <input
                     type="text"
                     required
-                    readOnly={!!editingSchedule}
-                    tabIndex={editingSchedule ? -1 : 0}
+                    readOnly={isStudentIdentityLocked}
+                    tabIndex={isStudentIdentityLocked ? -1 : 0}
                     value={formData.mhs_nama}
-                    onChange={(e) => !editingSchedule && setFormData({ ...formData, mhs_nama: e.target.value })}
+                    onChange={(e) => !isStudentIdentityLocked && setFormData({ ...formData, mhs_nama: e.target.value })}
                     placeholder="Nama lengkap mahasiswa"
                     className={`w-full px-4 py-2.5 rounded-xl border font-medium text-xs outline-none transition-all ${
-                      editingSchedule
+                      isStudentIdentityLocked
                         ? 'bg-slate-100/80 border-slate-200 text-slate-600 cursor-not-allowed select-none'
                         : 'border-slate-300 focus:border-indigo-600 text-slate-900 bg-white'
                     }`}
@@ -974,35 +1185,44 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                     <Mail className="w-3.5 h-3.5 text-indigo-600" />
                     <span>Email Aktif Mahasiswa (Tujuan Notifikasi Jadwal Sidang) <span className="text-rose-500">*</span></span>
                   </span>
+                  {isEmailLocked && <span className="text-[10px] text-slate-400 font-normal">Read-Only</span>}
                 </label>
                 <input
                   type="email"
                   required
+                  readOnly={isEmailLocked}
+                  tabIndex={isEmailLocked ? -1 : 0}
                   value={formData.mhs_email}
-                  onChange={(e) => setFormData({ ...formData, mhs_email: e.target.value })}
+                  onChange={(e) => !isEmailLocked && setFormData({ ...formData, mhs_email: e.target.value })}
                   placeholder="Contoh: mahasiswa@gmail.com (otomatis terisi jika mahasiswa sudah verifikasi email)"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 text-slate-900 bg-white font-medium text-xs outline-none transition-all"
+                  className={`w-full px-4 py-2.5 rounded-xl border font-medium text-xs outline-none transition-all ${
+                    isEmailLocked
+                      ? 'bg-slate-100/80 border-slate-200 text-slate-600 cursor-not-allowed select-none'
+                      : 'border-slate-300 focus:border-indigo-600 text-slate-900 bg-white'
+                  }`}
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  Undangan jadwal sidang akan otomatis dikirim ke email ini saat disimpan. Hindari domain <span className="font-semibold text-amber-700">@student.unsri.ac.id</span>.
+                  {isStudentIdentityLocked && !isEmailLocked
+                    ? 'Email aktif mahasiswa belum terdaftar di sistem. Isi email aktif mahasiswa untuk mengirim undangan sidang.'
+                    : <>Undangan jadwal sidang akan otomatis dikirim ke email ini saat disimpan. Hindari domain <span className="font-semibold text-amber-700">@student.unsri.ac.id</span>.</>}
                 </p>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
                   <span>Judul Tugas Akhir <span className="text-rose-500">*</span></span>
-                  {editingSchedule && <span className="text-[10px] text-slate-400 font-normal">Terkunci</span>}
+                  {isStudentIdentityLocked && <span className="text-[10px] text-slate-400 font-normal">Read-Only</span>}
                 </label>
                 <textarea
                   rows={2}
                   required
-                  readOnly={!!editingSchedule}
-                  tabIndex={editingSchedule ? -1 : 0}
+                  readOnly={isStudentIdentityLocked}
+                  tabIndex={isStudentIdentityLocked ? -1 : 0}
                   value={formData.judul}
-                  onChange={(e) => !editingSchedule && setFormData({ ...formData, judul: e.target.value })}
+                  onChange={(e) => !isStudentIdentityLocked && setFormData({ ...formData, judul: e.target.value })}
                   placeholder="Masukkan judul tugas akhir lengkap..."
                   className={`w-full px-4 py-2.5 rounded-xl border font-medium text-xs outline-none transition-all leading-relaxed ${
-                    editingSchedule
+                    isStudentIdentityLocked
                       ? 'bg-slate-100/80 border-slate-200 text-slate-600 cursor-not-allowed select-none resize-none'
                       : 'border-slate-300 focus:border-indigo-600 text-slate-900 bg-white'
                   }`}
@@ -1112,115 +1332,198 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
             </div>
 
             {/* Bagian 3: Susunan Tim Dewan Penguji */}
-            <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
-              <div className="flex items-center space-x-2 text-slate-900 font-bold text-sm border-b border-slate-100 pb-3">
-                <UserCheck className="w-5 h-5 text-indigo-600" />
-                <span>3. Susunan Tim Dewan Penguji</span>
+            <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-2xs space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-slate-900 font-bold text-sm border-b border-slate-100 pb-3">
+                <div className="flex items-center space-x-2">
+                  <UserCheck className="w-5 h-5 text-indigo-600" />
+                  <span>3. Susunan Tim Dewan Penguji</span>
+                </div>
+                {(isPembimbing1Locked || isPembimbing2Locked) && (
+                  <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold">
+                    <Lock className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Pembimbing Auto-load &amp; Terkunci</span>
+                  </span>
+                )}
               </div>
 
+              {/* Dosen Pembimbing 1 & 2 (Urutan pertama, auto-load dari mahasiswa) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Ketua Penguji */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Ketua Penguji <span className="text-rose-500">*</span>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                    <span>Dosen Pembimbing 1</span>
+                    {isPembimbing1Locked && <span className="text-[10px] text-slate-400 font-normal">Read-Only</span>}
                   </label>
-                  <select
-                    value={formData.ketua_penguji_nip}
-                    onChange={(e) => {
-                      const adv = (advisors || []).find(a => a.nip === e.target.value);
-                      setFormData({
-                        ...formData,
-                        ketua_penguji_nip: e.target.value,
-                        ketua_penguji_nama: adv ? adv.nama : ''
-                      });
-                    }}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
-                  >
-                    <option value="">-- Pilih Ketua Penguji --</option>
-                    {(advisors || []).map(a => (
-                      <option key={a.id} value={a.nip}>
-                        {a.nama}
-                      </option>
-                    ))}
-                  </select>
+                  {isPembimbing1Locked ? (
+                    <input
+                      type="text"
+                      readOnly
+                      tabIndex={-1}
+                      value={formData.pembimbing1_nama || '-'}
+                      className="w-full px-4 py-2.5 rounded-xl border bg-slate-100/80 border-slate-200 text-slate-600 font-medium text-xs cursor-not-allowed select-none outline-none"
+                    />
+                  ) : (
+                    <select
+                      value={formData.pembimbing1_nip}
+                      onChange={(e) => {
+                        const adv = (advisors || []).find(a => String(a.nip || '').trim() === String(e.target.value || '').trim());
+                        setFormData({
+                          ...formData,
+                          pembimbing1_nip: e.target.value,
+                          pembimbing1_nama: adv ? adv.nama : '',
+                          sekretaris_nip: e.target.value,
+                          sekretaris_nama: adv ? adv.nama : ''
+                        });
+                      }}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
+                    >
+                      <option value="">-- Pilih Dosen Pembimbing 1 --</option>
+                      {(advisors || []).map(a => (
+                        <option key={a.id} value={a.nip}>
+                          {a.nama}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
-                {/* Sekretaris Penguji (Dospem 1) */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Sekretaris Penguji (Dospem 1)
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                    <span>Dosen Pembimbing 2</span>
+                    {isPembimbing2Locked && <span className="text-[10px] text-slate-400 font-normal">Read-Only</span>}
                   </label>
-                  <select
-                    value={formData.sekretaris_nip}
-                    onChange={(e) => {
-                      const adv = (advisors || []).find(a => a.nip === e.target.value);
-                      setFormData({
-                        ...formData,
-                        sekretaris_nip: e.target.value,
-                        sekretaris_nama: adv ? adv.nama : ''
-                      });
-                    }}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
-                  >
-                    <option value="">-- Pilih Sekretaris (Dospem 1) --</option>
-                    {(advisors || []).map(a => (
-                      <option key={a.id} value={a.nip}>
-                        {a.nama}
+                  {isPembimbing2Locked ? (
+                    <input
+                      type="text"
+                      readOnly
+                      tabIndex={-1}
+                      value={formData.pembimbing2_nama || '-'}
+                      className="w-full px-4 py-2.5 rounded-xl border bg-slate-100/80 border-slate-200 text-slate-600 font-medium text-xs cursor-not-allowed select-none outline-none"
+                    />
+                  ) : (
+                    <select
+                      value={formData.pembimbing2_nip}
+                      onChange={(e) => {
+                        const adv = (advisors || []).find(a => String(a.nip || '').trim() === String(e.target.value || '').trim());
+                        setFormData({
+                          ...formData,
+                          pembimbing2_nip: e.target.value,
+                          pembimbing2_nama: adv ? adv.nama : ''
+                        });
+                      }}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
+                    >
+                      <option value="">-- Pilih Dosen Pembimbing 2 --</option>
+                      {(advisors || []).map(a => (
+                        <option key={a.id} value={a.nip}>
+                          {a.nama}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </div>
+
+              {/* Ketua Penguji */}
+              <div className="pt-2 border-t border-slate-100">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Ketua Penguji <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={formData.ketua_penguji_nip}
+                  onChange={(e) => {
+                    const adv = (advisors || []).find(a => String(a.nip || '').trim() === String(e.target.value || '').trim());
+                    setFormData({
+                      ...formData,
+                      ketua_penguji_nip: e.target.value,
+                      ketua_penguji_nama: adv ? adv.nama : ''
+                    });
+                  }}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
+                >
+                  <option value="">-- Pilih Ketua Penguji --</option>
+                  {formData.ketua_penguji_nama &&
+                    !(advisors || []).some(a => String(a.nip || '').trim() === String(formData.ketua_penguji_nip || '').trim()) && (
+                      <option value={formData.ketua_penguji_nip || formData.ketua_penguji_nama}>
+                        {formData.ketua_penguji_nama}
                       </option>
-                    ))}
-                  </select>
+                    )}
+                  {(advisors || []).map(a => (
+                    <option key={a.id} value={a.nip}>
+                      {a.nama}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Daftar Penguji (Dinamis: bisa 1 atau lebih dengan tombol + Tambah Penguji) */}
+              <div className="pt-2 border-t border-slate-100 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold text-slate-800">Penguji</span>
+                    <p className="text-[11px] text-slate-500">
+                      Tambahkan penguji jika pada jadwal sidang terdapat lebih dari satu penguji.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddExaminer}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-colors cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah Penguji</span>
+                  </button>
                 </div>
 
-                {/* Penguji 1 (Dospem 2) */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Anggota Penguji 1 (Dospem 2)
-                  </label>
-                  <select
-                    value={formData.penguji1_nip}
-                    onChange={(e) => {
-                      const adv = (advisors || []).find(a => a.nip === e.target.value);
-                      setFormData({
-                        ...formData,
-                        penguji1_nip: e.target.value,
-                        penguji1_nama: adv ? adv.nama : ''
-                      });
-                    }}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
-                  >
-                    <option value="">-- Pilih Penguji 1 --</option>
-                    {(advisors || []).map(a => (
-                      <option key={a.id} value={a.nip}>
-                        {a.nama}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {(Array.isArray(formData.penguji_list) && formData.penguji_list.length > 0
+                    ? formData.penguji_list
+                    : [{ nip: '', nama: '' }]
+                  ).map((examiner, idx, arr) => {
+                    const selectedVal = examiner.nip || '';
+                    const missingInList = Boolean(
+                      examiner.nama &&
+                        !(advisors || []).some(a => String(a.nip || '').trim() === String(selectedVal).trim())
+                    );
+                    const slotLabel = arr.length > 1 ? `Penguji ${idx + 1}` : 'Penguji';
 
-                {/* Penguji 2 */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Anggota Penguji 2 / Tamu
-                  </label>
-                  <select
-                    value={formData.penguji2_nip}
-                    onChange={(e) => {
-                      const adv = (advisors || []).find(a => a.nip === e.target.value);
-                      setFormData({
-                        ...formData,
-                        penguji2_nip: e.target.value,
-                        penguji2_nama: adv ? adv.nama : ''
-                      });
-                    }}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
-                  >
-                    <option value="">-- Pilih Penguji 2 --</option>
-                    {(advisors || []).map(a => (
-                      <option key={a.id} value={a.nip}>
-                        {a.nama}
-                      </option>
-                    ))}
-                  </select>
+                    return (
+                      <div key={idx} className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="block text-xs font-bold text-slate-700">
+                            {slotLabel}
+                          </label>
+                          {arr.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveExaminer(idx)}
+                              title={`Hapus ${slotLabel}`}
+                              className="inline-flex items-center space-x-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Hapus</span>
+                            </button>
+                          )}
+                        </div>
+                        <select
+                          value={missingInList ? (examiner.nip || examiner.nama) : selectedVal}
+                          onChange={(e) => handleExaminerChange(idx, e.target.value)}
+                          className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 bg-white font-medium text-xs outline-none transition-all cursor-pointer"
+                        >
+                          <option value="">-- Pilih {slotLabel} --</option>
+                          {missingInList && (
+                            <option value={examiner.nip || examiner.nama}>
+                              {examiner.nama}
+                            </option>
+                          )}
+                          {(advisors || []).map(a => (
+                            <option key={a.id} value={a.nip}>
+                              {a.nama}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1368,32 +1671,46 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
               <div className="space-y-2 pt-2">
                 <div className="font-bold text-slate-900">Susunan Tim Dewan Penguji:</div>
                 <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
-                      <tr>
-                        <th className="py-2.5 px-4">Jabatan Tim Penguji</th>
-                        <th className="py-2.5 px-4">Nama Lengkap Dosen</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 font-medium">
-                      <tr>
-                        <td className="py-2.5 px-4 font-semibold text-slate-600">Ketua Penguji</td>
-                        <td className="py-2.5 px-4 font-bold text-slate-900">{selectedSchedule.ketua_penguji_nama || '-'}</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 px-4 font-semibold text-slate-600">Sekretaris Penguji (Dospem 1)</td>
-                        <td className="py-2.5 px-4 text-slate-800">{selectedSchedule.sekretaris_nama || '-'}</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 px-4 font-semibold text-slate-600">Anggota Penguji 1 (Dospem 2)</td>
-                        <td className="py-2.5 px-4 text-slate-800">{selectedSchedule.penguji1_nama || '-'}</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 px-4 font-semibold text-slate-600">Anggota Penguji 2</td>
-                        <td className="py-2.5 px-4 text-slate-800">{selectedSchedule.penguji2_nama || '-'}</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  {(() => {
+                    const { adv1, adv2 } = resolveStudentAdvisors(selectedSchedule.mhs_nim);
+                    const detailCommittee = resolveDefenseCommittee(selectedSchedule, { dospem1: adv1, dospem2: adv2 });
+                    const examinerRows = detailCommittee.examiners.length > 0
+                      ? detailCommittee.examiners
+                      : [{ nama: '-' }];
+
+                    return (
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                          <tr>
+                            <th className="py-2.5 px-4">Jabatan Tim Penguji</th>
+                            <th className="py-2.5 px-4">Nama Lengkap Dosen</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 font-medium">
+                          <tr>
+                            <td className="py-2.5 px-4 font-semibold text-slate-600">Dosen Pembimbing 1</td>
+                            <td className="py-2.5 px-4 text-slate-800">{detailCommittee.pembimbing1.nama || '-'}</td>
+                          </tr>
+                          <tr>
+                            <td className="py-2.5 px-4 font-semibold text-slate-600">Dosen Pembimbing 2</td>
+                            <td className="py-2.5 px-4 text-slate-800">{detailCommittee.pembimbing2.nama || '-'}</td>
+                          </tr>
+                          <tr>
+                            <td className="py-2.5 px-4 font-semibold text-slate-600">Ketua Penguji</td>
+                            <td className="py-2.5 px-4 font-bold text-slate-900">{detailCommittee.ketua.nama || '-'}</td>
+                          </tr>
+                          {examinerRows.map((ex, idx) => (
+                            <tr key={idx}>
+                              <td className="py-2.5 px-4 font-semibold text-slate-600">
+                                {examinerRows.length > 1 ? `Penguji ${idx + 1}` : 'Penguji'}
+                              </td>
+                              <td className="py-2.5 px-4 text-slate-800">{ex.nama || '-'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -1633,39 +1950,57 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
 
                         {/* Dewan Penguji */}
                         <td className="py-3 px-3 align-top">
-                          {isDiajukan && !sch.ketua_penguji_nama ? (
-                            <div className="space-y-0.5 text-[11px]">
-                              <div className="text-amber-700 font-bold text-[10px] uppercase tracking-wide">
-                                Perlu Atur Penguji
-                              </div>
-                              {sch.sekretaris_nama && (
-                                <div className="text-slate-500 text-[10px] truncate max-w-[180px]">
-                                  <span className="font-bold text-slate-400">Dospem 1: </span>{sch.sekretaris_nama}
+                          {(() => {
+                            const { adv1, adv2 } = resolveStudentAdvisors(sch.mhs_nim);
+                            const rowCommittee = resolveDefenseCommittee(sch, { dospem1: adv1, dospem2: adv2 });
+
+                            if (isDiajukan && !rowCommittee.ketua.nama) {
+                              return (
+                                <div className="space-y-0.5 text-[11px]">
+                                  <div className="text-amber-700 font-bold text-[10px] uppercase tracking-wide">
+                                    Perlu Atur Penguji
+                                  </div>
+                                  {rowCommittee.pembimbing1.nama && (
+                                    <div className="text-slate-500 text-[10px] truncate max-w-[180px]" title={rowCommittee.pembimbing1.nama}>
+                                      <span className="font-bold text-slate-400">Dospem 1: </span>{rowCommittee.pembimbing1.nama}
+                                    </div>
+                                  )}
+                                  {rowCommittee.pembimbing2.nama && (
+                                    <div className="text-slate-500 text-[10px] truncate max-w-[180px]" title={rowCommittee.pembimbing2.nama}>
+                                      <span className="font-bold text-slate-400">Dospem 2: </span>{rowCommittee.pembimbing2.nama}
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-                              {sch.penguji1_nama && (
-                                <div className="text-slate-500 text-[10px] truncate max-w-[180px]">
-                                  <span className="font-bold text-slate-400">Dospem 2: </span>{sch.penguji1_nama}
+                              );
+                            }
+
+                            return (
+                              <div className="space-y-0.5 text-[11px]">
+                                {rowCommittee.pembimbing1.nama && (
+                                  <div className="text-slate-600 text-[10px] truncate max-w-[180px]" title={rowCommittee.pembimbing1.nama}>
+                                    <span className="font-bold text-slate-400">Dospem 1: </span>{rowCommittee.pembimbing1.nama}
+                                  </div>
+                                )}
+                                {rowCommittee.pembimbing2.nama && (
+                                  <div className="text-slate-600 text-[10px] truncate max-w-[180px]" title={rowCommittee.pembimbing2.nama}>
+                                    <span className="font-bold text-slate-400">Dospem 2: </span>{rowCommittee.pembimbing2.nama}
+                                  </div>
+                                )}
+                                <div className="text-slate-800 truncate max-w-[180px]" title={rowCommittee.ketua.nama}>
+                                  <span className="font-bold text-slate-500 text-[10px]">Ketua: </span>
+                                  <span className="font-medium">{rowCommittee.ketua.nama || '-'}</span>
                                 </div>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="space-y-0.5 text-[11px]">
-                              <div className="text-slate-800">
-                                <span className="font-bold text-slate-500 text-[10px]">Ketua: </span>
-                                <span className="font-medium">{sch.ketua_penguji_nama || '-'}</span>
+                                {rowCommittee.examiners.map((ex, exIdx) => (
+                                  <div key={exIdx} className="text-slate-500 text-[10px] truncate max-w-[180px]" title={ex.nama}>
+                                    <span className="font-bold text-slate-400">
+                                      {rowCommittee.examiners.length > 1 ? `Penguji ${exIdx + 1}: ` : 'Penguji: '}
+                                    </span>
+                                    {ex.nama}
+                                  </div>
+                                ))}
                               </div>
-                              <div className="text-slate-600 text-[10.5px]">
-                                <span className="font-bold text-slate-400 text-[10px]">Sekr: </span>
-                                <span>{sch.sekretaris_nama || '-'}</span>
-                              </div>
-                              {sch.penguji1_nama && (
-                                <div className="text-slate-500 text-[10px] truncate max-w-[180px]" title={sch.penguji1_nama}>
-                                  <span className="font-bold text-slate-400">P1: </span>{sch.penguji1_nama}
-                                </div>
-                              )}
-                            </div>
-                          )}
+                            );
+                          })()}
                         </td>
 
                         {/* Aksi */}
@@ -1909,16 +2244,21 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                                 </div>
                               </td>
                               <td className="py-2 px-3 align-top text-[10.5px] text-slate-700 space-y-0.5">
+                                {row.pembimbing1_nama && (
+                                  <div><span className="font-bold text-slate-500">Dospem 1:</span> {row.pembimbing1_nama}</div>
+                                )}
+                                {row.pembimbing2_nama && (
+                                  <div><span className="font-bold text-slate-500">Dospem 2:</span> {row.pembimbing2_nama}</div>
+                                )}
                                 <div><span className="font-bold text-slate-500">Ketua:</span> {row.ketua_penguji_nama || '-'}</div>
-                                {row.sekretaris_nama && (
-                                  <div><span className="font-bold text-slate-500">Sekr:</span> {row.sekretaris_nama}</div>
-                                )}
-                                {row.penguji1_nama && (
-                                  <div><span className="font-bold text-slate-500">P1:</span> {row.penguji1_nama}</div>
-                                )}
-                                {row.penguji2_nama && (
-                                  <div><span className="font-bold text-slate-500">P2:</span> {row.penguji2_nama}</div>
-                                )}
+                                {(row.penguji_list || []).map((ex, exIdx) => (
+                                  <div key={exIdx}>
+                                    <span className="font-bold text-slate-500">
+                                      {(row.penguji_list || []).length > 1 ? `Penguji ${exIdx + 1}:` : 'Penguji:'}
+                                    </span>{' '}
+                                    {ex.nama}
+                                  </div>
+                                ))}
                               </td>
                             </tr>
                           );

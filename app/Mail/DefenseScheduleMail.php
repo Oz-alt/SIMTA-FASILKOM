@@ -15,6 +15,8 @@ class DefenseScheduleMail extends Mailable
 
     /**
      * Create a new message instance.
+     *
+     * @param  array<int, string>  $pengujiList
      */
     public function __construct(
         public string $mhsNama,
@@ -33,6 +35,9 @@ class DefenseScheduleMail extends Mailable
         public string $catatan = '',
         public string $linkBerkas = '',
         public bool $isUpdate = false,
+        public string $pembimbing1 = '',
+        public string $pembimbing2 = '',
+        public array $pengujiList = [],
     ) {}
 
     /**
@@ -68,6 +73,9 @@ class DefenseScheduleMail extends Mailable
                 'sekretaris' => $this->sekretaris,
                 'penguji1' => $this->penguji1,
                 'penguji2' => $this->penguji2,
+                'pembimbing1' => $this->pembimbing1,
+                'pembimbing2' => $this->pembimbing2,
+                'pengujiList' => $this->pengujiList,
                 'catatan' => $this->catatan,
                 'linkBerkas' => $this->linkBerkas,
                 'isUpdate' => $this->isUpdate,
@@ -85,4 +93,3 @@ class DefenseScheduleMail extends Mailable
         return [];
     }
 }
-

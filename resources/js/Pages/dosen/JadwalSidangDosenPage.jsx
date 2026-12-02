@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import StudentWhatsAppLink from '../../Components/common/StudentWhatsAppLink.jsx';
 import DosenHeaderBanner from '../../Components/common/DosenHeaderBanner.jsx';
 import { getCurrentAcademicSemester } from '../../lib/academicUtils.js';
+import { resolveDefenseCommittee } from '../../lib/defenseScheduleUtils.js';
 
 export default function JadwalSidangDosenPage() {
   const { defenseSchedules } = useAuth();
@@ -33,16 +34,21 @@ export default function JadwalSidangDosenPage() {
         const mulai = (sch.waktu_mulai || '08:00').replace(':', '.');
         const selesai = (sch.waktu_selesai || '10:00').replace(':', '.');
 
+        const committee = resolveDefenseCommittee(sch);
+        const examinerNames = committee.examiners.map((ex) => ex.nama).filter(Boolean);
+
         const penguji1 =
-          sch.penguji1_nama ||
-          sch.ketua_penguji_nama ||
-          sch.sekretaris_nama ||
+          examinerNames[0] ||
+          committee.ketua.nama ||
+          committee.pembimbing1.nama ||
           'Dr. A. Budi Santoso, S.Kom., M.T.';
 
         const penguji2 =
-          sch.penguji2_nama ||
-          (sch.penguji1_nama && sch.ketua_penguji_nama ? sch.ketua_penguji_nama : '') ||
-          'Siti Nurhaliza, S.Kom., M.Cs.';
+          examinerNames.length > 1
+            ? examinerNames.slice(1).join(', ')
+            : (examinerNames[0] && committee.ketua.nama ? committee.ketua.nama : '') ||
+              committee.pembimbing2.nama ||
+              'Siti Nurhaliza, S.Kom., M.Cs.';
 
         return {
           id: sch.id,

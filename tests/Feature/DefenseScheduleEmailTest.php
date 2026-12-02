@@ -100,4 +100,61 @@ class DefenseScheduleEmailTest extends TestCase
 
         MailConfigValidator::ensureReady(true);
     }
+
+    /**
+     * Ensure defense schedule email includes auto-loaded advisors, ketua penguji, and multiple examiners in order.
+     */
+    public function test_defense_schedule_email_renders_advisors_ketua_and_multiple_examiners(): void
+    {
+        Mail::fake();
+
+        $payload = [
+            'email' => 'zaqilla@gmail.com',
+            'mhs_nama' => 'ZAQILLA SAHIL',
+            'mhs_nim' => '09010282428029',
+            'prodi' => 'D3 Manajemen Informatika',
+            'judul' => 'Perancangan Sistem Informasi',
+            'jenis_sidang' => 'Sidang Akhir',
+            'tanggal' => '2026-12-10',
+            'waktu_mulai' => '09:00',
+            'waktu_selesai' => '10:30',
+            'ruangan' => 'Ruang Sidang MI',
+            'pembimbing1_nama' => 'Dr. Abdiansah, S.Kom., M.Cs.',
+            'pembimbing2_nama' => 'Rusdi Efendi, S.Pd., M.Kom.',
+            'ketua_penguji_nama' => 'Dr. Deris Stiawan, M.T., Ph.D.',
+            'penguji_list' => [
+                'Willy, S.Kom., M.Kom.',
+                'Iin Seprina, M.Kom.',
+            ],
+            'is_update' => false,
+        ];
+
+        $response = $this->postJson('/api/defense-schedules/send-email', $payload);
+
+        $response->assertOk()->assertJson([
+            'success' => true,
+            'status' => 'sent',
+            'email' => 'zaqilla@gmail.com',
+        ]);
+
+        Mail::assertSent(DefenseScheduleMail::class, function (DefenseScheduleMail $mail): bool {
+            $rendered = $mail->render();
+            $dp1Pos = strpos($rendered, 'Dosen Pembimbing 1');
+            $dp2Pos = strpos($rendered, 'Dosen Pembimbing 2');
+            $ketuaPos = strpos($rendered, 'Ketua Penguji');
+            $p1Pos = strpos($rendered, 'Penguji 1');
+            $p2Pos = strpos($rendered, 'Penguji 2');
+
+            return $mail->pembimbing1 === 'Dr. Abdiansah, S.Kom., M.Cs.'
+                && $mail->pembimbing2 === 'Rusdi Efendi, S.Pd., M.Kom.'
+                && $mail->pengujiList === ['Willy, S.Kom., M.Kom.', 'Iin Seprina, M.Kom.']
+                && $dp1Pos !== false
+                && $dp2Pos !== false && $dp2Pos > $dp1Pos
+                && $ketuaPos !== false && $ketuaPos > $dp2Pos
+                && $p1Pos !== false && $p1Pos > $ketuaPos
+                && $p2Pos !== false && $p2Pos > $p1Pos
+                && str_contains($rendered, 'Willy, S.Kom., M.Kom.')
+                && str_contains($rendered, 'Iin Seprina, M.Kom.');
+        });
+    }
 }

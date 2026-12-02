@@ -138,6 +138,96 @@ export const buildDefenseScheduleSignature = (schedule = {}) => {
   ].join('|');
 };
 
+export const normalizeDefenseCommitteeList = (list = []) => {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((item) => {
+      if (typeof item === 'string') {
+        const cleanNama = item.trim();
+        return cleanNama ? { nip: '', nama: cleanNama } : null;
+      }
+      if (!item || typeof item !== 'object') return null;
+      const nip = String(item.nip || '').trim();
+      const nama = String(item.nama || item.name || '').trim();
+      if (!nip && !nama) return null;
+      return { nip, nama };
+    })
+    .filter(Boolean);
+};
+
+/**
+ * Resolves canonical defense committee roles across both legacy schedules
+ * (sekretaris = Dospem 1, penguji1 = Dospem 2, penguji2 = extra examiner)
+ * and structured schedules (pembimbing1, pembimbing2, ketua, penguji_list).
+ */
+export const resolveDefenseCommittee = (schedule = null, fallbackAdvisors = {}) => {
+  const s = schedule && typeof schedule === 'object' ? schedule : {};
+  const fb1 = fallbackAdvisors?.dospem1 || {};
+  const fb2 = fallbackAdvisors?.dospem2 || {};
+
+  const usesStructuredFormat =
+    Array.isArray(s.penguji_list) ||
+    Boolean(String(s.pembimbing1_nama || '').trim()) ||
+    Boolean(String(s.pembimbing2_nama || '').trim());
+
+  const pembimbing1Nama =
+    String(s.pembimbing1_nama || fb1.nama || s.sekretaris_nama || '').trim();
+  const pembimbing1Nip =
+    String(s.pembimbing1_nip || fb1.nip || s.sekretaris_nip || '').trim();
+
+  const pembimbing2Nama = usesStructuredFormat
+    ? String(s.pembimbing2_nama || fb2.nama || '').trim()
+    : String(fb2.nama || s.penguji1_nama || '').trim();
+  const pembimbing2Nip = usesStructuredFormat
+    ? String(s.pembimbing2_nip || fb2.nip || '').trim()
+    : String(fb2.nip || s.penguji1_nip || '').trim();
+
+  const ketuaNama = String(s.ketua_penguji_nama || '').trim();
+  const ketuaNip = String(s.ketua_penguji_nip || '').trim();
+
+  let examiners = normalizeDefenseCommitteeList(s.penguji_list);
+  if (examiners.length === 0) {
+    if (usesStructuredFormat) {
+      if (s.penguji1_nama || s.penguji1_nip) {
+        examiners.push({
+          nip: String(s.penguji1_nip || '').trim(),
+          nama: String(s.penguji1_nama || '').trim(),
+        });
+      }
+      if (s.penguji2_nama || s.penguji2_nip) {
+        examiners.push({
+          nip: String(s.penguji2_nip || '').trim(),
+          nama: String(s.penguji2_nama || '').trim(),
+        });
+      }
+    } else {
+      // Legacy schema stored Dospem 2 inside penguji1_* unless it was distinct from pembimbing2.
+      const p1Nama = String(s.penguji1_nama || '').trim();
+      const p1Nip = String(s.penguji1_nip || '').trim();
+      const p1MatchesDospem2 =
+        Boolean(pembimbing2Nama) &&
+        ((p1Nip && pembimbing2Nip && p1Nip === pembimbing2Nip) ||
+          (p1Nama && p1Nama.toLowerCase() === pembimbing2Nama.toLowerCase()));
+      if ((p1Nama || p1Nip) && !p1MatchesDospem2) {
+        examiners.push({ nip: p1Nip, nama: p1Nama });
+      }
+      if (s.penguji2_nama || s.penguji2_nip) {
+        examiners.push({
+          nip: String(s.penguji2_nip || '').trim(),
+          nama: String(s.penguji2_nama || '').trim(),
+        });
+      }
+    }
+  }
+
+  return {
+    pembimbing1: { nip: pembimbing1Nip, nama: pembimbing1Nama },
+    pembimbing2: { nip: pembimbing2Nip, nama: pembimbing2Nama },
+    ketua: { nip: ketuaNip, nama: ketuaNama },
+    examiners: examiners.filter((ex) => Boolean(ex.nama || ex.nip)),
+  };
+};
+
 /**
  * Builds the canonical student notification payload for a scheduled or updated defense.
  */
@@ -146,6 +236,7 @@ export const buildStudentDefenseNotification = (schedule, isUpdate = false) => {
   const studentNim = String(schedule.mhs_nim || '').trim();
   if (!studentNim) return null;
 
+  const committee = resolveDefenseCommittee(schedule);
   const signature = buildDefenseScheduleSignature(schedule);
   const notifId = `notif-defense-mhs-${schedule.id || studentNim}-${signature}`;
   const dateLabel = formatDefenseScheduleDate(schedule.tanggal);
@@ -168,10 +259,13 @@ export const buildStudentDefenseNotification = (schedule, isUpdate = false) => {
     waktu_mulai: String(schedule.waktu_mulai || '').trim(),
     waktu_selesai: String(schedule.waktu_selesai || '').trim(),
     ruangan: roomLabel,
-    ketua_penguji_nama: schedule.ketua_penguji_nama || '',
-    sekretaris_nama: schedule.sekretaris_nama || '',
-    penguji1_nama: schedule.penguji1_nama || '',
-    penguji2_nama: schedule.penguji2_nama || '',
+    pembimbing1_nama: committee.pembimbing1.nama,
+    pembimbing2_nama: committee.pembimbing2.nama,
+    ketua_penguji_nama: committee.ketua.nama,
+    sekretaris_nama: committee.pembimbing1.nama || schedule.sekretaris_nama || '',
+    penguji1_nama: committee.examiners[0]?.nama || schedule.penguji1_nama || '',
+    penguji2_nama: committee.examiners[1]?.nama || schedule.penguji2_nama || '',
+    penguji_list: committee.examiners,
     catatan: schedule.catatan || '',
     title: isUpdate ? 'Pembaruan Jadwal Sidang TA' : 'Jadwal Sidang TA Ditetapkan!',
     message: `${stageLabel} Anda dijadwalkan pada ${dateLabel} pukul ${timeLabel} di ${roomLabel}.`,

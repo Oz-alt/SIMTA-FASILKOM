@@ -28,9 +28,13 @@ class DefenseScheduleNotificationController extends Controller
             'waktu_selesai' => ['required', 'string', 'max:20'],
             'ruangan' => ['required', 'string', 'max:255'],
             'ketua_penguji_nama' => ['nullable', 'string', 'max:255'],
+            'pembimbing1_nama' => ['nullable', 'string', 'max:255'],
+            'pembimbing2_nama' => ['nullable', 'string', 'max:255'],
             'sekretaris_nama' => ['nullable', 'string', 'max:255'],
             'penguji1_nama' => ['nullable', 'string', 'max:255'],
             'penguji2_nama' => ['nullable', 'string', 'max:255'],
+            'penguji_list' => ['nullable', 'array'],
+            'penguji_list.*' => ['nullable', 'string', 'max:255'],
             'catatan' => ['nullable', 'string', 'max:2000'],
             'link_berkas' => ['nullable', 'string', 'max:1000'],
             'is_update' => ['nullable', 'boolean'],
@@ -50,6 +54,11 @@ class DefenseScheduleNotificationController extends Controller
         try {
             MailConfigValidator::ensureReady();
 
+            $pengujiList = array_values(array_filter(array_map(
+                static fn (mixed $name): string => trim((string) $name),
+                (array) ($validated['penguji_list'] ?? [])
+            ), static fn (string $name): bool => $name !== ''));
+
             Mail::to($email)->send(new DefenseScheduleMail(
                 mhsNama: trim($validated['mhs_nama']),
                 mhsNim: trim($validated['mhs_nim']),
@@ -67,6 +76,9 @@ class DefenseScheduleNotificationController extends Controller
                 catatan: trim($validated['catatan'] ?? ''),
                 linkBerkas: trim($validated['link_berkas'] ?? ''),
                 isUpdate: (bool) ($validated['is_update'] ?? false),
+                pembimbing1: trim($validated['pembimbing1_nama'] ?? ''),
+                pembimbing2: trim($validated['pembimbing2_nama'] ?? ''),
+                pengujiList: $pengujiList,
             ));
 
             Log::info("Email jadwal sidang berhasil dikirim ke {$email} untuk mahasiswa {$validated['mhs_nama']} ({$validated['mhs_nim']}).");
