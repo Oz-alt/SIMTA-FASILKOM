@@ -2,11 +2,13 @@ import React, { useState, useMemo, useRef } from 'react';
 import { Head } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getMinSessionsPerAdvisor, checkStudentDefenseEligibility } from '../../lib/consultationUtils.js';
-import { getStudentCredential } from '../../services/studentCredentials.js';
+import { getStudentAngkatan } from '../../lib/academicUtils.js';
+import { getStudentCredential, getCachedStudentCredential, normalizeStudentAngkatan } from '../../services/studentCredentials.js';
 import { exportToExcel, parseExcelFile } from '../../lib/excelUtils.js';
-import { printDocumentWithTitle, usePrintDocumentTitle } from '../../lib/printUtils.js';
 import {
   DEFAULT_UNREGISTERED_THESIS_TITLE,
+  formatDefenseScheduleDate,
+  formatDefenseTimeRange,
   isPlaceholderThesisTitle,
   resolveDefenseCommittee,
   resolveDefenseScheduleTitle,
@@ -24,9 +26,9 @@ import {
   CheckCircle2,
   AlertCircle,
   Edit2,
+  Eye,
   Trash2,
   FileText,
-  Printer,
   X,
   Sparkles,
   Building2,
@@ -59,7 +61,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     rooms
   } = useAuth();
 
-  // View Mode: 'list' (tabel & ringkasan) | 'form' (halaman penuh formulir) | 'detail' (halaman cetak undangan)
+  // View Mode: 'list' (tabel & ringkasan) | 'form' (halaman penuh formulir)
   const [viewMode, setViewMode] = useState('list');
 
   // Search & Filter State
@@ -186,6 +188,37 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     return { std, adv1, adv2 };
   };
 
+  const resolveAngkatanForSchedule = (sch) => {
+    const cleanNim = String(sch?.mhs_nim || '').trim().replace(/^'+/, '');
+    const cred = cleanNim ? getCachedStudentCredential(cleanNim) : null;
+    if (cred?.kelas) {
+      const fromCred = normalizeStudentAngkatan(cred.kelas);
+      if (fromCred) return fromCred;
+    }
+    const std = registeredStudents.find(s => String(s.nim || '').trim().replace(/^'+/, '') === cleanNim);
+    const titleRec = (thesisTitles || []).find(t => String(t.mhs_nim || '').trim().replace(/^'+/, '') === cleanNim);
+    return getStudentAngkatan({
+      nim: cleanNim,
+      angkatan: sch?.angkatan || titleRec?.angkatan || std?.angkatan,
+      tahun_angkatan: std?.tahun_angkatan,
+      kelas: std?.kelas || titleRec?.mhs_kelas || sch?.mhs_kelas || '',
+    });
+  };
+
+  const formatScheduleDateShort = (dateStr) => {
+    const clean = String(dateStr || '').trim();
+    if (!clean) return '';
+    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(clean);
+    if (Number.isNaN(d.getTime())) return clean;
+    return d.toLocaleDateString('id-ID', {
+      weekday: 'short',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+  };
+
   // Handle Toast
   const showToast = (msg, type = 'success') => {
     setToastType(type);
@@ -274,11 +307,9 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Buka Halaman Detail / Cetak
+  // Buka Modal Detail Jadwal & Dewan Penguji
   const handleOpenDetail = (sch) => {
     setSelectedSchedule(sch);
-    setViewMode('detail');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Handle Auto-fill when Student is selected
@@ -1014,6 +1045,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       const matchText = (
         (sch.mhs_nama || '') + ' ' +
         (sch.mhs_nim || '') + ' ' +
+        resolveAngkatanForSchedule(sch) + ' ' +
         displayJudul + ' ' +
         committee.pembimbing1.nama + ' ' +
         committee.pembimbing2.nama + ' ' +
@@ -1050,23 +1082,9 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
     return { total, diajukan, dijadwalkan, selesai };
   }, [defenseSchedules]);
 
-  const printDocumentTitle = useMemo(() => {
-    if (viewMode === 'detail' && selectedSchedule) {
-      const jenis = selectedSchedule.jenis_sidang || 'Sidang Tugas Akhir';
-      const mhsNama = selectedSchedule.mhs_nama || 'Mahasiswa';
-      const nimSuffix = selectedSchedule.mhs_nim ? ` (${selectedSchedule.mhs_nim})` : '';
-      return `Undangan ${jenis} - ${mhsNama}${nimSuffix}`;
-    }
-    return 'Daftar Jadwal Sidang Tugas Akhir';
-  }, [viewMode, selectedSchedule]);
-
-  usePrintDocumentTitle(printDocumentTitle, 'Undangan Sidang Tugas Akhir');
-
   return (
     <div className="space-y-6">
-      <Head
-        title={viewMode === 'detail' && selectedSchedule ? printDocumentTitle : 'Jadwal Sidang'}
-      />
+      <Head title="Jadwal Sidang" />
       {/* Toast Notification */}
       {toastMessage && (
         <div
@@ -1595,171 +1613,245 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
       )}
 
       {/* ========================================================================= */}
-      {/* TAMPILAN 2: HALAMAN DETAIL & CETAK UNDANGAN SIDANG (FULL PAGE VIEW) */}
+      {/* MODAL DETAIL JADWAL SIDANG & DEWAN PENGUJI */}
       {/* ========================================================================= */}
-      {viewMode === 'detail' && selectedSchedule && (
-        <div className="space-y-6 animate-in fade-in duration-200">
-          {/* Header Action Bar */}
-          <div className="flex items-center justify-between bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-2xs print:hidden">
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              className="p-2.5 rounded-2xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition-all flex items-center space-x-2 text-xs font-bold cursor-pointer"
+      {selectedSchedule && (() => {
+        const detailJudul = resolveDefenseScheduleTitle(selectedSchedule, thesisTitles, studentAdvisors);
+        const isMissingDetailJudul = isPlaceholderThesisTitle(detailJudul);
+        const detailAngkatan = resolveAngkatanForSchedule(selectedSchedule);
+        const { adv1, adv2 } = resolveStudentAdvisors(selectedSchedule.mhs_nim);
+        const detailCommittee = resolveDefenseCommittee(selectedSchedule, { dospem1: adv1, dospem2: adv2 });
+        const normDetailStatus = String(selectedSchedule.status || '').toLowerCase().trim();
+        const statusBadge =
+          normDetailStatus === 'selesai'
+            ? { label: 'Selesai', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+            : normDetailStatus === 'diajukan' || !selectedSchedule.tanggal
+            ? { label: 'Menunggu Jadwal', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
+            : normDetailStatus === 'dibatalkan'
+            ? { label: 'Dibatalkan', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+            : { label: 'Terjadwal', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+        const stageBadge =
+          selectedSchedule.jenis_sidang === 'Sidang Akhir'
+            ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+            : selectedSchedule.jenis_sidang === 'Seminar Hasil'
+            ? 'bg-blue-100 text-blue-800 border-blue-200'
+            : 'bg-amber-100 text-amber-800 border-amber-200';
+        const examinerRows = detailCommittee.examiners.length > 0 ? detailCommittee.examiners : [];
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in"
+            onClick={() => setSelectedSchedule(null)}
+          >
+            <div
+              className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 animate-in zoom-in-95"
+              onClick={(e) => e.stopPropagation()}
             >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Daftar Jadwal</span>
-            </button>
-
-            <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={() => printDocumentWithTitle(printDocumentTitle, 'Undangan Sidang Tugas Akhir')}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition-all flex items-center space-x-2 cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Cetak Undangan Sidang</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Lembar Surat Resmi (Printable Paper) */}
-          <div className="bg-white rounded-3xl max-w-3xl mx-auto p-8 sm:p-12 shadow-md border border-slate-200 space-y-6 print:p-0 print:border-none print:shadow-none">
-            {/* Header Surat */}
-            <div className="text-center border-b-2 border-slate-900 pb-4 space-y-1">
-              <div className="text-xs font-extrabold uppercase tracking-widest text-slate-700">
-                KEMENTERIAN PENDIDIKAN TINGGI, SAINS, DAN TEKNOLOGI
-              </div>
-              <div className="text-base font-black uppercase tracking-wider text-slate-900">
-                UNIVERSITAS SRIWIJAYA - FAKULTAS ILMU KOMPUTER
-              </div>
-              <div className="text-xs font-bold text-slate-800">
-                PROGRAM STUDI D3 MANAJEMEN INFORMATIKA
-              </div>
-              <p className="text-[11px] text-slate-500 font-serif italic">
-                Jl. Raya Palembang-Prabumulih Km. 32 Indralaya, Ogan Ilir, Sumatera Selatan
-              </p>
-            </div>
-
-            {/* Judul Dokumen */}
-            <div className="text-center space-y-1 pt-2">
-              <h3 className="text-sm font-extrabold uppercase underline tracking-wide text-slate-900">
-                UNDANGAN SIDANG / SEMINAR TUGAS AKHIR
-              </h3>
-              <p className="text-xs text-slate-500 font-mono">
-                Nomor: 042/UN9.1.8/TA-DIPKOM/{new Date().getFullYear()}
-              </p>
-            </div>
-
-            {/* Isi Surat */}
-            <div className="space-y-4 text-xs text-slate-800 leading-relaxed pt-2">
-              <p>
-                Bersama ini diundang kepada Bapak/Ibu Dewan Penguji untuk menghadiri dan menguji pelaksanaan 
-                <strong> {selectedSchedule.jenis_sidang} </strong> mahasiswa Tugas Akhir yang akan dilaksanakan pada:
-              </p>
-
-              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2 text-xs">
-                <div className="grid grid-cols-3 gap-2">
-                  <span className="text-slate-500 font-medium">Hari, Tanggal</span>
-                  <span className="col-span-2 font-bold text-slate-900">
-                    : {new Date(selectedSchedule.tanggal).toLocaleDateString('id-ID', {
-                      weekday: 'long',
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric'
-                    })}
-                  </span>
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4 shrink-0">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase border ${stageBadge}`}>
+                      {selectedSchedule.jenis_sidang || 'Sidang Akhir'}
+                    </span>
+                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${statusBadge.cls}`}>
+                      {statusBadge.label}
+                    </span>
+                  </div>
+                  <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                    Detail Jadwal Sidang &amp; Dewan Penguji
+                  </h3>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <span className="text-slate-500 font-medium">Waktu Sidang</span>
-                  <span className="col-span-2 font-bold text-slate-900">
-                    : {selectedSchedule.waktu_mulai} - {selectedSchedule.waktu_selesai} WIB
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <span className="text-slate-500 font-medium">Tempat / Ruangan</span>
-                  <span className="col-span-2 font-bold text-slate-900">: {selectedSchedule.ruangan}</span>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSchedule(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  aria-label="Tutup detail jadwal sidang"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
-              <div className="space-y-2 pt-2">
-                <div className="font-bold text-slate-900">Mahasiswa yang diuji:</div>
-                <div className="pl-4 space-y-1 text-xs">
-                  <div><strong>Nama:</strong> {selectedSchedule.mhs_nama}</div>
-                  <div><strong>NIM:</strong> {selectedSchedule.mhs_nim}</div>
-                  <div><strong>Program Studi:</strong> {selectedSchedule.prodi}</div>
-                  <div><strong>Judul Tugas Akhir:</strong> <em>"{resolveDefenseScheduleTitle(selectedSchedule, thesisTitles, studentAdvisors)}"</em></div>
+              {/* Modal Body */}
+              <div className="overflow-y-auto flex-1 px-6 py-5 space-y-5 text-xs">
+                {/* Mahasiswa & Judul */}
+                <div className="bg-slate-50/80 border border-slate-200 rounded-2xl p-4 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">NIM</div>
+                      <div className="font-mono font-bold text-slate-900 mt-0.5">{selectedSchedule.mhs_nim || '-'}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Nama Mahasiswa</div>
+                      <div className="font-bold text-slate-900 mt-0.5">{selectedSchedule.mhs_nama || '-'}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Angkatan</div>
+                      <div className="mt-0.5">
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-bold text-[11px] border border-indigo-200/60">
+                          {detailAngkatan || '-'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200/70">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Judul Tugas Akhir</div>
+                    <p className={`mt-1 italic leading-relaxed ${isMissingDetailJudul ? 'text-slate-400' : 'text-slate-800 font-semibold'}`}>
+                      "{detailJudul}"
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <div className="space-y-2 pt-2">
-                <div className="font-bold text-slate-900">Susunan Tim Dewan Penguji:</div>
-                <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                  {(() => {
-                    const { adv1, adv2 } = resolveStudentAdvisors(selectedSchedule.mhs_nim);
-                    const detailCommittee = resolveDefenseCommittee(selectedSchedule, { dospem1: adv1, dospem2: adv2 });
-                    const examinerRows = detailCommittee.examiners.length > 0
-                      ? detailCommittee.examiners
-                      : [{ nama: '-' }];
+                {/* Pelaksanaan Sidang */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-3.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <CalendarDays className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Tanggal Sidang</span>
+                    </div>
+                    <div className="font-bold text-slate-900 mt-1">
+                      {selectedSchedule.tanggal ? formatDefenseScheduleDate(selectedSchedule.tanggal) : 'Menunggu Jadwal'}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-3.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Waktu Sidang</span>
+                    </div>
+                    <div className="font-mono font-bold text-slate-900 mt-1">
+                      {selectedSchedule.tanggal
+                        ? formatDefenseTimeRange(selectedSchedule.waktu_mulai || '09:00', selectedSchedule.waktu_selesai || '10:30')
+                        : '-'}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-3.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Ruangan</span>
+                    </div>
+                    <div className="font-bold text-slate-900 mt-1">
+                      {selectedSchedule.ruangan || 'Belum dialokasikan'}
+                    </div>
+                  </div>
+                </div>
 
-                    return (
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
-                          <tr>
-                            <th className="py-2.5 px-4">Jabatan Tim Penguji</th>
-                            <th className="py-2.5 px-4">Nama Lengkap Dosen</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 font-medium">
-                          <tr>
-                            <td className="py-2.5 px-4 font-semibold text-slate-600">Dosen Pembimbing 1</td>
-                            <td className="py-2.5 px-4 text-slate-800">{detailCommittee.pembimbing1.nama || '-'}</td>
-                          </tr>
-                          <tr>
-                            <td className="py-2.5 px-4 font-semibold text-slate-600">Dosen Pembimbing 2</td>
-                            <td className="py-2.5 px-4 text-slate-800">{detailCommittee.pembimbing2.nama || '-'}</td>
-                          </tr>
-                          <tr>
-                            <td className="py-2.5 px-4 font-semibold text-slate-600">Ketua Penguji</td>
-                            <td className="py-2.5 px-4 font-bold text-slate-900">{detailCommittee.ketua.nama || '-'}</td>
-                          </tr>
-                          {examinerRows.map((ex, idx) => (
+                {/* Susunan Tim Dewan Penguji */}
+                <div className="space-y-2">
+                  <div className="flex items-center space-x-2 text-slate-900 font-bold text-xs uppercase tracking-wider">
+                    <UserCheck className="w-4 h-4 text-indigo-600" />
+                    <span>Susunan Dewan Penguji</span>
+                  </div>
+                  <div className="border border-slate-200 rounded-2xl overflow-hidden">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 text-[10px] uppercase tracking-wider">
+                        <tr>
+                          <th className="py-2.5 px-4 w-48">Jabatan</th>
+                          <th className="py-2.5 px-4">Nama Dosen</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        <tr>
+                          <td className="py-2.5 px-4 font-semibold text-slate-600">Dosen Pembimbing 1</td>
+                          <td className="py-2.5 px-4">
+                            <div className="font-semibold text-slate-900">{detailCommittee.pembimbing1.nama || '-'}</div>
+                            {detailCommittee.pembimbing1.nip && (
+                              <div className="text-[10px] text-slate-400 font-mono">NIP. {detailCommittee.pembimbing1.nip}</div>
+                            )}
+                          </td>
+                        </tr>
+                        <tr>
+                          <td className="py-2.5 px-4 font-semibold text-slate-600">Dosen Pembimbing 2</td>
+                          <td className="py-2.5 px-4">
+                            <div className="font-semibold text-slate-900">{detailCommittee.pembimbing2.nama || '-'}</div>
+                            {detailCommittee.pembimbing2.nip && (
+                              <div className="text-[10px] text-slate-400 font-mono">NIP. {detailCommittee.pembimbing2.nip}</div>
+                            )}
+                          </td>
+                        </tr>
+                        <tr>
+                          <td className="py-2.5 px-4 font-semibold text-slate-600">Ketua Penguji</td>
+                          <td className="py-2.5 px-4">
+                            <div className="font-bold text-slate-900">
+                              {detailCommittee.ketua.nama || <span className="italic font-normal text-amber-700">Belum ditentukan</span>}
+                            </div>
+                            {detailCommittee.ketua.nip && (
+                              <div className="text-[10px] text-slate-400 font-mono">NIP. {detailCommittee.ketua.nip}</div>
+                            )}
+                          </td>
+                        </tr>
+                        {examinerRows.length > 0 ? (
+                          examinerRows.map((ex, idx) => (
                             <tr key={idx}>
                               <td className="py-2.5 px-4 font-semibold text-slate-600">
                                 {examinerRows.length > 1 ? `Penguji ${idx + 1}` : 'Penguji'}
                               </td>
-                              <td className="py-2.5 px-4 text-slate-800">{ex.nama || '-'}</td>
+                              <td className="py-2.5 px-4">
+                                <div className="font-semibold text-slate-900">{ex.nama || '-'}</div>
+                                {ex.nip && (
+                                  <div className="text-[10px] text-slate-400 font-mono">NIP. {ex.nip}</div>
+                                )}
+                              </td>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    );
-                  })()}
+                          ))
+                        ) : (
+                          <tr>
+                            <td className="py-2.5 px-4 font-semibold text-slate-600">Penguji</td>
+                            <td className="py-2.5 px-4 italic text-slate-400">Belum ditentukan</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
+
+                {selectedSchedule.link_berkas && (
+                  <div className="flex items-center justify-between bg-indigo-50/70 border border-indigo-200/70 rounded-2xl px-4 py-3">
+                    <span className="font-semibold text-indigo-900">Link Berkas / Draft Skripsi</span>
+                    <a
+                      href={selectedSchedule.link_berkas}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center space-x-1 font-bold text-indigo-700 hover:underline"
+                    >
+                      <span>Buka Berkas</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                )}
+
+                {selectedSchedule.catatan && (
+                  <div className="p-3.5 bg-amber-50 rounded-2xl border border-amber-200 text-amber-900">
+                    <strong>Catatan:</strong> {selectedSchedule.catatan}
+                  </div>
+                )}
               </div>
 
-              {selectedSchedule.catatan && (
-                <div className="p-3.5 bg-amber-50 rounded-2xl border border-amber-200 text-amber-900 text-xs">
-                  <strong>Catatan:</strong> {selectedSchedule.catatan}
-                </div>
-              )}
-            </div>
-
-            {/* Tanda Tangan Kaprodi */}
-            <div className="pt-8 flex justify-end text-xs">
-              <div className="text-center space-y-14">
-                <div>
-                  Indralaya, {new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' })}<br />
-                  Koordinator Program Studi,
-                </div>
-                <div>
-                  <strong className="underline block text-sm">Dr. Deris Stiawan, M.T., Ph.D.</strong>
-                  <span className="text-[11px] text-slate-500">NIP. 197805122003121001</span>
-                </div>
+              {/* Modal Footer */}
+              <div className="flex items-center justify-end space-x-2 border-t border-slate-100 px-6 py-4 shrink-0 bg-slate-50 rounded-b-3xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedSchedule;
+                    setSelectedSchedule(null);
+                    handleOpenEdit(target);
+                  }}
+                  className="px-4 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold transition-colors cursor-pointer inline-flex items-center space-x-1.5"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  <span>Edit Jadwal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSchedule(null)}
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                >
+                  Tutup
+                </button>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* TAMPILAN 3: DAFTAR JADWAL SIDANG (LIST VIEW) */}
@@ -1860,259 +1952,158 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
             </div>
           </div>
 
-          {/* Table: Daftar Jadwal Sidang (Compact - Tanpa scroll horizontal) */}
+          {/* Table: Daftar Jadwal Sidang */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-            <table className="w-full text-left border-collapse table-auto">
-              <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                  <th className="py-3 px-3 w-10 text-center">No</th>
-                  <th className="py-3 px-3 w-1/5">Mahasiswa &amp; NIM</th>
-                  <th className="py-3 px-3 w-1/4">Judul Tugas Akhir</th>
-                  <th className="py-3 px-3 w-1/6">Jenis &amp; Ruangan</th>
-                  <th className="py-3 px-3 w-1/6">Waktu Sidang</th>
-                  <th className="py-3 px-3 w-1/5">Dewan Penguji</th>
-                  <th className="py-3 px-3 text-center w-36">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
-                {filteredSchedules.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">
-                      <div className="max-w-xs mx-auto space-y-2">
-                        <CalendarDays className="w-8 h-8 text-slate-300 mx-auto" />
-                        <p className="text-xs font-semibold text-slate-600">Belum ada jadwal sidang yang sesuai.</p>
-                        <p className="text-[11px] text-slate-400">Mahasiswa yang menyelesaikan minimal {getMinSessionsPerAdvisor()}x bimbingan tiap pembimbing dan di-ACC kedua dospem akan otomatis muncul di sini.</p>
-                      </div>
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                    <th className="py-3 px-3 w-11 text-center">No</th>
+                    <th className="py-3 px-3 whitespace-nowrap w-[125px]">NIM</th>
+                    <th className="py-3 px-3 min-w-[165px]">Nama Mahasiswa</th>
+                    <th className="py-3 px-3 text-center whitespace-nowrap w-[85px]">Angkatan</th>
+                    <th className="py-3 px-3 min-w-[210px]">Judul Tugas Akhir</th>
+                    <th className="py-3 px-3 whitespace-nowrap w-[135px]">Tanggal Sidang</th>
+                    <th className="py-3 px-3 whitespace-nowrap w-[125px]">Waktu Sidang</th>
+                    <th className="py-3 px-3 min-w-[140px]">Ruangan</th>
+                    <th className="py-3 px-3 text-center whitespace-nowrap w-[112px]">Aksi</th>
                   </tr>
-                ) : (
-                  filteredSchedules.map((sch, index) => {
-                    const normStatus = String(sch.status || '').toLowerCase().trim();
-                    const isDiajukan = normStatus === 'diajukan';
-                    const isSelesai = normStatus === 'selesai';
-                    const isDijadwalkan = normStatus === 'dijadwalkan' || normStatus === 'terjadwal';
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
+                  {filteredSchedules.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="py-12 text-center text-slate-400">
+                        <div className="max-w-xs mx-auto space-y-2">
+                          <CalendarDays className="w-8 h-8 text-slate-300 mx-auto" />
+                          <p className="text-xs font-semibold text-slate-600">Belum ada jadwal sidang yang sesuai.</p>
+                          <p className="text-[11px] text-slate-400">Mahasiswa yang menyelesaikan minimal {getMinSessionsPerAdvisor()}x bimbingan tiap pembimbing dan di-ACC kedua dospem akan otomatis muncul di sini.</p>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredSchedules.map((sch, index) => {
+                      const normStatus = String(sch.status || '').toLowerCase().trim();
+                      const isDiajukan = normStatus === 'diajukan';
+                      const studentAngkatan = resolveAngkatanForSchedule(sch);
+                      const displayJudul = resolveDefenseScheduleTitle(sch, thesisTitles, studentAdvisors);
+                      const isMissingJudul = isPlaceholderThesisTitle(displayJudul);
 
-                    const todayStr = new Date().toLocaleDateString('en-CA'); // 'YYYY-MM-DD'
-                    const isDateReached = Boolean(sch.tanggal && todayStr >= sch.tanggal);
+                      return (
+                        <tr key={sch.id} className="hover:bg-slate-50/70 transition-colors">
+                          {/* No */}
+                          <td className="py-3.5 px-3 text-center text-[11px] text-slate-400 font-semibold align-top">
+                            {index + 1}
+                          </td>
 
-                    const stageColor =
-                      sch.jenis_sidang === 'Sidang Akhir'
-                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                        : sch.jenis_sidang === 'Seminar Hasil'
-                        ? 'bg-blue-100 text-blue-800 border-blue-200'
-                        : 'bg-amber-100 text-amber-800 border-amber-200';
+                          {/* NIM */}
+                          <td className="py-3.5 px-3 font-mono font-bold text-slate-700 whitespace-nowrap align-top text-xs">
+                            {sch.mhs_nim}
+                          </td>
 
-                    return (
-                      <tr key={sch.id} className="hover:bg-slate-50/70 transition-colors">
-                        {/* No */}
-                        <td className="py-3 px-2 text-center text-[11px] text-slate-400 font-semibold align-top">
-                          {index + 1}
-                        </td>
+                          {/* Nama Mahasiswa */}
+                          <td className="py-3.5 px-3 font-bold text-slate-900 align-top">
+                            <span className="text-xs leading-snug">{sch.mhs_nama}</span>
+                          </td>
 
-                        {/* Mahasiswa */}
-                        <td className="py-3 px-3 align-top">
-                          <div className="font-bold text-slate-900 leading-snug">{sch.mhs_nama}</div>
-                          <div className="text-[10px] text-indigo-700 font-mono font-bold">NIM. {sch.mhs_nim}</div>
-                          <div className="text-[10px] text-slate-500">{sch.prodi}</div>
-                        </td>
+                          {/* Angkatan */}
+                          <td className="py-3.5 px-3 text-center align-top whitespace-nowrap">
+                            {studentAngkatan ? (
+                              <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-bold text-[11px] border border-indigo-200/60">
+                                {studentAngkatan}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">-</span>
+                            )}
+                          </td>
 
-                        {/* Judul TA */}
-                        <td className="py-3 px-3 align-top">
-                          {(() => {
-                            const displayJudul = resolveDefenseScheduleTitle(sch, thesisTitles, studentAdvisors);
-                            const isMissingJudul = isPlaceholderThesisTitle(displayJudul);
-                            return (
-                              <p
-                                className={`text-[11px] leading-relaxed italic line-clamp-2 ${
-                                  isMissingJudul ? 'text-slate-400 font-normal' : 'text-slate-800 font-medium'
-                                }`}
-                                title={displayJudul}
-                              >
-                                "{displayJudul}"
-                              </p>
-                            );
-                          })()}
-                        </td>
+                          {/* Judul Tugas Akhir */}
+                          <td className="py-3.5 px-3 align-top">
+                            <p
+                              className={`text-[11px] leading-relaxed italic line-clamp-2 ${
+                                isMissingJudul ? 'text-slate-400 font-normal' : 'text-slate-800 font-medium'
+                              }`}
+                              title={displayJudul}
+                            >
+                              "{displayJudul}"
+                            </p>
+                          </td>
 
-                        {/* Jenis & Ruangan */}
-                        <td className="py-3 px-3 align-top">
-                          <div className="space-y-1">
-                            <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase border ${stageColor}`}>
-                              {sch.jenis_sidang || 'Sidang Akhir'}
-                            </span>
+                          {/* Tanggal Sidang */}
+                          <td className="py-3.5 px-3 align-top whitespace-nowrap">
+                            {sch.tanggal ? (
+                              <span className="font-semibold text-slate-900 text-[11px]">
+                                {formatScheduleDateShort(sch.tanggal)}
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-amber-700 text-[11px]">
+                                Menunggu Jadwal
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Waktu Sidang */}
+                          <td className="py-3.5 px-3 align-top whitespace-nowrap">
+                            {sch.tanggal ? (
+                              <span className="inline-flex items-center space-x-1 text-[11px] text-slate-600 font-mono">
+                                <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                                <span>{sch.waktu_mulai || '09:00'} - {sch.waktu_selesai || '10:30'} WIB</span>
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 italic">-</span>
+                            )}
+                          </td>
+
+                          {/* Ruangan */}
+                          <td className="py-3.5 px-3 align-top">
                             {sch.ruangan ? (
-                              <div className="flex items-center space-x-1 text-[11px] text-slate-600">
+                              <div className="inline-flex items-center space-x-1 text-[11px] text-slate-700">
                                 <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                                <span className="truncate max-w-[150px]" title={sch.ruangan}>{sch.ruangan}</span>
+                                <span>{sch.ruangan}</span>
                               </div>
                             ) : (
-                              <div className="flex items-center space-x-1 text-[10px] text-amber-700 italic">
-                                <MapPin className="w-3 h-3 text-amber-500 shrink-0" />
-                                <span>Belum dialokasikan</span>
-                              </div>
+                              <span className="text-[11px] text-amber-700 italic">Belum dialokasikan</span>
                             )}
-                          </div>
-                        </td>
+                          </td>
 
-                        {/* Waktu Sidang */}
-                        <td className="py-3 px-3 align-top">
-                          {sch.tanggal ? (
-                            <div className="space-y-0.5">
-                              <div className="font-semibold text-slate-900 text-[11px]">
-                                {new Date(sch.tanggal).toLocaleDateString('id-ID', {
-                                  weekday: 'short',
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric'
-                                })}
-                              </div>
-                              <div className="text-[10px] text-slate-500 font-mono flex items-center space-x-1">
-                                <Clock className="w-3 h-3 text-slate-400" />
-                                <span>{sch.waktu_mulai || '09:00'} - {sch.waktu_selesai || '10:30'} WIB</span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="space-y-0.5">
-                              <div className="font-bold text-amber-700 text-[11px] flex items-center space-x-1">
-                                <Clock className="w-3 h-3 text-amber-600" />
-                                <span>Menunggu Jadwal</span>
-                              </div>
-                              <div className="text-[10px] text-slate-400">Belum ditentukan</div>
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Dewan Penguji */}
-                        <td className="py-3 px-3 align-top">
-                          {(() => {
-                            const { adv1, adv2 } = resolveStudentAdvisors(sch.mhs_nim);
-                            const rowCommittee = resolveDefenseCommittee(sch, { dospem1: adv1, dospem2: adv2 });
-
-                            if (isDiajukan && !rowCommittee.ketua.nama) {
-                              return (
-                                <div className="space-y-0.5 text-[11px]">
-                                  <div className="text-amber-700 font-bold text-[10px] uppercase tracking-wide">
-                                    Perlu Atur Penguji
-                                  </div>
-                                  {rowCommittee.pembimbing1.nama && (
-                                    <div className="text-slate-500 text-[10px] truncate max-w-[180px]" title={rowCommittee.pembimbing1.nama}>
-                                      <span className="font-bold text-slate-400">Dospem 1: </span>{rowCommittee.pembimbing1.nama}
-                                    </div>
-                                  )}
-                                  {rowCommittee.pembimbing2.nama && (
-                                    <div className="text-slate-500 text-[10px] truncate max-w-[180px]" title={rowCommittee.pembimbing2.nama}>
-                                      <span className="font-bold text-slate-400">Dospem 2: </span>{rowCommittee.pembimbing2.nama}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            }
-
-                            return (
-                              <div className="space-y-0.5 text-[11px]">
-                                {rowCommittee.pembimbing1.nama && (
-                                  <div className="text-slate-600 text-[10px] truncate max-w-[180px]" title={rowCommittee.pembimbing1.nama}>
-                                    <span className="font-bold text-slate-400">Dospem 1: </span>{rowCommittee.pembimbing1.nama}
-                                  </div>
-                                )}
-                                {rowCommittee.pembimbing2.nama && (
-                                  <div className="text-slate-600 text-[10px] truncate max-w-[180px]" title={rowCommittee.pembimbing2.nama}>
-                                    <span className="font-bold text-slate-400">Dospem 2: </span>{rowCommittee.pembimbing2.nama}
-                                  </div>
-                                )}
-                                <div className="text-slate-800 truncate max-w-[180px]" title={rowCommittee.ketua.nama}>
-                                  <span className="font-bold text-slate-500 text-[10px]">Ketua: </span>
-                                  <span className="font-medium">{rowCommittee.ketua.nama || '-'}</span>
-                                </div>
-                                {rowCommittee.examiners.map((ex, exIdx) => (
-                                  <div key={exIdx} className="text-slate-500 text-[10px] truncate max-w-[180px]" title={ex.nama}>
-                                    <span className="font-bold text-slate-400">
-                                      {rowCommittee.examiners.length > 1 ? `Penguji ${exIdx + 1}: ` : 'Penguji: '}
-                                    </span>
-                                    {ex.nama}
-                                  </div>
-                                ))}
-                              </div>
-                            );
-                          })()}
-                        </td>
-
-                        {/* Aksi */}
-                        <td className="py-3 px-3 text-center align-top">
-                          {isDiajukan ? (
-                            <div className="flex items-center justify-center space-x-1.5">
+                          {/* Aksi: Lihat Detail (Mata), Edit, Hapus */}
+                          <td className="py-3.5 px-3 text-center align-top whitespace-nowrap">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenDetail(sch)}
+                                title="Lihat detail jadwal & dewan penguji"
+                                aria-label={`Lihat detail jadwal & dewan penguji ${sch.mhs_nama}`}
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white border border-indigo-200/70 transition-all shadow-2xs cursor-pointer"
+                              >
+                                <Eye className="w-4 h-4 shrink-0" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleOpenEdit(sch)}
-                                className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shadow-xs transition-colors cursor-pointer whitespace-nowrap"
-                                title="Atur tanggal, ruangan, dan dewan penguji sidang"
+                                title={isDiajukan ? 'Atur / Edit Jadwal Sidang' : 'Edit Jadwal Sidang'}
+                                aria-label={`Edit jadwal sidang ${sch.mhs_nama}`}
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-500 hover:text-white border border-amber-200/70 transition-all shadow-2xs cursor-pointer"
                               >
-                                <CalendarDays className="w-3.5 h-3.5" />
-                                <span>Atur Jadwal</span>
+                                <Edit2 className="w-3.5 h-3.5 shrink-0" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDelete(sch)}
-                                title="Hapus Pengajuan"
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                title="Hapus Jadwal Sidang"
+                                aria-label={`Hapus jadwal sidang ${sch.mhs_nama}`}
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border border-rose-200/70 transition-all shadow-2xs cursor-pointer"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
                               </button>
                             </div>
-                          ) : isSelesai ? (
-                            <div className="flex items-center justify-center space-x-1">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenDetail(sch)}
-                                title="Cetak Berkas Undangan / Berita Acara"
-                                className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
-                              >
-                                <Printer className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEdit(sch)}
-                                title="Edit Detail"
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-center space-x-1">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenDetail(sch)}
-                                title="Cetak Undangan Sidang"
-                                className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
-                              >
-                                <Printer className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEdit(sch)}
-                                title="Edit Jadwal"
-                                className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(sch)}
-                                title="Hapus Jadwal"
-                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
