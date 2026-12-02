@@ -9,7 +9,6 @@ import {
   BookOpen, 
   CheckCircle2,
   Building2,
-  Mail,
   Sparkles,
   ExternalLink,
   ArrowRight,
@@ -1240,14 +1239,6 @@ export default function Navbar() {
                             <p className="text-[10px] sm:text-[10.5px] text-slate-600 mt-1 leading-relaxed">
                               {displayMessage}
                             </p>
-                            
-                            {/* Email notification confirmation pill for Mahasiswa */}
-                            {userRole === 'mahasiswa' && (
-                              <div className="mt-1.5 flex items-center space-x-1 text-[9px] text-emerald-700 font-medium bg-emerald-50 border border-emerald-200/60 rounded px-1.5 py-0.5 w-fit">
-                                <Mail className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
-                                <span>Salinan otomatis terkirim ke email ({n.email_to || currentUser?.email || '09010182428002@student.unsri.ac.id'})</span>
-                              </div>
-                            )}
 
                             {/* Kaprodi quick action button for Inactivity alert */}
                             {(userRole === 'kaprodi' || userRole === 'admin') && isInactivityNotif && (

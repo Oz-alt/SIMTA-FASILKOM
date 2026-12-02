@@ -3724,7 +3724,6 @@ export function AuthProvider({ children }) {
                         title: notifTitle,
                         message: notifMessage,
                         is_read: false,
-                        is_email_sent: true,
                         created_at: item.reviewed_at || item.created_at || new Date().toISOString()
                       };
 
@@ -4948,7 +4947,6 @@ export function AuthProvider({ children }) {
     if (currentUser?.role === 'mahasiswa' && currentUser?.nim) {
       const reminder = calculateBimbinganReminder(consultations, currentUser.nim, 2);
       if (reminder.isReminderActive && (reminder.severity === 'critical' || reminder.severity === 'warning')) {
-        const studentEmail = currentUser.email || `${currentUser.nim}@student.unsri.ac.id`;
         const todayStr = new Date().toISOString().slice(0, 10);
         const reminderKey = `reminder_${currentUser.id}_${todayStr}`;
         const readIds = getReadNotificationIds();
@@ -4970,12 +4968,8 @@ export function AuthProvider({ children }) {
               : 'Pengingat: Jadwal Bimbingan Rutin (Min. 2x/Bulan)',
             message: `${reminder.message}. ${reminder.subMessage}`,
             is_read: false,
-            is_email_sent: true,
-            email_to: studentEmail,
-            email_sent_at: new Date().toISOString(),
             created_at: new Date().toISOString()
           };
-          sendEmailNotification(studentEmail, notif.title, notif.message);
           return [notif, ...prev];
         });
       }
@@ -7514,7 +7508,6 @@ export function AuthProvider({ children }) {
                           MOCK_USERS.find(u => u.nip === targetNip || u.nama === targetNama) ||
                           MOCK_ADVISORS.find(m => m.nip === targetNip);
 
-    const targetEmail = advisorAccount?.email || `${targetNip}@unsri.ac.id`;
     const targetProfileId = advisorAccount?.id || (targetNip ? `user-dosen-${targetNip}` : 'user-dosen');
 
     const newEntry = {
@@ -7566,9 +7559,6 @@ export function AuthProvider({ children }) {
       title: notifTitle,
       message: notifMessage,
       is_read: false,
-      is_email_sent: true,
-      email_to: targetEmail,
-      email_sent_at: new Date().toISOString(),
       created_at: new Date().toISOString()
     };
 
@@ -7577,9 +7567,6 @@ export function AuthProvider({ children }) {
       try { localStorage.setItem('simta_notifications', JSON.stringify(next)); } catch {}
       return next;
     });
-
-    // Send email notification to lecturer
-    sendEmailNotification(targetEmail, notifTitle, notifMessage);
 
     // Tunggu insert Supabase selesai lebih dulu agar saat dosen langsung merespon (termasuk saat spam),
     // baris konsultasi sudah benar-benar tersedia di database untuk di-UPDATE.
@@ -7826,12 +7813,11 @@ export function AuthProvider({ children }) {
     if (targetCons) {
       const studentNim = String(targetCons.mhs_nim || '').trim();
       const studentUser = MOCK_USERS.find(u => u.nim === studentNim);
-      const studentEmail = studentUser?.email || (studentNim ? `${studentNim}@student.unsri.ac.id` : '09010182428002@student.unsri.ac.id');
       const notifTitle = status === 'disetujui'
         ? 'Bimbingan Disetujui'
         : `Tanggapan Bimbingan: ${resolvedJenisRevisi === 'Ditolak' ? 'Ditolak' : `Revisi ${resolvedJenisRevisi}`}`;
       const cleanFeedback = feedbackNotes ? String(feedbackNotes).replace(/^\[.*?\]\s*/, '').trim() : '';
-      const notifMessage = `${currentUser?.nama || targetCons.dosen_nama || 'Dosen Pembimbing'} telah memvalidasi bimbingan "${targetCons.bab_topik || 'Tugas Akhir'}" dengan status "${status === 'disetujui' ? 'Disetujui' : 'Perlu Revisi'}": "${cleanFeedback || 'Silakan periksa catatan dan kartu bimbingan Anda.'}"`;
+      const notifMessage = `${currentUser?.nama || targetCons.dosen_nama || 'Dosen Pembimbing'} memberi tanggapan bimbingan "${targetCons.bab_topik || 'Tugas Akhir'}": "${cleanFeedback || 'Silakan periksa catatan dan kartu bimbingan Anda.'}"`;
 
       const notif = {
         id: `notif-${Date.now()}-cons`,
@@ -7848,9 +7834,6 @@ export function AuthProvider({ children }) {
         title: notifTitle,
         message: notifMessage,
         is_read: false,
-        is_email_sent: true,
-        email_to: studentEmail,
-        email_sent_at: new Date().toISOString(),
         created_at: new Date().toISOString()
       };
       setNotifications(prev => {
@@ -7858,7 +7841,6 @@ export function AuthProvider({ children }) {
         try { localStorage.setItem('simta_notifications', JSON.stringify(next)); } catch { }
         return next;
       });
-      sendEmailNotification(studentEmail, notifTitle, notifMessage);
 
       // Broadcast across tabs and devices (sekarang PASTI terpanggil karena targetCons sinkron)
       broadcastBimbinganResponse(targetCons, notif);
