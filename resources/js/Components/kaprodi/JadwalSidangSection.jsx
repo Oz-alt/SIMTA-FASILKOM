@@ -1111,7 +1111,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
               {!editingSchedule && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Pilih Mahasiswa Siap Sidang (Auto-fill data mahasiswa, judul &amp; pembimbing)
+                    Pilih Mahasiswa Siap Sidang
                   </label>
                   <select
                     value={selectedStudentNim}
@@ -1183,7 +1183,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Email Aktif Mahasiswa (Tujuan Notifikasi Jadwal Sidang) <span className="text-rose-500">*</span></span>
+                    <span>Email Aktif Mahasiswa <span className="text-rose-500">*</span></span>
                   </span>
                   {isEmailLocked && <span className="text-[10px] text-slate-400 font-normal">Read-Only</span>}
                 </label>
@@ -1201,11 +1201,11 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                       : 'border-slate-300 focus:border-indigo-600 text-slate-900 bg-white'
                   }`}
                 />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {isStudentIdentityLocked && !isEmailLocked
-                    ? 'Email aktif mahasiswa belum terdaftar di sistem. Isi email aktif mahasiswa untuk mengirim undangan sidang.'
-                    : <>Undangan jadwal sidang akan otomatis dikirim ke email ini saat disimpan. Hindari domain <span className="font-semibold text-amber-700">@student.unsri.ac.id</span>.</>}
-                </p>
+                {isStudentIdentityLocked && !isEmailLocked && (
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    Email aktif mahasiswa belum terdaftar di sistem. Isi email aktif mahasiswa agar dapat disimpan.
+                  </p>
+                )}
               </div>
 
               <div>
