@@ -20,11 +20,16 @@ import {
   Video
 } from 'lucide-react';
 import ModalAjukanBimbingan from './ModalAjukanBimbingan.jsx';
-import { calculateBimbinganEligibility, isConsultationEvaluated } from '../../lib/consultationUtils.js';
+import {
+  buildAdvisorNameMap,
+  calculateBimbinganEligibility,
+  isConsultationEvaluated,
+  resolveAdvisorDisplayName
+} from '../../lib/consultationUtils.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 export default function BimbinganTimeline({ consultations = [], currentUser }) {
-  const { minSessionsRequirement } = useAuth();
+  const { minSessionsRequirement, getStudentAdvisors, thesisTitles, studentAdvisors, advisors } = useAuth();
   const [filterAdvisor, setFilterAdvisor] = useState('all'); // 'all', 'Pembimbing 1', 'Pembimbing 2'
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -100,6 +105,72 @@ export default function BimbinganTimeline({ consultations = [], currentUser }) {
     progressPercent,
     isEligibleForDefense
   } = bimbinganStats;
+
+  const advisorNameMap = useMemo(
+    () => buildAdvisorNameMap(advisors || []),
+    [advisors]
+  );
+
+  const { dospem1Name, dospem2Name } = useMemo(() => {
+    const cleanNim = String(currentUser?.nim || '').trim();
+    const assigned = (getStudentAdvisors && cleanNim) ? getStudentAdvisors(cleanNim) : {};
+    const myTitle = (thesisTitles || []).find(
+      (t) => (currentUser?.id && t.profile_id === currentUser.id) || (cleanNim && String(t.mhs_nim || '').trim() === cleanNim)
+    ) || null;
+    const mySa = (studentAdvisors || []).find(
+      (s) => cleanNim && String(s.student_nim || '').trim() === cleanNim
+    ) || null;
+
+    const resolved1 = resolveAdvisorDisplayName({
+      nip: assigned?.dospem1?.nip || mySa?.dospem1_nip || myTitle?.pembimbing_1_nip,
+      directName: assigned?.dospem1?.nama,
+      titleName: myTitle?.pembimbing_1_nama,
+      titleFallback: myTitle?.pembimbing_1,
+      studentConsultations,
+      roleSlot: 1,
+      advisorNameMap,
+    });
+
+    const resolved2 = resolveAdvisorDisplayName({
+      nip: assigned?.dospem2?.nip || mySa?.dospem2_nip || myTitle?.pembimbing_2_nip,
+      directName: assigned?.dospem2?.nama,
+      titleName: myTitle?.pembimbing_2_nama,
+      titleFallback: myTitle?.pembimbing_2,
+      studentConsultations,
+      roleSlot: 2,
+      advisorNameMap,
+    });
+
+    return {
+      dospem1Name: resolved1 || 'Belum ditentukan',
+      dospem2Name: resolved2 || 'Belum ditentukan',
+    };
+  }, [
+    advisorNameMap,
+    currentUser?.id,
+    currentUser?.nim,
+    getStudentAdvisors,
+    studentAdvisors,
+    studentConsultations,
+    thesisTitles,
+  ]);
+
+  const advisorProgressCards = [
+    {
+      roleLabel: 'Pembimbing 1',
+      advisorName: dospem1Name,
+      count: countPemb1,
+      dotClass: 'bg-indigo-500',
+      countClass: 'text-indigo-700',
+    },
+    {
+      roleLabel: 'Pembimbing 2',
+      advisorName: dospem2Name,
+      count: countPemb2,
+      dotClass: 'bg-purple-500',
+      countClass: 'text-purple-700',
+    },
+  ];
 
   // Filtered list for display
   const displayedConsultations = useMemo(() => {
@@ -196,43 +267,33 @@ export default function BimbinganTimeline({ consultations = [], currentUser }) {
 
         {/* Dual Breakdown: Pembimbing 1 & Pembimbing 2 */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
-          {/* Pembimbing 1 */}
-          <div className="bg-white/90 border border-slate-200 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0" />
-              <div className="min-w-0 leading-tight">
-                <span className="font-bold text-slate-800 block text-xs">Pembimbing 1</span>
-                <span className="text-[10px] text-slate-400 font-medium">Utama</span>
+          {advisorProgressCards.map((card) => (
+            <div
+              key={card.roleLabel}
+              className="bg-white/90 border border-slate-200 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 min-w-0"
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <span className={`w-2.5 h-2.5 rounded-full ${card.dotClass} shrink-0`} />
+                <div className="min-w-0 flex-1 leading-tight">
+                  <span className="font-bold text-slate-800 block text-xs">{card.roleLabel}</span>
+                  <span
+                    className="text-[10px] sm:text-[11px] text-slate-500 font-medium block truncate"
+                    title={card.advisorName}
+                  >
+                    {card.advisorName}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                <span className={`font-extrabold ${card.countClass}`}>{card.count}/{minPerPembimbing}</span>
+                {card.count >= minPerPembimbing ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <span className="text-[11px] text-amber-600 font-semibold">(Kurang {minPerPembimbing - card.count})</span>
+                )}
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-              <span className="font-extrabold text-indigo-700">{countPemb1}/{minPerPembimbing}</span>
-              {countPemb1 >= minPerPembimbing ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              ) : (
-                <span className="text-[11px] text-amber-600 font-semibold">(Kurang {minPerPembimbing - countPemb1})</span>
-              )}
-            </div>
-          </div>
-
-          {/* Pembimbing 2 */}
-          <div className="bg-white/90 border border-slate-200 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0" />
-              <div className="min-w-0 leading-tight">
-                <span className="font-bold text-slate-800 block text-xs">Pembimbing 2</span>
-                <span className="text-[10px] text-slate-400 font-medium">Pendamping</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-              <span className="font-extrabold text-purple-700">{countPemb2}/{minPerPembimbing}</span>
-              {countPemb2 >= minPerPembimbing ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              ) : (
-                <span className="text-[11px] text-amber-600 font-semibold">(Kurang {minPerPembimbing - countPemb2})</span>
-              )}
-            </div>
-          </div>
+          ))}
         </div>
       </div>
 
