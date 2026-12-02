@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import PencilLoader from './PencilLoader.jsx';
+import SimonitaLoader from './SimonitaLoader.jsx';
 
 const GLOBAL_LOADING_EVENT = 'simta:global-loading';
 
@@ -154,8 +154,8 @@ export default function GlobalPageLoader({
       aria-busy="true"
     >
       {overlayVisible && (
-        <div className="bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-3xl px-8 py-6 shadow-2xl flex flex-col items-center">
-          <PencilLoader size="md" label={activeLabel} />
+        <div className="bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-3xl px-6 sm:px-9 py-6 shadow-2xl flex flex-col items-center max-w-[calc(100vw-2rem)]">
+          <SimonitaLoader size="md" label={activeLabel} />
         </div>
       )}
     </div>
