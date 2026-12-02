@@ -34,6 +34,49 @@ import {
   isConsultationEvaluated
 } from '../../lib/consultationUtils.js';
 
+const CONSULTATION_BADGE_VARIANTS = {
+  approved: {
+    label: 'Disetujui',
+    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    Icon: CheckCircle2,
+    iconClass: 'text-emerald-600',
+  },
+  mayor: {
+    label: 'Revisi Mayor',
+    badgeClass: 'bg-rose-100 text-rose-800 border-rose-300',
+    Icon: AlertTriangle,
+    iconClass: 'text-rose-600',
+  },
+  minor: {
+    label: 'Revisi Minor',
+    badgeClass: 'bg-blue-100 text-blue-800 border-blue-300',
+    Icon: AlertCircle,
+    iconClass: 'text-blue-600',
+  },
+  ditolak: {
+    label: 'Ditolak',
+    badgeClass: 'bg-rose-100 text-rose-800 border-rose-300',
+    Icon: X,
+    iconClass: 'text-rose-600',
+  },
+  menunggu: {
+    label: 'Menunggu',
+    badgeClass: 'bg-amber-100 text-amber-800 border-amber-300',
+    Icon: Clock,
+    iconClass: 'text-amber-600',
+  },
+};
+
+const resolveConsultationBadge = (item) => {
+  if (isConsultationApproved(item)) return CONSULTATION_BADGE_VARIANTS.approved;
+  const lowerJenis = String(item?.jenis_revisi || '').trim().toLowerCase();
+  const lowerStatus = String(item?.status || '').trim().toLowerCase();
+  if (lowerJenis === 'mayor' || lowerJenis === 'revisi mayor') return CONSULTATION_BADGE_VARIANTS.mayor;
+  if (lowerJenis === 'ditolak' || lowerStatus === 'ditolak') return CONSULTATION_BADGE_VARIANTS.ditolak;
+  if (lowerJenis === 'minor' || lowerJenis === 'revisi minor' || lowerStatus === 'perlu_revisi') return CONSULTATION_BADGE_VARIANTS.minor;
+  return CONSULTATION_BADGE_VARIANTS.menunggu;
+};
+
 export default function BimbinganTAPage() {
   const { currentUser, consultations, reviewConsultation, minSessionsRequirement } = useAuth();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -395,51 +438,16 @@ export default function BimbinganTAPage() {
                       <span>{item.tanggal} &bull; {item.waktu}</span>
                     </span>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {/* Jenis Revisi Badge */}
-                      {item.jenis_revisi && (
-                        <span className={`px-2.5 py-0.5 rounded-full font-extrabold text-[10px] inline-flex items-center whitespace-nowrap gap-1 border shrink-0 ${
-                          isConsultationApproved(item) ? 'bg-emerald-100 text-emerald-800 border-emerald-300' :
-                          item.jenis_revisi === 'Minor' ? 'bg-blue-100 text-blue-800 border-blue-300' :
-                          item.jenis_revisi === 'Mayor' ? 'bg-rose-100 text-rose-800 border-rose-300' :
-                          item.jenis_revisi === 'Menunggu' ? 'bg-amber-100 text-amber-800 border-amber-300' :
-                          'bg-rose-100 text-rose-800 border-rose-300'
-                        }`}>
-                          {isConsultationApproved(item) && <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />}
-                          {item.jenis_revisi === 'Minor' && <AlertCircle className="w-3 h-3 text-blue-600 shrink-0" />}
-                          {item.jenis_revisi === 'Mayor' && <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />}
-                          {item.jenis_revisi === 'Menunggu' && <Clock className="w-3 h-3 text-amber-600 shrink-0" />}
-                          {item.jenis_revisi === 'Ditolak' && <X className="w-3 h-3 text-rose-600 shrink-0" />}
-                          <span>{isConsultationApproved(item) ? 'Disetujui' : `Revisi: ${item.jenis_revisi}`}</span>
+                    {(() => {
+                      const badge = resolveConsultationBadge(item);
+                      const BadgeIcon = badge.Icon;
+                      return (
+                        <span className={`px-2.5 py-0.5 rounded-full font-extrabold text-[10px] inline-flex items-center whitespace-nowrap gap-1 border shrink-0 ${badge.badgeClass}`}>
+                          <BadgeIcon className={`w-3 h-3 shrink-0 ${badge.iconClass}`} />
+                          <span>{badge.label}</span>
                         </span>
-                      )}
-
-                      {/* Status Badge */}
-                      {item.status === 'disetujui' && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px] inline-flex items-center whitespace-nowrap gap-1 shrink-0">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                          <span>Disetujui</span>
-                        </span>
-                      )}
-                      {item.status === 'perlu_revisi' && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10px] inline-flex items-center whitespace-nowrap gap-1 shrink-0">
-                          <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
-                          <span>Perlu Revisi</span>
-                        </span>
-                      )}
-                      {item.status === 'ditolak' && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10px] inline-flex items-center whitespace-nowrap gap-1 shrink-0">
-                          <X className="w-3 h-3 text-rose-600 shrink-0" />
-                          <span>Ditolak</span>
-                        </span>
-                      )}
-                      {item.status === 'menunggu_tanggapan' && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-bold text-[10px] inline-flex items-center whitespace-nowrap gap-1 shrink-0">
-                          <Clock className="w-3 h-3 text-blue-600 shrink-0" />
-                          <span>Menunggu Tanggapan</span>
-                        </span>
-                      )}
-                    </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
