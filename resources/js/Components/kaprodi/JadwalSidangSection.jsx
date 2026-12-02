@@ -1042,7 +1042,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
   return (
     <div className="space-y-6">
       <Head
-        title={viewMode === 'detail' && selectedSchedule ? printDocumentTitle : 'Manajemen Jadwal Sidang'}
+        title={viewMode === 'detail' && selectedSchedule ? printDocumentTitle : 'Jadwal Sidang'}
       />
       {/* Toast Notification */}
       {toastMessage && (
@@ -1752,7 +1752,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true }) {
                   <span>Portal Kaprodi FASILKOM UNSRI</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                  Manajemen Jadwal Sidang Tugas Akhir
+                  Jadwal Sidang Tugas Akhir
                 </h1>
                 <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed font-normal">
                   Penetapan jadwal Seminar Proposal, Seminar Hasil, dan Sidang Komprehensif / Akhir, alokasi ruangan, serta susunan lengkap tim dewan penguji.

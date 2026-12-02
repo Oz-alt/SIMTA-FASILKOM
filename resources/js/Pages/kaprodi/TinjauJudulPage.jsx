@@ -346,15 +346,7 @@ export default function TinjauJudulPage() {
 
                       {/* Nama */}
                       <td className="py-3.5 px-3 font-semibold text-slate-900 align-top">
-                        <div className="flex items-center flex-wrap gap-1.5">
-                          <span className="font-bold text-slate-900 text-xs leading-snug">{t.mhs_nama}</span>
-                          {t.created_at && (Date.now() - new Date(t.created_at).getTime() < 1000 * 60 * 60 * 24) && (
-                            <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold shrink-0 whitespace-nowrap animate-pulse">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                              <span>Baru</span>
-                            </span>
-                          )}
-                        </div>
+                        <span className="font-bold text-slate-900 text-xs leading-snug">{t.mhs_nama}</span>
                       </td>
 
                       {/* Angkatan */}

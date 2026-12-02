@@ -79,7 +79,7 @@ export function getRoleMenuGroups(role) {
           label: 'Tugas Akhir',
           items: [
             { label: 'Daftar Tugas Akhir', to: '/kaprodi/titles', icon: BookOpen },
-            { label: 'Manajemen Jadwal Sidang', to: '/kaprodi/defense-schedules', icon: CalendarDays },
+            { label: 'Jadwal Sidang', to: '/kaprodi/defense-schedules', icon: CalendarDays },
           ],
         },
         {
