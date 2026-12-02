@@ -241,17 +241,17 @@ export default function RealtimeNotificationToast() {
             <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200/80 text-xs text-slate-800 space-y-1.5">
               <div className="flex items-center gap-2">
                 <CalendarDays className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                <span className="text-slate-500">Kapan:</span>
+                <span className="text-slate-500">Tanggal:</span>
                 <span className="font-bold text-slate-900">{formatDefenseScheduleDate(notif.tanggal)}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Clock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                <span className="text-slate-500">Jam:</span>
+                <span className="text-slate-500">Waktu:</span>
                 <span className="font-bold text-slate-900">{formatDefenseTimeRange(notif.waktu_mulai, notif.waktu_selesai)}</span>
               </div>
               <div className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                <span className="text-slate-500">Dimana:</span>
+                <span className="text-slate-500">Ruangan:</span>
                 <span className="font-bold text-slate-900">{notif.ruangan || '-'}</span>
               </div>
             </div>

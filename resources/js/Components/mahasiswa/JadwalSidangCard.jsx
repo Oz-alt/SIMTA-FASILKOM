@@ -42,12 +42,12 @@ export default function JadwalSidangCard({
 
   const committee = useMemo(() => resolveDefenseCommittee(primary), [primary]);
 
-  const committeeParts = [
-    committee.pembimbing1.nama ? `Dospem 1: ${committee.pembimbing1.nama}` : '',
-    committee.pembimbing2.nama ? `Dospem 2: ${committee.pembimbing2.nama}` : '',
-    committee.ketua.nama ? `Ketua: ${committee.ketua.nama}` : '',
+  const committeeMembers = [
+    committee.pembimbing1.nama ? { role: 'Pembimbing 1', nama: committee.pembimbing1.nama } : null,
+    committee.pembimbing2.nama ? { role: 'Pembimbing 2', nama: committee.pembimbing2.nama } : null,
+    committee.ketua.nama ? { role: 'Ketua Penguji', nama: committee.ketua.nama } : null,
     ...committee.examiners.map((ex, idx, arr) =>
-      ex.nama ? `${arr.length > 1 ? `Penguji ${idx + 1}` : 'Penguji'}: ${ex.nama}` : ''
+      ex.nama ? { role: arr.length > 1 ? `Penguji ${idx + 1}` : 'Penguji', nama: ex.nama } : null
     ),
   ].filter(Boolean);
 
@@ -75,20 +75,22 @@ export default function JadwalSidangCard({
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-2 text-xs">
+          <div className={`p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-xs ${
+            isMobile ? 'space-y-2.5' : 'grid grid-cols-1 sm:grid-cols-3 gap-3'
+          }`}>
             <div className="flex items-start gap-2.5">
               <CalendarDays className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Kapan</span>
-                <span className="font-bold text-slate-900">{formatDefenseScheduleDate(primary.tanggal)}</span>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Tanggal</span>
+                <span className="font-bold text-slate-900 leading-snug block">{formatDefenseScheduleDate(primary.tanggal)}</span>
               </div>
             </div>
 
             <div className="flex items-start gap-2.5">
               <Clock className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Jam Berapa</span>
-                <span className="font-bold text-slate-900">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Waktu</span>
+                <span className="font-bold text-slate-900 leading-snug block">
                   {formatDefenseTimeRange(primary.waktu_mulai, primary.waktu_selesai)}
                 </span>
               </div>
@@ -97,16 +99,33 @@ export default function JadwalSidangCard({
             <div className="flex items-start gap-2.5">
               <MapPin className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Dimana</span>
-                <span className="font-bold text-slate-900">{primary.ruangan || '-'}</span>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Ruangan</span>
+                <span className="font-bold text-slate-900 leading-snug block">{primary.ruangan || '-'}</span>
               </div>
             </div>
           </div>
 
-          {committeeParts.length > 0 && (
-            <div className="flex items-start gap-2 text-[11px] text-slate-600 leading-relaxed pt-1 border-t border-slate-100">
-              <Users className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-              <span>{committeeParts.join(' • ')}</span>
+          {committeeMembers.length > 0 && (
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <Users className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span>Dewan Penguji</span>
+              </div>
+              <div className={isMobile ? 'space-y-1.5' : 'grid grid-cols-1 sm:grid-cols-2 gap-2'}>
+                {committeeMembers.map((member, idx) => (
+                  <div
+                    key={`${member.role}-${idx}`}
+                    className="px-3 py-2 rounded-lg bg-slate-50/80 border border-slate-200/70 min-w-0"
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 block">
+                      {member.role}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-800 block leading-snug mt-0.5">
+                      {member.nama}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -130,7 +149,7 @@ export default function JadwalSidangCard({
         </div>
       ) : isPending ? (
         <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 leading-relaxed">
-          Syarat bimbingan Anda sudah terpenuhi dan masuk daftar antrean. Tanggal, jam, dan ruangan sidang akan tampil di sini setelah ditetapkan Kaprodi.
+          Syarat bimbingan Anda sudah terpenuhi dan masuk daftar antrean. Tanggal, waktu, dan ruangan sidang akan tampil di sini setelah ditetapkan Kaprodi.
         </div>
       ) : (
         <div className={isMobile ? 'text-xs text-slate-500 leading-relaxed space-y-1' : 'text-center py-6 space-y-1'}>
@@ -138,7 +157,7 @@ export default function JadwalSidangCard({
             Jadwal sidang belum ditetapkan oleh Kaprodi.
           </p>
           <p className="text-[11px] text-slate-400">
-            Tanggal, jam, dan ruangan sidang akan muncul di sini setelah ditetapkan.
+            Tanggal, waktu, dan ruangan sidang akan muncul di sini setelah ditetapkan.
           </p>
         </div>
       )}
