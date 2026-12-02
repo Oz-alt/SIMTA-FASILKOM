@@ -3,6 +3,7 @@ import { Link, router } from '@inertiajs/react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useDevice } from '../context/DeviceContext.jsx';
 import AuthLayout from '../Layouts/AuthLayout.jsx';
+import { buildPublicSystemInfo } from '../lib/publicSystemInfo.js';
 import { startGlobalLoading, stopGlobalLoading } from '../Components/common/GlobalPageLoader.jsx';
 import gsap from 'gsap';
 import unsriLogo from '../assets/photo/unsri logo.png';
@@ -19,10 +20,12 @@ import {
 } from 'lucide-react';
 
 
-export default function LoginPage({ status }) {
+export default function LoginPage({ status, publicInfo = null }) {
   const navigate = (url) => router.visit(url);
-  const { login } = useAuth();
+  const auth = useAuth() || {};
+  const { login } = auth;
   const { isMobileMode } = useDevice();
+  const systemInfo = buildPublicSystemInfo({ publicInfoProp: publicInfo, auth });
 
   const queryParamStatus = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('status') : null;
   const rawStatus = status || queryParamStatus;
@@ -153,22 +156,22 @@ export default function LoginPage({ status }) {
           </h1>
 
           <p className="text-sm text-blue-100/90 leading-relaxed font-normal">
-            Portal terintegrasi untuk mahasiswa, dosen kaprodi, dan admin sarana Fakultas Ilmu Komputer UNSRI Kampus Palembang &amp; Indralaya.
+            Portal terintegrasi untuk mahasiswa, dosen pembimbing, kaprodi, dan admin sarana Fakultas Ilmu Komputer UNSRI Kampus Palembang &amp; Indralaya.
           </p>
 
           {/* Feature Bullets */}
           <div className="space-y-3 pt-4 text-xs font-medium text-blue-100">
             <div className="flex items-center space-x-3">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Real-Time Similarity Check Engine Berbasis Trigram &amp; FTS</span>
+              <span>Similarity Check Engine Real-Time Berbasis Trigram &amp; Stemming Dwibahasa ({systemInfo.archiveCount}+ Arsip)</span>
             </div>
             <div className="flex items-center space-x-3">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Validasi Anti-Bentrok Jadwal Ruang Sidang DIPKOM &amp; Diklat</span>
+              <span>Validasi Anti-Bentrok {systemInfo.roomCount} Ruang Sidang DIPKOM &amp; Diklat</span>
             </div>
             <div className="flex items-center space-x-3">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Persetujuan Judul &amp; Timeline Sidang Otomatis</span>
+              <span>Bimbingan Digital (Min. {systemInfo.minPerAdvisor}x/Pembimbing), Auto-Jadwal Sidang &amp; Notifikasi Email</span>
             </div>
           </div>
         </div>

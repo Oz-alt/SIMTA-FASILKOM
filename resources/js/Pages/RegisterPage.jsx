@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { useAuth } from '../context/AuthContext.jsx';
 import AuthLayout from '../Layouts/AuthLayout.jsx';
+import { buildPublicSystemInfo } from '../lib/publicSystemInfo.js';
 import gsap from 'gsap';
 import unsriLogo from '../assets/photo/unsri logo.png';
 import diklatImg from '../assets/photo/diklat.jpg';
@@ -21,9 +22,11 @@ import {
   BookOpen
 } from 'lucide-react';
 
-export default function RegisterPage() {
+export default function RegisterPage({ publicInfo = null }) {
   const navigate = (url) => router.visit(url);
-  const { registerStudent, departments } = useAuth();
+  const auth = useAuth() || {};
+  const { registerStudent, departments } = auth;
+  const systemInfo = buildPublicSystemInfo({ publicInfoProp: publicInfo, auth });
 
   const [formData, setFormData] = useState({
     nama: '',
@@ -181,7 +184,7 @@ export default function RegisterPage() {
           </h1>
 
           <p className="text-sm text-blue-100/90 leading-relaxed font-normal">
-            Daftarkan diri Anda untuk mengelola pengajuan judul Tugas Akhir dengan Similarity Check Engine serta reservasi ruang sidang secara terpadu.
+            Daftarkan akun mahasiswa untuk mengelola pengajuan judul dengan Similarity Check Engine, bimbingan digital terstruktur, serta penjadwalan ruang sidang secara terpadu.
           </p>
 
           {/* Feature Bullets */}
@@ -192,11 +195,11 @@ export default function RegisterPage() {
             </div>
             <div className="flex items-center space-x-3">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Similarity Check Engine Real-Time Anti-Duplikasi Judul</span>
+              <span>Similarity Check Engine Berbasis Trigram &amp; Stemming Dwibahasa ({systemInfo.archiveCount}+ Arsip)</span>
             </div>
             <div className="flex items-center space-x-3">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Alur Persetujuan Kaprodi &amp; Peminjaman Ruang Sidang</span>
+              <span>Kartu Bimbingan QR, Auto-Jadwal Sidang &amp; Peminjaman Ruang Anti-Bentrok</span>
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\SimtaPublicMetadata;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -60,6 +61,16 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
                 'simtaUser' => is_array($simtaSession) ? $simtaSession : null,
             ],
+            'publicInfo' => fn (): ?array => $request->isMethod('GET') && (
+                $request->is('/')
+                || $request->is('documents')
+                || $request->is('login')
+                || $request->is('register')
+                || $request->is('forgot-password')
+                || $request->is('reset-password*')
+            )
+                ? SimtaPublicMetadata::resolve()
+                : null,
         ];
     }
 }

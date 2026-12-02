@@ -1795,38 +1795,86 @@ export function preProcessAbstract(abstractText) {
 }
 
 /**
+ * Canonical similarity threshold rules & hybrid engine metadata.
+ * Shared across SimilarityGauge, AjukanJudulPage, BerandaPage, MobileBerandaView, and DokumenPage
+ * so public rules stay automatically synchronized with the active evaluation engine.
+ */
+export const SIMILARITY_THRESHOLD_RULES = [
+  {
+    status: 'aman',
+    min: 0,
+    max: 30,
+    rangeLabel: '0-30%',
+    shortLabel: 'Aman',
+    desktopLabel: 'Aman (Langsung Diajukan)',
+    mobilePoint: '0-30%: Aman diajukan',
+    badgeText: 'Aman (< 30%)',
+    color: 'emerald',
+    bgClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    allowSubmit: true,
+    message: 'Tingkat kemiripan rendah. Topik memiliki kebaruan (novelty) yang baik dan pengajuan dapat dilanjutkan.',
+  },
+  {
+    status: 'peringatan',
+    min: 31,
+    max: 50,
+    rangeLabel: '31-50%',
+    shortLabel: 'Waspada',
+    desktopLabel: 'Peringatan (Perlu Catatan Kebaruan)',
+    mobilePoint: '31-50%: Catatan kebaruan',
+    badgeText: 'Perlu Penyesuaian (31% - 50%)',
+    color: 'amber',
+    bgClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    allowSubmit: true,
+    message: 'Ditemukan kemiripan parsial pada topik, metode, atau domain bisnis dengan arsip repositori. Pastikan kebaruan (novelty) Anda jelas.',
+  },
+  {
+    status: 'blokir',
+    min: 51,
+    max: 100,
+    rangeLabel: '>50%',
+    shortLabel: 'Revisi',
+    desktopLabel: 'Blokir Merah (Wajib Revisi Judul)',
+    mobilePoint: '>50%: Wajib revisi',
+    badgeText: 'Berisiko Tinggi (> 50%)',
+    color: 'red',
+    bgClass: 'bg-red-50 text-red-700 border-red-200',
+    allowSubmit: false,
+    message: 'Skor kemiripan melebihi 50% terhadap arsip tugas akhir di Repositori UNSRI. Silakan modifikasi judul, objek studi, atau metodologi Anda.',
+  },
+];
+
+export const SIMILARITY_ENGINE_META = {
+  titleWeightPercent: 50,
+  abstractWeightPercent: 50,
+  methods: [
+    'Character Trigram Similarity',
+    'Token Overlap Kata Dasar',
+    'Stemming Dwibahasa (ID ↔ EN)',
+    'Concept Thesaurus',
+  ],
+  methodsSummary: 'Character Trigram Similarity, Token Overlap, Stemming Dwibahasa (ID/EN), dan Concept Thesaurus',
+  methodsShort: 'Trigram, Stemming Dwibahasa & Concept Thesaurus',
+};
+
+/**
  * Evaluates similarity threshold according to Academic & PRD Rules:
  * - 0% to 30%: Aman (Green) -> Novelty kuat, siap diproses
  * - 31% to 50%: Peringatan Kuning (Yellow) -> Kemiripan topik parsial, perlu verifikasi novelty
  * - >50%: Blokir / Berisiko Merah (Red) -> Kemiripan tinggi dengan arsip repo UNSRI, wajib revisi judul/objek
  */
 export function getSimilarityThreshold(score) {
-  if (score <= 30) {
-    return {
-      status: 'aman',
-      color: 'emerald',
-      bgClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      badgeText: 'Aman (< 30%)',
-      allowSubmit: true,
-      message: 'Tingkat kemiripan rendah. Topik memiliki kebaruan (novelty) yang baik dan pengajuan dapat dilanjutkan.'
-    };
-  } else if (score <= 50) {
-    return {
-      status: 'peringatan',
-      color: 'amber',
-      bgClass: 'bg-amber-50 text-amber-700 border-amber-200',
-      badgeText: 'Perlu Penyesuaian (31% - 50%)',
-      allowSubmit: true,
-      message: 'Ditemukan kemiripan parsial pada topik, metode, atau domain bisnis dengan arsip repositori. Pastikan kebaruan (novelty) Anda jelas.'
-    };
-  } else {
-    return {
-      status: 'blokir',
-      color: 'red',
-      bgClass: 'bg-red-50 text-red-700 border-red-200',
-      badgeText: 'Berisiko Tinggi (> 50%)',
-      allowSubmit: false,
-      message: 'Skor kemiripan melebihi 50% terhadap arsip tugas akhir di Repositori UNSRI. Silakan modifikasi judul, objek studi, atau metodologi Anda.'
-    };
-  }
+  const numericScore = Number(score) || 0;
+  const matched =
+    SIMILARITY_THRESHOLD_RULES.find((rule) => numericScore <= rule.max)
+    || SIMILARITY_THRESHOLD_RULES[SIMILARITY_THRESHOLD_RULES.length - 1];
+
+  return {
+    status: matched.status,
+    color: matched.color,
+    bgClass: matched.bgClass,
+    badgeText: matched.badgeText,
+    allowSubmit: matched.allowSubmit,
+    message: matched.message,
+  };
 }

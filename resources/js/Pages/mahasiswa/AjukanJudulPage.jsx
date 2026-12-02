@@ -604,7 +604,7 @@ export default function AjukanJudulPage() {
 
             {!hasChecked ? (
               <div className="text-center py-6 text-xs text-slate-400">
-                Klik tombol <strong>"Cek Similarity (Judul & Abstrak)"</strong> untuk melihat pembandingan terhadap {thesisArchives?.length || 400}+ arsip tugas akhir Repositori UNSRI.
+                Klik tombol <strong>"Cek Similarity (Judul & Abstrak)"</strong> untuk melihat pembandingan terhadap {thesisArchives?.length || 388}+ arsip tugas akhir Repositori UNSRI.
               </div>
             ) : similarityResult.matches.length === 0 ? (
               <div className="text-center py-6 text-xs text-emerald-600 bg-emerald-50/60 border border-emerald-100 rounded-lg p-3">

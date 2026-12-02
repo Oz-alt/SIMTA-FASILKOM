@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ShieldCheck,
   CalendarDays,
-  Briefcase,
   UserCheck,
   CheckCircle2,
   AlertTriangle,
@@ -10,90 +9,116 @@ import {
   ChevronDown,
   GraduationCap,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { buildPublicSystemInfo } from '../../lib/publicSystemInfo.js';
 import diklatImg from '../../assets/photo/diklat.jpg';
 import fasilkomImg from '../../assets/photo/fasilkom.jpg';
 import rektoratImg from '../../assets/photo/rektorat.jpg';
 
-const SLIDES = [
-  {
-    title: 'SIMONITA FASILKOM UNSRI',
-    desc: 'Monitoring bimbingan, cek kemiripan judul, dan reservasi ruang sidang dalam satu portal terpadu.',
-    image: diklatImg,
-  },
-  {
-    title: 'Similarity Check Engine',
-    desc: 'Analisis kemiripan judul & abstrak bilingual secara real-time terhadap arsip UNSRI.',
-    image: fasilkomImg,
-  },
-  {
-    title: 'Ruang Sidang Terpadu',
-    desc: 'Pengajuan ruang Sempro, Semhas, & Sidang Akhir otomatis terintegrasi profil TA.',
-    image: rektoratImg,
-  },
-];
+function buildMobileSlides(systemInfo) {
+  return [
+    {
+      title: 'SIMONITA FASILKOM UNSRI',
+      desc: `Monitoring bimbingan (min. ${systemInfo.minPerAdvisor}x/pembimbing), cek kemiripan Trigram, dan jadwal sidang otomatis dalam satu portal.`,
+      image: diklatImg,
+    },
+    {
+      title: 'Similarity Check Engine',
+      desc: `Analisis kemiripan judul & abstrak dwibahasa secara real-time terhadap ${systemInfo.archiveCount}+ arsip Repositori UNSRI.`,
+      image: fasilkomImg,
+    },
+    {
+      title: 'Jadwal & Ruang Sidang Terpadu',
+      desc: `Auto-load peserta siap sidang, dewan penguji, undangan email, serta ${systemInfo.roomCount} ruang DIPKOM & Diklat anti-bentrok.`,
+      image: rektoratImg,
+    },
+  ];
+}
 
-const WORKFLOW_STEPS = [
-  {
-    num: '01',
-    title: 'Similarity Check Judul',
-    desc: 'Masukkan draft judul dan abstrak. Engine menghitung skor kemiripan otomatis terhadap repositori historis.',
-  },
-  {
-    num: '02',
-    title: 'Persetujuan Kaprodi',
-    desc: 'Kaprodi meninjau ajuan judul beserta skor kemiripan untuk memberikan keputusan ACC resmi.',
-  },
-  {
-    num: '03',
-    title: 'Bimbingan & Kartu Digital',
-    desc: 'Catat sesi bimbingan dengan Pembimbing 1 & 2 serta pantau kelayakan syarat sidang secara live.',
-  },
-  {
-    num: '04',
-    title: 'Peminjaman Ruang & Sidang',
-    desc: 'Booking ruang sidang tervalidasi anti-bentrok prioritas Prodi hingga arsip sidang tersimpan.',
-  },
-];
+function buildWorkflowSteps(systemInfo) {
+  return [
+    {
+      num: '01',
+      title: 'Similarity Check Judul & Abstrak',
+      desc: `Masukkan judul dan abstrak. Engine menghitung kemiripan berbasis Trigram & Stemming Dwibahasa terhadap ${systemInfo.archiveCount}+ arsip historis UNSRI.`,
+    },
+    {
+      num: '02',
+      title: 'Bimbingan & Kartu Digital',
+      desc: `Catat sesi bimbingan dengan Pembimbing 1 & 2 (minimal ${systemInfo.minPerAdvisor}x per pembimbing / ${systemInfo.minTotalSessions} sesi) hingga mendapat ACC layak sidang.`,
+    },
+    {
+      num: '03',
+      title: 'Jadwal Sidang Otomatis & Ruang',
+      desc: `Mahasiswa yang di-ACC kedua pembimbing otomatis masuk Jadwal Sidang Kaprodi beserta pengajuan ${systemInfo.roomCount} ruang anti-bentrok DIPKOM & Diklat.`,
+    },
+    {
+      num: '04',
+      title: 'Sidang, Lulusan & Arsip TA',
+      desc: 'Dewan penguji dan notifikasi email terkirim otomatis, status kelulusan tersinkron ke Data Lulusan Dosen, dan karya dipublikasikan ke Arsip UNSRI.',
+    },
+  ];
+}
 
-const FEATURE_CARDS = [
-  {
-    title: 'Similarity Check Engine',
-    icon: ShieldCheck,
-    color: 'text-emerald-600 bg-emerald-50 border-emerald-200',
-    points: ['0-40%: Aman diajukan', '41-70%: Catatan kebaruan', '>70%: Wajib revisi'],
-  },
-  {
-    title: 'Manajemen Ruang Sidang',
-    icon: CalendarDays,
-    color: 'text-purple-600 bg-purple-50 border-purple-200',
-    points: ['Rekomendasi prioritas Prodi', 'Anti-bentrok 100% real-time', 'Auto-isi data judul TA'],
-  },
-  {
-    title: 'Logbook Bimbingan Digital',
-    icon: UserCheck,
-    color: 'text-indigo-600 bg-indigo-50 border-indigo-200',
-    points: ['Target P1 & P2 terukur', 'Catatan revisi mayor/minor', 'Kartu bimbingan cetak QR'],
-  },
-  {
-    title: 'Tracking Progres & Arsip',
-    icon: Briefcase,
-    color: 'text-blue-600 bg-blue-50 border-blue-200',
-    points: ['Tahapan Sempro - Sidang', 'Repositori tugas akhir', 'Dokumen SOP & template'],
-  },
-];
+function buildFeatureCards(systemInfo) {
+  return [
+    {
+      title: 'Similarity Check Engine',
+      icon: ShieldCheck,
+      color: 'text-emerald-600 bg-emerald-50 border-emerald-200',
+      points: systemInfo.thresholdRules.map((rule) => rule.mobilePoint),
+    },
+    {
+      title: 'Manajemen Ruang Sidang',
+      icon: CalendarDays,
+      color: 'text-purple-600 bg-purple-50 border-purple-200',
+      points: [
+        `${systemInfo.roomCount} ruang prioritas DIPKOM & Diklat`,
+        'Anti-bentrok jadwal 100% real-time',
+        'Terhubung Dewan Penguji & profil TA',
+      ],
+    },
+    {
+      title: 'Logbook Bimbingan Digital',
+      icon: UserCheck,
+      color: 'text-indigo-600 bg-indigo-50 border-indigo-200',
+      points: [
+        `Target min. ${systemInfo.minPerAdvisor}x P1 & ${systemInfo.minPerAdvisor}x P2 (${systemInfo.minTotalSessions} sesi)`,
+        'Catatan revisi mayor/minor & status ACC',
+        'Kartu bimbingan digital verifikasi QR',
+      ],
+    },
+    {
+      title: 'Auto-Sidang, Lulusan & Arsip',
+      icon: GraduationCap,
+      color: 'text-blue-600 bg-blue-50 border-blue-200',
+      points: [
+        'Auto-load siap sidang & email undangan',
+        'Sinkronisasi otomatis Data Lulusan Dosen',
+        `Arsip ${systemInfo.archiveCount}+ TA, SOP & template`,
+      ],
+    },
+  ];
+}
 
-export default function MobileBerandaView() {
+export default function MobileBerandaView({ systemInfo: propSystemInfo = null }) {
+  const auth = useAuth() || {};
+  const systemInfo = propSystemInfo || buildPublicSystemInfo({ auth });
+  const slides = useMemo(() => buildMobileSlides(systemInfo), [systemInfo.minPerAdvisor, systemInfo.archiveCount, systemInfo.roomCount]);
+  const workflowSteps = useMemo(() => buildWorkflowSteps(systemInfo), [systemInfo.minPerAdvisor, systemInfo.minTotalSessions, systemInfo.archiveCount, systemInfo.roomCount]);
+  const featureCards = useMemo(() => buildFeatureCards(systemInfo), [systemInfo.thresholdRules, systemInfo.minPerAdvisor, systemInfo.minTotalSessions, systemInfo.archiveCount, systemInfo.roomCount]);
+
   const [activeSlide, setActiveSlide] = useState(0);
   const [expandedStep, setExpandedStep] = useState('01');
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % SLIDES.length);
+      setActiveSlide((prev) => (prev + 1) % slides.length);
     }, 5500);
     return () => clearInterval(timer);
-  }, []);
+  }, [slides.length]);
 
-  const currentSlide = SLIDES[activeSlide];
+  const currentSlide = slides[activeSlide] || slides[0];
 
   return (
     <div className="w-full max-w-lg mx-auto px-4 py-4 space-y-5 pb-10">
@@ -111,7 +136,7 @@ export default function MobileBerandaView() {
             <span>D3 Manajemen Informatika</span>
           </span>
           <div className="flex items-center gap-1.5">
-            {SLIDES.map((_, idx) => (
+            {slides.map((_, idx) => (
               <button
                 key={idx}
                 type="button"
@@ -146,21 +171,21 @@ export default function MobileBerandaView() {
           </span>
         </div>
         <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-center">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto mb-1" />
-            <div className="text-xs font-extrabold text-emerald-800">0-40%</div>
-            <div className="text-[11px] text-emerald-700 font-medium">Aman</div>
-          </div>
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-center">
-            <AlertTriangle className="w-4 h-4 text-amber-600 mx-auto mb-1" />
-            <div className="text-xs font-extrabold text-amber-800">41-70%</div>
-            <div className="text-[11px] text-amber-700 font-medium">Waspada</div>
-          </div>
-          <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-center">
-            <XCircle className="w-4 h-4 text-rose-600 mx-auto mb-1" />
-            <div className="text-xs font-extrabold text-rose-800">&gt;70%</div>
-            <div className="text-[11px] text-rose-700 font-medium">Revisi</div>
-          </div>
+          {systemInfo.thresholdRules.map((rule) => {
+            const cardClasses = rule.status === 'aman'
+              ? { box: 'bg-emerald-50 border-emerald-200', icon: CheckCircle2, iconColor: 'text-emerald-600', title: 'text-emerald-800', sub: 'text-emerald-700' }
+              : rule.status === 'peringatan'
+                ? { box: 'bg-amber-50 border-amber-200', icon: AlertTriangle, iconColor: 'text-amber-600', title: 'text-amber-800', sub: 'text-amber-700' }
+                : { box: 'bg-rose-50 border-rose-200', icon: XCircle, iconColor: 'text-rose-600', title: 'text-rose-800', sub: 'text-rose-700' };
+            const RuleIcon = cardClasses.icon;
+            return (
+              <div key={rule.status} className={`rounded-xl border p-3 text-center ${cardClasses.box}`}>
+                <RuleIcon className={`w-4 h-4 mx-auto mb-1 ${cardClasses.iconColor}`} />
+                <div className={`text-xs font-extrabold ${cardClasses.title}`}>{rule.rangeLabel}</div>
+                <div className={`text-[11px] font-medium ${cardClasses.sub}`}>{rule.shortLabel}</div>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -172,7 +197,7 @@ export default function MobileBerandaView() {
           </h2>
         </div>
         <div className="grid grid-cols-1 gap-2.5">
-          {FEATURE_CARDS.map((card) => {
+          {featureCards.map((card) => {
             const Icon = card.icon;
             return (
               <div
@@ -211,7 +236,7 @@ export default function MobileBerandaView() {
         </div>
 
         <div className="divide-y divide-slate-100">
-          {WORKFLOW_STEPS.map((step) => {
+          {workflowSteps.map((step) => {
             const open = expandedStep === step.num;
             return (
               <div key={step.num} className="py-3 first:pt-1 last:pb-0">

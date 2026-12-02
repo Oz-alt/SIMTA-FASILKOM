@@ -137,7 +137,7 @@ export default function ArsipTAPage() {
             Arsip Tugas Akhir D3 Manajemen Informatika
           </h1>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-normal">
-            Kumpulan 388 data real Tugas Akhir Mahasiswa D3 Manajemen Informatika FASILKOM UNSRI lengkap dengan NIM, Nama Mahasiswa, Judul TA, Dosen P.A, Abstrak, dan Link Direct ke Repository UNSRI.
+            Kumpulan {thesisArchives.length} data real Tugas Akhir Mahasiswa D3 Manajemen Informatika FASILKOM UNSRI lengkap dengan NIM, Nama Mahasiswa, Judul TA, Dosen P.A, Abstrak, dan Link Direct ke Repository UNSRI.
           </p>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useDevice } from '../context/DeviceContext.jsx';
 import MobileBerandaView from '../Components/mobile/MobileBerandaView.jsx';
+import { buildPublicSystemInfo } from '../lib/publicSystemInfo.js';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
@@ -28,9 +29,11 @@ import {
   Clock
 } from 'lucide-react';
 
-export default function BerandaPage() {
+export default function BerandaPage({ publicInfo = null }) {
+  const auth = useAuth() || {};
   const { isMobileMode } = useDevice();
   const [activeSlide, setActiveSlide] = useState(0);
+  const systemInfo = buildPublicSystemInfo({ publicInfoProp: publicInfo, auth });
 
   // GSAP Refs
   const heroBgRef = useRef(null);
@@ -127,7 +130,7 @@ export default function BerandaPage() {
   };
 
   if (isMobileMode) {
-    return <MobileBerandaView />;
+    return <MobileBerandaView systemInfo={systemInfo} />;
   }
 
   return (
@@ -204,9 +207,9 @@ export default function BerandaPage() {
               <div className="w-11 h-11 rounded-2xl bg-blue-600 text-white font-bold text-base flex items-center justify-center shadow-md shadow-blue-600/20">
                 01
               </div>
-              <h3 className="text-sm font-bold text-slate-900">Similarity Check Judul</h3>
+              <h3 className="text-sm font-bold text-slate-900">Similarity Check Judul &amp; Abstrak</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Mahasiswa memasukkan draft judul. Engine langsung menghitung skor kemiripan real-time terhadap arsip historis.
+                Mahasiswa menginput judul dan abstrak. Engine otomatis menganalisis kemiripan real-time terhadap {systemInfo.archiveCount}+ arsip Repositori UNSRI.
               </p>
             </div>
 
@@ -214,9 +217,9 @@ export default function BerandaPage() {
               <div className="w-11 h-11 rounded-2xl bg-blue-600 text-white font-bold text-base flex items-center justify-center shadow-md shadow-blue-600/20">
                 02
               </div>
-              <h3 className="text-sm font-bold text-slate-900">Persetujuan Kaprodi</h3>
+              <h3 className="text-sm font-bold text-slate-900">Bimbingan &amp; Kartu Digital</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Kaprodi meninjau judul beserta skor similarity dan memberikan persetujuan resmi (ACC).
+                Logbook bimbingan dipantau Pembimbing 1 &amp; 2 (minimal {systemInfo.minPerAdvisor}x per pembimbing / {systemInfo.minTotalSessions} total sesi) hingga ACC layak sidang.
               </p>
             </div>
 
@@ -224,9 +227,9 @@ export default function BerandaPage() {
               <div className="w-11 h-11 rounded-2xl bg-blue-600 text-white font-bold text-base flex items-center justify-center shadow-md shadow-blue-600/20">
                 03
               </div>
-              <h3 className="text-sm font-bold text-slate-900">Peminjaman Ruang Sidang</h3>
+              <h3 className="text-sm font-bold text-slate-900">Jadwal Sidang &amp; Ruangan</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Form peminjaman ruangan terisi otomatis dari profil & judul yang disetujui untuk Sempro, Semhas, dan Sidang.
+                Mahasiswa berstatus siap sidang otomatis dimuat ke jadwal Kaprodi bersama pengajuan {systemInfo.roomCount} ruang sidang DIPKOM &amp; Diklat.
               </p>
             </div>
 
@@ -234,9 +237,9 @@ export default function BerandaPage() {
               <div className="w-11 h-11 rounded-2xl bg-blue-600 text-white font-bold text-base flex items-center justify-center shadow-md shadow-blue-600/20">
                 04
               </div>
-              <h3 className="text-sm font-bold text-slate-900">Verifikasi Admin & Sidang</h3>
+              <h3 className="text-sm font-bold text-slate-900">Sidang, Lulusan &amp; Arsip</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Admin Sarana menyetujui ruangan berbasis prioritas jurusan & anti-bentrok. Histori sidang tersimpan permanen.
+                Dewan penguji &amp; undangan email terkirim otomatis, kelulusan tersinkron ke Data Lulusan Dosen, dan karya TA dipublikasikan ke Arsip UNSRI.
               </p>
             </div>
 
@@ -253,7 +256,7 @@ export default function BerandaPage() {
               Fitur Utama Sistem Monitoring Tugas Akhir (SIMONITA)
             </h2>
             <p className="text-xs text-slate-500">
-              Seluruh modul terintegrasi untuk mendukung penyelesaian Tugas Akhir & Kerja Praktik mahasiswa D3 MI.
+              Seluruh modul terintegrasi untuk mendukung pengajuan topik, bimbingan, penjadwalan sidang, hingga publikasi Tugas Akhir mahasiswa D3 MI.
             </p>
           </div>
 
@@ -266,22 +269,29 @@ export default function BerandaPage() {
               </div>
               <h3 className="text-lg font-bold text-slate-900">Similarity Check Engine Real-Time</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Mencegah duplikasi judul tugas akhir menggunakan algoritma gabungan Full-Text Search (FTS) dan Trigram Similarity. Toleran terhadap sinonim, variasi kata, dan typo penulisan.
+                Mendeteksi kemiripan judul ({systemInfo.engineMeta.titleWeightPercent}%) dan abstrak ({systemInfo.engineMeta.abstractWeightPercent}%) secara real-time terhadap {systemInfo.archiveCount}+ arsip Repositori UNSRI menggunakan {systemInfo.engineMeta.methodsSummary}.
               </p>
 
               <div className="space-y-2.5 pt-1 text-xs font-medium text-slate-700">
-                <div className="flex items-center space-x-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Threshold 0-40%: Aman (Langsung Diajukan)</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Threshold 41-70%: Peringatan (Perlu Catatan Kebaruan)</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  <span>Threshold &gt;70%: Blokir Merah (Wajib Revisi Judul)</span>
-                </div>
+                {systemInfo.thresholdRules.map((rule) => {
+                  const Icon = rule.status === 'aman'
+                    ? CheckCircle2
+                    : rule.status === 'peringatan'
+                      ? AlertTriangle
+                      : XCircle;
+                  const iconColor = rule.status === 'aman'
+                    ? 'text-emerald-600'
+                    : rule.status === 'peringatan'
+                      ? 'text-amber-600'
+                      : 'text-rose-600';
+
+                  return (
+                    <div key={rule.status} className="flex items-center space-x-2">
+                      <Icon className={`w-4 h-4 ${iconColor} shrink-0`} />
+                      <span>Threshold {rule.rangeLabel}: {rule.desktopLabel}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -290,75 +300,75 @@ export default function BerandaPage() {
               <div className="w-11 h-11 rounded-2xl bg-purple-50 border border-purple-200 text-purple-600 flex items-center justify-center">
                 <CalendarDays className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900">Manajemen Ruangan & Timeline Sidang</h3>
+              <h3 className="text-lg font-bold text-slate-900">Manajemen Ruangan &amp; Jadwal Sidang</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Sistem menampilkan ketersediaan ruangan berbasis timeline visual (SIMLAB Concept) dan memberikan rekomendasi ruangan terbaik berdasarkan prioritas jurusan D3 Manajemen Informatika.
+                Menampilkan ketersediaan {systemInfo.roomCount} ruang sidang di Gedung DIPKOM &amp; Diklat secara real-time dengan rekomendasi ruangan prioritas Program Studi D3 Manajemen Informatika.
               </p>
 
               <div className="space-y-2.5 pt-1 text-xs font-medium text-slate-700">
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-purple-600 shrink-0" />
-                  <span>Rekomendasi Ruangan Otomatis Berbasis Prioritas</span>
+                  <span>Rekomendasi Ruangan Otomatis Berbasis Prioritas Prodi</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-purple-600 shrink-0" />
-                  <span>Validasi Anti-Bentrok Jadwal 100% Real-Time</span>
+                  <span>Validasi Anti-Bentrok Jadwal Ruang 100% Real-Time</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-purple-600 shrink-0" />
-                  <span>Pra-terisi Otomatis Data Judul TA</span>
+                  <span>Terintegrasi Dewan Penguji &amp; Data Profil TA Mahasiswa</span>
                 </div>
               </div>
             </div>
 
-            {/* Card 3: Tracking Progres KP Mahasiswa */}
+            {/* Card 3: Auto Jadwal Sidang & Sinkronisasi Lulusan */}
             <div className="bg-white border border-blue-100 rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
               <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center">
-                <Briefcase className="w-6 h-6" />
+                <GraduationCap className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900">Tracking Progres KP (Kerja Praktik)</h3>
+              <h3 className="text-lg font-bold text-slate-900">Auto-Jadwal Sidang &amp; Data Lulusan</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Pemantauan terpadu status pengajuan tempat magang, pengunggahan logbook laporan mingguan Kerja Praktik, serta rekapitulasi penilaian dari dosen pembimbing lapangan.
+                Mahasiswa yang memenuhi syarat minimal bimbingan dan ACC kedua pembimbing otomatis termuat di daftar siap sidang Kaprodi, lengkap dengan notifikasi email dan sinkronisasi data lulusan.
               </p>
 
               <div className="space-y-2.5 pt-1 text-xs font-medium text-slate-700">
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>Verifikasi Surat Pengantar Magang & Perusahaan</span>
+                  <span>Auto-Load Siap Sidang ({systemInfo.minPerAdvisor}x P1/P2 + ACC Dospem)</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>Logbook Digital Laporan Mingguan KP</span>
+                  <span>Undangan Sidang &amp; Dewan Penguji via Notifikasi Email</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>Rekapitulasi Penilaian Dosen Pembimbing</span>
+                  <span>Sinkronisasi Status Lulusan &amp; Arsip {systemInfo.archiveCount}+ TA</span>
                 </div>
               </div>
             </div>
 
-            {/* Card 4: Manajemen Jadwal Bimbingan Terintegrasi */}
+            {/* Card 4: Manajemen & Logbook Bimbingan Digital */}
             <div className="bg-white border border-blue-100 rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
               <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center">
                 <UserCheck className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900">Manajemen Jadwal Bimbingan Terintegrasi</h3>
+              <h3 className="text-lg font-bold text-slate-900">Logbook &amp; Kartu Bimbingan Digital</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Penjadwalan sesi bimbingan konsultasi antara mahasiswa dan dosen pembimbing TA/KP, pencatatan logbook catatan revisi, serta notifikasi pengingat sesi bimbingan.
+                Pencatatan progres konsultasi mahasiswa dengan Dosen Pembimbing 1 &amp; 2 secara terstruktur, evaluasi status revisi hingga ACC, serta pencetakan Kartu Bimbingan ber-QR verifikasi.
               </p>
 
               <div className="space-y-2.5 pt-1 text-xs font-medium text-slate-700">
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span>Booking Slot Jam Konsultasi Dosen</span>
+                  <span>Target Terukur: Min. {systemInfo.minPerAdvisor}x P1 &amp; {systemInfo.minPerAdvisor}x P2 ({systemInfo.minTotalSessions} Sesi)</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span>Logbook Catatan Revisi & Feedback Pembimbing</span>
+                  <span>Logbook Catatan Revisi Mayor/Minor &amp; Status ACC Resmi</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span>Notifikasi Pengingat Sesi Konsultasi</span>
+                  <span>Kartu Bimbingan Digital dengan Verifikasi QR Publik</span>
                 </div>
               </div>
             </div>

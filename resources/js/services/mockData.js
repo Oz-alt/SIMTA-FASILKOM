@@ -15901,7 +15901,7 @@ export const MOCK_ADMIN_CMS = [
     id: 'cms-2',
     judul: 'Panduan Pengajuan Judul TA',
     kategori: 'Panduan',
-    isi: 'Untuk mengajukan judul tugas akhir, mahasiswa harus memiliki minimal 100 SKS yang telah lulus, IPK minimal 2.75, dan telah menyelesaikan mata kuliah Metodologi Penelitian. Selanjutnya, mahasiswa mengisi formulir pengajuan judul melalui menu Ajukan Judul TA dan menunggu persetujuan dari Kaprodi.',
+    isi: 'Untuk mengajukan judul tugas akhir, mahasiswa harus memiliki minimal 100 SKS yang telah lulus, IPK minimal 2.75, dan telah menyelesaikan mata kuliah Metodologi Penelitian. Selanjutnya, mahasiswa menginput judul dan abstrak pada menu Ajukan Judul TA untuk dicek Similarity Check Engine secara real-time sebelum melanjutkan proses bimbingan.',
     status: 'publikasi',
     updated_at: '2026-09-02T10:30:00Z',
     penulis: 'Rina Agustina'
@@ -15910,7 +15910,7 @@ export const MOCK_ADMIN_CMS = [
     id: 'cms-3',
     judul: 'Jadwal Seminar Proposal Semester Ganjil 2026/2027',
     kategori: 'Pengumuman',
-    isi: 'Seminar proposal tugas akhir semester ganjil 2026/2027 akan dilaksanakan mulai 15 Oktober 2026. Mahasiswa yang telah mendapat persetujuan judul dari Kaprodi dapat segera mendaftarkan diri melalui sistem peminjaman ruang sidang.',
+    isi: 'Seminar proposal tugas akhir semester ganjil 2026/2027 akan dilaksanakan mulai 15 Oktober 2026. Mahasiswa yang telah memenuhi syarat bimbingan dan mendapat status Diterima (ACC) dari kedua pembimbing otomatis terdata pada jadwal sidang serta dapat mengajukan peminjaman ruang sidang.',
     status: 'draf',
     updated_at: '2026-09-05T14:00:00Z',
     penulis: 'Rina Agustina'

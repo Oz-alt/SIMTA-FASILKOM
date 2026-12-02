@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link } from '@inertiajs/react';
+import { useAuth } from '../context/AuthContext.jsx';
+import { buildPublicSystemInfo } from '../lib/publicSystemInfo.js';
 import gsap from 'gsap';
 import { 
   FileText, 
@@ -10,7 +12,9 @@ import {
   Filter
 } from 'lucide-react';
 
-export default function DokumenPage() {
+export default function DokumenPage({ publicInfo = null }) {
+  const auth = useAuth() || {};
+  const systemInfo = buildPublicSystemInfo({ publicInfoProp: publicInfo, auth });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('semua');
 
@@ -49,82 +53,114 @@ export default function DokumenPage() {
     return () => ctx.revert();
   }, []);
 
-  const initialDocuments = [
+  const thresholdSummaryText = systemInfo.thresholdRules
+    .map((r) => `${r.rangeLabel} (${r.shortLabel})`)
+    .join(', ');
+
+  const coreDocuments = useMemo(() => ([
     {
       id: 1,
       title: 'BUKU PANDUAN PENULISAN TUGAS AKHIR PRODI D3 MANAJEMEN INFORMATIKA',
-      description: 'Buku pedoman tata cara penyusunan, struktur penulisan, aturan format tata letak, dan mekanisme sidang tugas akhir mahasiswa D3 MI Fasilkom UNSRI.',
+      description: 'Buku pedoman tata cara penyusunan naskah, struktur bab, aturan format tata letak, dan mekanisme sidang Tugas Akhir mahasiswa D3 MI Fasilkom UNSRI.',
       category: 'Panduan TA',
       prodi: 'D3 Manajemen Informatika',
       fileSize: '3.04 MB',
-      updatedAt: '13 May 2026',
+      updatedAt: 'Terverifikasi 2026',
       fileType: 'PDF',
+      isExternalDrive: true,
       gdriveUrl: 'https://drive.google.com/drive/folders/1example-panduan-ta-d3mi?usp=sharing'
     },
     {
       id: 2,
       title: 'SOP PEMINJAMAN RUANG SIDANG & SEMINAR KAMPUS BUKIT',
-      description: 'Prosedur operasional standar tata cara reservasi, syarat administrasi, dan peminjaman ruang sidang DIPKOM dan Diklat Fasilkom UNSRI.',
+      description: `Prosedur operasional standar reservasi, validasi anti-bentrok, dan penggunaan ${systemInfo.roomCount} ruang sidang di Gedung DIPKOM dan Diklat Fasilkom UNSRI.`,
       category: 'SOP Sidang & Ruangan',
       prodi: 'Semua Prodi',
       fileSize: '1.18 MB',
-      updatedAt: '12 May 2026',
+      updatedAt: 'Terverifikasi 2026',
       fileType: 'PDF',
+      isExternalDrive: true,
       gdriveUrl: 'https://drive.google.com/drive/folders/1example-sop-ruang?usp=sharing'
     },
     {
       id: 3,
-      title: 'PEDOMAN PELAKSANAAN & LOGBOOK KERJA PRAKTIK (KP) FASILKOM',
-      description: 'Panduan pelaksanaan magang/kerja praktik, format logbook mingguan, tata cara permohonan surat pengantar, dan lembar penilaian dosen pembimbing.',
-      category: 'Panduan KP / Magang',
-      prodi: 'D3 MI & S1 Sistem Informasi',
-      fileSize: '2.45 MB',
-      updatedAt: '10 Apr 2026',
+      title: 'PANDUAN BIMBINGAN DIGITAL & KARTU BIMBINGAN QR SIMONITA',
+      description: `Ketentuan pencatatan logbook bimbingan, status revisi Pembimbing 1 & 2 (minimal ${systemInfo.minPerAdvisor}x per pembimbing / ${systemInfo.minTotalSessions} sesi), dan verifikasi QR Kartu Bimbingan.`,
+      category: 'Panduan TA',
+      prodi: 'D3 Manajemen Informatika',
+      fileSize: '1.85 MB',
+      updatedAt: 'Terverifikasi 2026',
       fileType: 'PDF',
-      gdriveUrl: 'https://drive.google.com/drive/folders/1example-pedoman-kp?usp=sharing'
+      isExternalDrive: true,
+      gdriveUrl: 'https://drive.google.com/drive/folders/1example-panduan-bimbingan-qr?usp=sharing'
     },
     {
       id: 4,
-      title: 'TEMPLATE FORMAT COVER & LEMBAR PENGESAHAN SKRIPSI / TA',
-      description: 'File template resmi format baku penulisan sampul depan, lembar pengesahan, abstrak 2 bahasa, dan halaman pernyataan keaslian karya.',
+      title: 'TEMPLATE FORMAT COVER, ABSTRAK DWIBAHASA & LEMBAR PENGESAHAN TA',
+      description: 'File template resmi format baku penulisan sampul depan, lembar persetujuan pembimbing, pengesahan dewan penguji, dan abstrak Indonesia/Inggris.',
       category: 'Template Format',
-      prodi: 'Semua Prodi',
+      prodi: 'D3 Manajemen Informatika',
       fileSize: '850 KB',
-      updatedAt: '28 Mar 2026',
+      updatedAt: 'Terverifikasi 2026',
       fileType: 'DOCX / PDF',
+      isExternalDrive: true,
       gdriveUrl: 'https://drive.google.com/drive/folders/1example-template-ta?usp=sharing'
     },
     {
       id: 5,
-      title: 'BUKU PANDUAN SIMILARITY CHECK Engine & VERIFIKASI KEBARUAN JUDUL',
-      description: 'Panduan teknis penggunaan fitur Similarity Engine SIMONITA berbasis FTS & Trigram untuk menghitung persentase kemiripan judul TA.',
+      title: 'BUKU PANDUAN SIMILARITY CHECK ENGINE & VERIFIKASI KEBARUAN JUDUL',
+      description: `Panduan penggunaan Similarity Engine SIMONITA (${systemInfo.engineMeta.methodsSummary}) terhadap ${systemInfo.archiveCount}+ arsip UNSRI dengan ambang: ${thresholdSummaryText}.`,
       category: 'Panduan TA',
       prodi: 'Semua Prodi',
       fileSize: '1.72 MB',
-      updatedAt: '15 Feb 2026',
+      updatedAt: 'Terverifikasi 2026',
       fileType: 'PDF',
+      isExternalDrive: true,
       gdriveUrl: 'https://drive.google.com/drive/folders/1example-similarity?usp=sharing'
     },
     {
       id: 6,
-      title: 'SYARAT & ALUR PROSEDUR SURAT BEBAS LABORATORIUM FASILKOM',
-      description: 'Prosedur permohonan penerbitan surat keterangan bebas pinjam alat dan bebas laboratorium sebagai syarat mendaftar yudisium.',
+      title: 'PANDUAN PENJADWALAN SIDANG OTOMATIS & UPLOAD REPOSITORI TA',
+      description: `Mekanisme auto-load peserta siap sidang (${systemInfo.minPerAdvisor}x P1/P2 + ACC kedua dospem), undangan email, sinkronisasi Data Lulusan, dan unggah Repositori UNSRI.`,
       category: 'SOP Sidang & Ruangan',
-      prodi: 'Semua Prodi',
-      fileSize: '920 KB',
-      updatedAt: '02 Jan 2026',
+      prodi: 'D3 Manajemen Informatika',
+      fileSize: '1.25 MB',
+      updatedAt: 'Terverifikasi 2026',
       fileType: 'PDF',
-      gdriveUrl: 'https://drive.google.com/drive/folders/1example-bebas-lab?usp=sharing'
+      isExternalDrive: true,
+      gdriveUrl: 'https://drive.google.com/drive/folders/1example-sidang-repo?usp=sharing'
     }
-  ];
+  ]), [
+    systemInfo.roomCount,
+    systemInfo.minPerAdvisor,
+    systemInfo.minTotalSessions,
+    systemInfo.archiveCount,
+    systemInfo.engineMeta.methodsSummary,
+    thresholdSummaryText
+  ]);
+
+  const allDocuments = useMemo(() => {
+    return [...systemInfo.activeUploadedDocuments, ...coreDocuments];
+  }, [systemInfo.activeUploadedDocuments, coreDocuments]);
+
+  const categoryOptions = useMemo(() => {
+    const categories = new Set(['Panduan TA', 'SOP Sidang & Ruangan', 'Template Format']);
+    for (const doc of allDocuments) {
+      if (doc?.category) {
+        categories.add(doc.category);
+      }
+    }
+    return Array.from(categories);
+  }, [allDocuments]);
 
   // Filtered documents
   const filteredDocuments = useMemo(() => {
-    return initialDocuments.filter(doc => {
+    return allDocuments.filter(doc => {
       const matchesSearch = 
         doc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         doc.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        doc.prodi.toLowerCase().includes(searchQuery.toLowerCase());
+        doc.prodi.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        doc.category.toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesCategory = 
         selectedCategory === 'semua' || 
@@ -132,7 +168,7 @@ export default function DokumenPage() {
 
       return matchesSearch && matchesCategory;
     });
-  }, [searchQuery, selectedCategory]);
+  }, [allDocuments, searchQuery, selectedCategory]);
 
   return (
     <div className="w-full bg-slate-50 min-h-screen pb-16 font-sans">
@@ -197,10 +233,9 @@ export default function DokumenPage() {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-sm text-slate-900 bg-white transition-all outline-none cursor-pointer"
               >
                 <option value="semua">Semua Kategori</option>
-                <option value="Panduan TA">Panduan TA</option>
-                <option value="SOP Sidang & Ruangan">SOP Sidang & Ruangan</option>
-                <option value="Panduan KP / Magang">Panduan KP / Magang</option>
-                <option value="Template Format">Template Format</option>
+                {categoryOptions.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
               </select>
             </div>
 
@@ -233,18 +268,21 @@ export default function DokumenPage() {
               <a 
                 key={doc.id}
                 href={doc.gdriveUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={`Buka ${doc.title} di Google Drive`}
+                target={doc.isDataDownload ? undefined : '_blank'}
+                rel={doc.isDataDownload ? undefined : 'noopener noreferrer'}
+                download={doc.isDataDownload ? doc.fileName : undefined}
+                title={doc.isDataDownload ? `Unduh ${doc.title}` : `Buka ${doc.title}`}
                 className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs hover:shadow-md hover:border-blue-300 hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between space-y-4 group cursor-pointer block text-left"
               >
                 
                 {/* Upper Content Row */}
                 <div className="flex items-start space-x-4">
-                  {/* PDF Icon Badge (Soft Red background) */}
+                  {/* File Icon Badge (Soft Red background) */}
                   <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex flex-col items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
                     <FileText className="w-5 h-5" />
-                    <span className="text-[9px] font-extrabold uppercase mt-0.5 tracking-wider">PDF</span>
+                    <span className="text-[9px] font-extrabold uppercase mt-0.5 tracking-wider">
+                      {String(doc.fileType || 'PDF').split('/')[0].trim()}
+                    </span>
                   </div>
 
                   {/* Title & Description */}
@@ -275,12 +313,18 @@ export default function DokumenPage() {
                   </span>
                 </div>
 
-                {/* Card Footer Action Bar (Date & GDrive Link indicator) */}
+                {/* Card Footer Action Bar */}
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
                   <span>{doc.updatedAt}</span>
 
                   <div className="inline-flex items-center space-x-1.5 text-blue-600 group-hover:text-blue-700 font-semibold transition-colors">
-                    <span>Buka di Google Drive</span>
+                    <span>
+                      {doc.isDataDownload
+                        ? 'Unduh Berkas'
+                        : doc.isExternalDrive
+                          ? 'Buka di Google Drive'
+                          : 'Buka Dokumen'}
+                    </span>
                     <ExternalLink className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                   </div>
                 </div>
