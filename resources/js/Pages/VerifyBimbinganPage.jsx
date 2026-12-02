@@ -4,7 +4,7 @@ import { Head } from '@inertiajs/react';
 import PencilLoader from '../Components/common/PencilLoader.jsx';
 import { laravelClient } from '../services/laravelClient.js';
 import unsriLogo from '../assets/photo/unsri logo.png';
-import ruanganImg from '../assets/photo/ruangan.jpeg';
+import pendopoImg from '../assets/photo/pendopo.jpg';
 
 export default function VerifyBimbinganPage({ nim: propNim }) {
   const { getAllRegisteredStudents, studentAdvisors, advisors, consultations, consultationsHydrated } = useAuth();
@@ -211,13 +211,13 @@ export default function VerifyBimbinganPage({ nim: propNim }) {
     <>
       <Head title={`Verifikasi Bimbingan - ${displayStudentName || nim}`} />
       
-      {/* Outer Container with Ruangan.jpeg Background & Overlay */}
+      {/* Outer Container with Pendopo.jpg Background & Overlay */}
       <div 
         className="min-h-screen bg-cover bg-center bg-no-repeat flex items-center justify-center p-4 sm:p-6 select-none font-sans relative"
-        style={{ backgroundImage: `url(${ruanganImg})` }}
+        style={{ backgroundImage: `url(${pendopoImg})` }}
       >
         {/* Dark Overlay with Subtle Blur */}
-        <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs"></div>
+        <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs"></div>
 
         {/* Verification Card Modal Container */}
         <div className="bg-white rounded-2xl shadow-2xl p-6 sm:p-8 w-full max-w-md mx-auto relative z-10 overflow-hidden border border-slate-200/90 font-sans">

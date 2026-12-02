@@ -33,16 +33,16 @@
       "_vendor-ui-BNFzuSUN.js"
     ]
   },
-  "_GuestLayout-jrT6Xcep.js": {
-    "file": "assets/GuestLayout-jrT6Xcep.js",
+  "_GuestLayout-BzL8eSRX.js": {
+    "file": "assets/GuestLayout-BzL8eSRX.js",
     "name": "GuestLayout",
     "imports": [
       "_vendor-core-RMwXe5Ji.js",
       "resources/js/app.jsx"
     ]
   },
-  "_ModalAjukanBimbingan-D0GsMDMu.js": {
-    "file": "assets/ModalAjukanBimbingan-D0GsMDMu.js",
+  "_ModalAjukanBimbingan-Cp4lxq-l.js": {
+    "file": "assets/ModalAjukanBimbingan-Cp4lxq-l.js",
     "name": "ModalAjukanBimbingan",
     "imports": [
       "_vendor-core-RMwXe5Ji.js",
@@ -67,8 +67,8 @@
       "_vendor-core-RMwXe5Ji.js"
     ]
   },
-  "_SimilarityGauge-wHHJW3RE.js": {
-    "file": "assets/SimilarityGauge-wHHJW3RE.js",
+  "_SimilarityGauge-CgP7ybWE.js": {
+    "file": "assets/SimilarityGauge-CgP7ybWE.js",
     "name": "SimilarityGauge",
     "imports": [
       "_vendor-core-RMwXe5Ji.js",
@@ -120,8 +120,8 @@
       "_vendor-core-RMwXe5Ji.js"
     ]
   },
-  "_similarityEngine-C2w5KaUG.js": {
-    "file": "assets/similarityEngine-C2w5KaUG.js",
+  "_similarityEngine-BtXea9HI.js": {
+    "file": "assets/similarityEngine-BtXea9HI.js",
     "name": "similarityEngine",
     "imports": [
       "resources/js/app.jsx"
@@ -157,12 +157,12 @@
     "name": "xlsx"
   },
   "resources/css/app.css": {
-    "file": "assets/app-CzRQPnFy.css",
+    "file": "assets/app-BpkSx0aL.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
   "resources/js/Pages/ArsipTAPage.jsx": {
-    "file": "assets/ArsipTAPage-Cwi7LAFd.js",
+    "file": "assets/ArsipTAPage-SwYbzseC.js",
     "name": "ArsipTAPage",
     "src": "resources/js/Pages/ArsipTAPage.jsx",
     "isDynamicEntry": true,
@@ -174,7 +174,7 @@
     ]
   },
   "resources/js/Pages/Auth/ConfirmPassword.jsx": {
-    "file": "assets/ConfirmPassword-C88eR_Cb.js",
+    "file": "assets/ConfirmPassword-CNj4yNal.js",
     "name": "ConfirmPassword",
     "src": "resources/js/Pages/Auth/ConfirmPassword.jsx",
     "isDynamicEntry": true,
@@ -182,14 +182,14 @@
       "_vendor-core-RMwXe5Ji.js",
       "_TextInput-DMZ-jeyS.js",
       "_PrimaryButton-sjyb7iPA.js",
-      "_GuestLayout-jrT6Xcep.js",
+      "_GuestLayout-BzL8eSRX.js",
       "resources/js/app.jsx",
       "_mock-data-1k4oX3Ch.js",
       "_vendor-ui-BNFzuSUN.js"
     ]
   },
   "resources/js/Pages/Auth/ForgotPassword.jsx": {
-    "file": "assets/ForgotPassword-DwiDSpJc.js",
+    "file": "assets/ForgotPassword-BDIIsZHb.js",
     "name": "ForgotPassword",
     "src": "resources/js/Pages/Auth/ForgotPassword.jsx",
     "isDynamicEntry": true,
@@ -202,7 +202,7 @@
     ]
   },
   "resources/js/Pages/Auth/Login.jsx": {
-    "file": "assets/Login-CR6LDL1r.js",
+    "file": "assets/Login-BAm_jM55.js",
     "name": "Login",
     "src": "resources/js/Pages/Auth/Login.jsx",
     "isDynamicEntry": true,
@@ -210,14 +210,14 @@
       "_vendor-core-RMwXe5Ji.js",
       "_TextInput-DMZ-jeyS.js",
       "_PrimaryButton-sjyb7iPA.js",
-      "_GuestLayout-jrT6Xcep.js",
+      "_GuestLayout-BzL8eSRX.js",
       "resources/js/app.jsx",
       "_mock-data-1k4oX3Ch.js",
       "_vendor-ui-BNFzuSUN.js"
     ]
   },
   "resources/js/Pages/Auth/Register.jsx": {
-    "file": "assets/Register-DbJVJ3ei.js",
+    "file": "assets/Register-BFC4QASN.js",
     "name": "Register",
     "src": "resources/js/Pages/Auth/Register.jsx",
     "isDynamicEntry": true,
@@ -225,14 +225,14 @@
       "_vendor-core-RMwXe5Ji.js",
       "_TextInput-DMZ-jeyS.js",
       "_PrimaryButton-sjyb7iPA.js",
-      "_GuestLayout-jrT6Xcep.js",
+      "_GuestLayout-BzL8eSRX.js",
       "resources/js/app.jsx",
       "_mock-data-1k4oX3Ch.js",
       "_vendor-ui-BNFzuSUN.js"
     ]
   },
   "resources/js/Pages/Auth/ResetPassword.jsx": {
-    "file": "assets/ResetPassword-Cbs4u9Sg.js",
+    "file": "assets/ResetPassword-BWauBp76.js",
     "name": "ResetPassword",
     "src": "resources/js/Pages/Auth/ResetPassword.jsx",
     "isDynamicEntry": true,
@@ -245,21 +245,21 @@
     ]
   },
   "resources/js/Pages/Auth/VerifyEmail.jsx": {
-    "file": "assets/VerifyEmail-tK19ie6n.js",
+    "file": "assets/VerifyEmail-D-j70jHN.js",
     "name": "VerifyEmail",
     "src": "resources/js/Pages/Auth/VerifyEmail.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_vendor-core-RMwXe5Ji.js",
       "_PrimaryButton-sjyb7iPA.js",
-      "_GuestLayout-jrT6Xcep.js",
+      "_GuestLayout-BzL8eSRX.js",
       "resources/js/app.jsx",
       "_mock-data-1k4oX3Ch.js",
       "_vendor-ui-BNFzuSUN.js"
     ]
   },
   "resources/js/Pages/BerandaPage.jsx": {
-    "file": "assets/BerandaPage-C-Tz-3GM.js",
+    "file": "assets/BerandaPage-D6TbzSV6.js",
     "name": "BerandaPage",
     "src": "resources/js/Pages/BerandaPage.jsx",
     "isDynamicEntry": true,
@@ -297,7 +297,7 @@
     ]
   },
   "resources/js/Pages/LoginPage.jsx": {
-    "file": "assets/LoginPage-ClRsAJgC.js",
+    "file": "assets/LoginPage-CcJ_0491.js",
     "name": "LoginPage",
     "src": "resources/js/Pages/LoginPage.jsx",
     "isDynamicEntry": true,
@@ -361,7 +361,7 @@
     ]
   },
   "resources/js/Pages/ProfilePage.jsx": {
-    "file": "assets/ProfilePage-Ds7UXV1y.js",
+    "file": "assets/ProfilePage-BM2ZIhQN.js",
     "name": "ProfilePage",
     "src": "resources/js/Pages/ProfilePage.jsx",
     "isDynamicEntry": true,
@@ -373,7 +373,7 @@
     ]
   },
   "resources/js/Pages/RegisterPage.jsx": {
-    "file": "assets/RegisterPage-DwWW9iaK.js",
+    "file": "assets/RegisterPage-BRJNQJ4u.js",
     "name": "RegisterPage",
     "src": "resources/js/Pages/RegisterPage.jsx",
     "isDynamicEntry": true,
@@ -386,7 +386,7 @@
     ]
   },
   "resources/js/Pages/UploadRepositoryPage.jsx": {
-    "file": "assets/UploadRepositoryPage-Bt3kjj3B.js",
+    "file": "assets/UploadRepositoryPage-CkGf2bZD.js",
     "name": "UploadRepositoryPage",
     "src": "resources/js/Pages/UploadRepositoryPage.jsx",
     "isDynamicEntry": true,
@@ -398,7 +398,7 @@
     ]
   },
   "resources/js/Pages/VerifyBimbinganPage.jsx": {
-    "file": "assets/VerifyBimbinganPage-BqXW30eD.js",
+    "file": "assets/VerifyBimbinganPage-DPo8PrL0.js",
     "name": "VerifyBimbinganPage",
     "src": "resources/js/Pages/VerifyBimbinganPage.jsx",
     "isDynamicEntry": true,
@@ -409,7 +409,7 @@
       "_vendor-ui-BNFzuSUN.js"
     ],
     "assets": [
-      "assets/ruangan-CS9SZSbJ.jpeg"
+      "assets/pendopo-DQi9TOKL.jpg"
     ]
   },
   "resources/js/Pages/Welcome.jsx": {
@@ -422,7 +422,7 @@
     ]
   },
   "resources/js/Pages/admin/AkunDosenAdminPage.jsx": {
-    "file": "assets/AkunDosenAdminPage-jjHsREp_.js",
+    "file": "assets/AkunDosenAdminPage-c2ZFfSsz.js",
     "name": "AkunDosenAdminPage",
     "src": "resources/js/Pages/admin/AkunDosenAdminPage.jsx",
     "isDynamicEntry": true,
@@ -436,7 +436,7 @@
     ]
   },
   "resources/js/Pages/admin/AkunMahasiswaAdminPage.jsx": {
-    "file": "assets/AkunMahasiswaAdminPage-Ca9qlRXR.js",
+    "file": "assets/AkunMahasiswaAdminPage-DEUotPBz.js",
     "name": "AkunMahasiswaAdminPage",
     "src": "resources/js/Pages/admin/AkunMahasiswaAdminPage.jsx",
     "isDynamicEntry": true,
@@ -452,7 +452,7 @@
     ]
   },
   "resources/js/Pages/admin/CmsAdminPage.jsx": {
-    "file": "assets/CmsAdminPage-D4WYH6-B.js",
+    "file": "assets/CmsAdminPage-lp36lCLF.js",
     "name": "CmsAdminPage",
     "src": "resources/js/Pages/admin/CmsAdminPage.jsx",
     "isDynamicEntry": true,
@@ -466,7 +466,7 @@
     ]
   },
   "resources/js/Pages/admin/DashboardAdmin.jsx": {
-    "file": "assets/DashboardAdmin-C_jfmLmy.js",
+    "file": "assets/DashboardAdmin-Dm7tkDkZ.js",
     "name": "DashboardAdmin",
     "src": "resources/js/Pages/admin/DashboardAdmin.jsx",
     "isDynamicEntry": true,
@@ -478,7 +478,7 @@
     ]
   },
   "resources/js/Pages/admin/DashboardAdminSimta.jsx": {
-    "file": "assets/DashboardAdminSimta-BTPE910S.js",
+    "file": "assets/DashboardAdminSimta-CE_RJtGZ.js",
     "name": "DashboardAdminSimta",
     "src": "resources/js/Pages/admin/DashboardAdminSimta.jsx",
     "isDynamicEntry": true,
@@ -490,7 +490,7 @@
     ]
   },
   "resources/js/Pages/admin/DokumenAdminPage.jsx": {
-    "file": "assets/DokumenAdminPage-Dnu4uUme.js",
+    "file": "assets/DokumenAdminPage-BEQXQYqm.js",
     "name": "DokumenAdminPage",
     "src": "resources/js/Pages/admin/DokumenAdminPage.jsx",
     "isDynamicEntry": true,
@@ -504,7 +504,7 @@
     ]
   },
   "resources/js/Pages/admin/KelolaPeminjamanPage.jsx": {
-    "file": "assets/KelolaPeminjamanPage-Hn6lT6oR.js",
+    "file": "assets/KelolaPeminjamanPage-LTOVSWlX.js",
     "name": "KelolaPeminjamanPage",
     "src": "resources/js/Pages/admin/KelolaPeminjamanPage.jsx",
     "isDynamicEntry": true,
@@ -517,7 +517,7 @@
     ]
   },
   "resources/js/Pages/admin/KelolaRuanganPage.jsx": {
-    "file": "assets/KelolaRuanganPage-CNJL9NUh.js",
+    "file": "assets/KelolaRuanganPage-Bw30hMGL.js",
     "name": "KelolaRuanganPage",
     "src": "resources/js/Pages/admin/KelolaRuanganPage.jsx",
     "isDynamicEntry": true,
@@ -530,7 +530,7 @@
     ]
   },
   "resources/js/Pages/admin/ManajemenRepositoryAdminPage.jsx": {
-    "file": "assets/ManajemenRepositoryAdminPage-Ci6ObgME.js",
+    "file": "assets/ManajemenRepositoryAdminPage-DPxtaxyA.js",
     "name": "ManajemenRepositoryAdminPage",
     "src": "resources/js/Pages/admin/ManajemenRepositoryAdminPage.jsx",
     "isDynamicEntry": true,
@@ -544,7 +544,7 @@
     ]
   },
   "resources/js/Pages/admin/ManajemenTAAdminPage.jsx": {
-    "file": "assets/ManajemenTAAdminPage-CqVm91Ej.js",
+    "file": "assets/ManajemenTAAdminPage-Dr4D1bKn.js",
     "name": "ManajemenTAAdminPage",
     "src": "resources/js/Pages/admin/ManajemenTAAdminPage.jsx",
     "isDynamicEntry": true,
@@ -558,7 +558,7 @@
     ]
   },
   "resources/js/Pages/admin/MasterDosenAdminPage.jsx": {
-    "file": "assets/MasterDosenAdminPage-DOGjAB2I.js",
+    "file": "assets/MasterDosenAdminPage-BdaZy0sE.js",
     "name": "MasterDosenAdminPage",
     "src": "resources/js/Pages/admin/MasterDosenAdminPage.jsx",
     "isDynamicEntry": true,
@@ -575,7 +575,7 @@
     ]
   },
   "resources/js/Pages/admin/MasterMahasiswaAdminPage.jsx": {
-    "file": "assets/MasterMahasiswaAdminPage-CIKQm_ht.js",
+    "file": "assets/MasterMahasiswaAdminPage-C7UBlHRg.js",
     "name": "MasterMahasiswaAdminPage",
     "src": "resources/js/Pages/admin/MasterMahasiswaAdminPage.jsx",
     "isDynamicEntry": true,
@@ -593,7 +593,7 @@
     ]
   },
   "resources/js/Pages/admin/PrioritasRuangPage.jsx": {
-    "file": "assets/PrioritasRuangPage-BBbziGm4.js",
+    "file": "assets/PrioritasRuangPage-BfzgkIeZ.js",
     "name": "PrioritasRuangPage",
     "src": "resources/js/Pages/admin/PrioritasRuangPage.jsx",
     "isDynamicEntry": true,
@@ -605,7 +605,7 @@
     ]
   },
   "resources/js/Pages/admin/PublikasiRepositoryAdmin.jsx": {
-    "file": "assets/PublikasiRepositoryAdmin-BeCKyB8c.js",
+    "file": "assets/PublikasiRepositoryAdmin-0XIvrjG5.js",
     "name": "PublikasiRepositoryAdmin",
     "src": "resources/js/Pages/admin/PublikasiRepositoryAdmin.jsx",
     "isDynamicEntry": true,
@@ -617,7 +617,7 @@
     ]
   },
   "resources/js/Pages/admin/ResetPasswordRequestsAdminPage.jsx": {
-    "file": "assets/ResetPasswordRequestsAdminPage-DknnUVSF.js",
+    "file": "assets/ResetPasswordRequestsAdminPage-xlmugn-K.js",
     "name": "ResetPasswordRequestsAdminPage",
     "src": "resources/js/Pages/admin/ResetPasswordRequestsAdminPage.jsx",
     "isDynamicEntry": true,
@@ -630,7 +630,7 @@
     ]
   },
   "resources/js/Pages/admin/SopAdminPage.jsx": {
-    "file": "assets/SopAdminPage-D5uo4qKc.js",
+    "file": "assets/SopAdminPage-BBnhj47g.js",
     "name": "SopAdminPage",
     "src": "resources/js/Pages/admin/SopAdminPage.jsx",
     "isDynamicEntry": true,
@@ -644,7 +644,7 @@
     ]
   },
   "resources/js/Pages/admin/TemplateAdminPage.jsx": {
-    "file": "assets/TemplateAdminPage-B-3KD2EX.js",
+    "file": "assets/TemplateAdminPage-DPqo84Ea.js",
     "name": "TemplateAdminPage",
     "src": "resources/js/Pages/admin/TemplateAdminPage.jsx",
     "isDynamicEntry": true,
@@ -658,7 +658,7 @@
     ]
   },
   "resources/js/Pages/dosen/BimbinganPage.jsx": {
-    "file": "assets/BimbinganPage-Ck2eS_Ln.js",
+    "file": "assets/BimbinganPage-BiNgNg85.js",
     "name": "BimbinganPage",
     "src": "resources/js/Pages/dosen/BimbinganPage.jsx",
     "isDynamicEntry": true,
@@ -671,7 +671,7 @@
     ]
   },
   "resources/js/Pages/dosen/DashboardDosen.jsx": {
-    "file": "assets/DashboardDosen-BnaXskwL.js",
+    "file": "assets/DashboardDosen-Co2iMAXC.js",
     "name": "DashboardDosen",
     "src": "resources/js/Pages/dosen/DashboardDosen.jsx",
     "isDynamicEntry": true,
@@ -685,7 +685,7 @@
     ]
   },
   "resources/js/Pages/dosen/DataLulusanPage.jsx": {
-    "file": "assets/DataLulusanPage-Bt6NHmNB.js",
+    "file": "assets/DataLulusanPage-CfCGp02X.js",
     "name": "DataLulusanPage",
     "src": "resources/js/Pages/dosen/DataLulusanPage.jsx",
     "isDynamicEntry": true,
@@ -698,7 +698,7 @@
     ]
   },
   "resources/js/Pages/dosen/JadwalSidangDosenPage.jsx": {
-    "file": "assets/JadwalSidangDosenPage-BHh2pDnA.js",
+    "file": "assets/JadwalSidangDosenPage-Bw6MUTYQ.js",
     "name": "JadwalSidangDosenPage",
     "src": "resources/js/Pages/dosen/JadwalSidangDosenPage.jsx",
     "isDynamicEntry": true,
@@ -712,7 +712,7 @@
     ]
   },
   "resources/js/Pages/dosen/MahasiswaBimbinganPage.jsx": {
-    "file": "assets/MahasiswaBimbinganPage-B6IMRXiM.js",
+    "file": "assets/MahasiswaBimbinganPage-CvvOqmk4.js",
     "name": "MahasiswaBimbinganPage",
     "src": "resources/js/Pages/dosen/MahasiswaBimbinganPage.jsx",
     "isDynamicEntry": true,
@@ -725,7 +725,7 @@
     ]
   },
   "resources/js/Pages/dosen/MonitoringMahasiswaPage.jsx": {
-    "file": "assets/MonitoringMahasiswaPage-BqBWcFZg.js",
+    "file": "assets/MonitoringMahasiswaPage-BPK40WZX.js",
     "name": "MonitoringMahasiswaPage",
     "src": "resources/js/Pages/dosen/MonitoringMahasiswaPage.jsx",
     "isDynamicEntry": true,
@@ -739,7 +739,7 @@
     ]
   },
   "resources/js/Pages/dosen/ProfilDosenPage.jsx": {
-    "file": "assets/ProfilDosenPage-BoX1TDSL.js",
+    "file": "assets/ProfilDosenPage-D1KvEyFY.js",
     "name": "ProfilDosenPage",
     "src": "resources/js/Pages/dosen/ProfilDosenPage.jsx",
     "isDynamicEntry": true,
@@ -752,7 +752,7 @@
     ]
   },
   "resources/js/Pages/dosen/RekapBimbinganPage.jsx": {
-    "file": "assets/RekapBimbinganPage-Sru_nwz4.js",
+    "file": "assets/RekapBimbinganPage-D6VDKFsu.js",
     "name": "RekapBimbinganPage",
     "src": "resources/js/Pages/dosen/RekapBimbinganPage.jsx",
     "isDynamicEntry": true,
@@ -765,7 +765,7 @@
     ]
   },
   "resources/js/Pages/dosen/ValidasiBimbinganPage.jsx": {
-    "file": "assets/ValidasiBimbinganPage-Kp4oxRGL.js",
+    "file": "assets/ValidasiBimbinganPage-kNISKj-v.js",
     "name": "ValidasiBimbinganPage",
     "src": "resources/js/Pages/dosen/ValidasiBimbinganPage.jsx",
     "isDynamicEntry": true,
@@ -779,7 +779,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/AnalitikPage.jsx": {
-    "file": "assets/AnalitikPage-PTg20saI.js",
+    "file": "assets/AnalitikPage-C25eJy2F.js",
     "name": "AnalitikPage",
     "src": "resources/js/Pages/kaprodi/AnalitikPage.jsx",
     "isDynamicEntry": true,
@@ -791,7 +791,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/BulkImportPage.jsx": {
-    "file": "assets/BulkImportPage-JLd1kjIT.js",
+    "file": "assets/BulkImportPage-CZYVGshB.js",
     "name": "BulkImportPage",
     "src": "resources/js/Pages/kaprodi/BulkImportPage.jsx",
     "isDynamicEntry": true,
@@ -804,7 +804,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/CekAkunMahasiswaPage.jsx": {
-    "file": "assets/CekAkunMahasiswaPage-gjdB5g34.js",
+    "file": "assets/CekAkunMahasiswaPage-CZtvsns1.js",
     "name": "CekAkunMahasiswaPage",
     "src": "resources/js/Pages/kaprodi/CekAkunMahasiswaPage.jsx",
     "isDynamicEntry": true,
@@ -817,7 +817,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/DashboardKaprodi.jsx": {
-    "file": "assets/DashboardKaprodi-DcRgEkBM.js",
+    "file": "assets/DashboardKaprodi-3dVFcIG-.js",
     "name": "DashboardKaprodi",
     "src": "resources/js/Pages/kaprodi/DashboardKaprodi.jsx",
     "isDynamicEntry": true,
@@ -829,23 +829,23 @@
     ]
   },
   "resources/js/Pages/kaprodi/DetailTinjauJudulPage.jsx": {
-    "file": "assets/DetailTinjauJudulPage-B8utXs_Q.js",
+    "file": "assets/DetailTinjauJudulPage-CNj7XW8u.js",
     "name": "DetailTinjauJudulPage",
     "src": "resources/js/Pages/kaprodi/DetailTinjauJudulPage.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_vendor-core-RMwXe5Ji.js",
       "resources/js/app.jsx",
-      "_SimilarityGauge-wHHJW3RE.js",
+      "_SimilarityGauge-CgP7ybWE.js",
       "_StatusBadge-Cqeb59sE.js",
-      "_similarityEngine-C2w5KaUG.js",
+      "_similarityEngine-BtXea9HI.js",
       "_academicUtils-0QXoX1Cr.js",
       "_vendor-ui-BNFzuSUN.js",
       "_mock-data-1k4oX3Ch.js"
     ]
   },
   "resources/js/Pages/kaprodi/KelolaJadwalSidangPage.jsx": {
-    "file": "assets/KelolaJadwalSidangPage-Dhxz81gz.js",
+    "file": "assets/KelolaJadwalSidangPage-C4l4KGbt.js",
     "name": "KelolaJadwalSidangPage",
     "src": "resources/js/Pages/kaprodi/KelolaJadwalSidangPage.jsx",
     "isDynamicEntry": true,
@@ -859,7 +859,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/ManajemenTAPage.jsx": {
-    "file": "assets/ManajemenTAPage-DQJR25QB.js",
+    "file": "assets/ManajemenTAPage-B40hnwqc.js",
     "name": "ManajemenTAPage",
     "src": "resources/js/Pages/kaprodi/ManajemenTAPage.jsx",
     "isDynamicEntry": true,
@@ -873,7 +873,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/MasterDataKaprodi.jsx": {
-    "file": "assets/MasterDataKaprodi-oVqSAFRY.js",
+    "file": "assets/MasterDataKaprodi-C5WcbK0i.js",
     "name": "MasterDataKaprodi",
     "src": "resources/js/Pages/kaprodi/MasterDataKaprodi.jsx",
     "isDynamicEntry": true,
@@ -886,7 +886,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/MasterDosenPage.jsx": {
-    "file": "assets/MasterDosenPage-CaHNqkTv.js",
+    "file": "assets/MasterDosenPage-Dc4mDM2I.js",
     "name": "MasterDosenPage",
     "src": "resources/js/Pages/kaprodi/MasterDosenPage.jsx",
     "isDynamicEntry": true,
@@ -900,7 +900,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/MasterMahasiswaPage.jsx": {
-    "file": "assets/MasterMahasiswaPage-guD6vsf6.js",
+    "file": "assets/MasterMahasiswaPage-Byl08taR.js",
     "name": "MasterMahasiswaPage",
     "src": "resources/js/Pages/kaprodi/MasterMahasiswaPage.jsx",
     "isDynamicEntry": true,
@@ -915,7 +915,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/MonitoringMahasiswaPage.jsx": {
-    "file": "assets/MonitoringMahasiswaPage-Cgc8lqC7.js",
+    "file": "assets/MonitoringMahasiswaPage-v56tzC6r.js",
     "name": "MonitoringMahasiswaPage",
     "src": "resources/js/Pages/kaprodi/MonitoringMahasiswaPage.jsx",
     "isDynamicEntry": true,
@@ -927,7 +927,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/PeninjauanPengajuanPage.jsx": {
-    "file": "assets/PeninjauanPengajuanPage-CZKNqsv6.js",
+    "file": "assets/PeninjauanPengajuanPage-DwnxRyDH.js",
     "name": "PeninjauanPengajuanPage",
     "src": "resources/js/Pages/kaprodi/PeninjauanPengajuanPage.jsx",
     "isDynamicEntry": true,
@@ -941,7 +941,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/RekapBimbinganKaprodiPage.jsx": {
-    "file": "assets/RekapBimbinganKaprodiPage-CkukH3MT.js",
+    "file": "assets/RekapBimbinganKaprodiPage-B3yXw-gF.js",
     "name": "RekapBimbinganKaprodiPage",
     "src": "resources/js/Pages/kaprodi/RekapBimbinganKaprodiPage.jsx",
     "isDynamicEntry": true,
@@ -953,7 +953,7 @@
     ]
   },
   "resources/js/Pages/kaprodi/TinjauJudulPage.jsx": {
-    "file": "assets/TinjauJudulPage-x6nmPdJy.js",
+    "file": "assets/TinjauJudulPage-BDK8HAGH.js",
     "name": "TinjauJudulPage",
     "src": "resources/js/Pages/kaprodi/TinjauJudulPage.jsx",
     "isDynamicEntry": true,
@@ -961,13 +961,13 @@
       "_vendor-core-RMwXe5Ji.js",
       "resources/js/app.jsx",
       "_academicUtils-0QXoX1Cr.js",
-      "_similarityEngine-C2w5KaUG.js",
+      "_similarityEngine-BtXea9HI.js",
       "_vendor-ui-BNFzuSUN.js",
       "_mock-data-1k4oX3Ch.js"
     ]
   },
   "resources/js/Pages/kaprodi/TinjauRepositoryKaprodi.jsx": {
-    "file": "assets/TinjauRepositoryKaprodi-DXz1HnHY.js",
+    "file": "assets/TinjauRepositoryKaprodi-JTGRWIrQ.js",
     "name": "TinjauRepositoryKaprodi",
     "src": "resources/js/Pages/kaprodi/TinjauRepositoryKaprodi.jsx",
     "isDynamicEntry": true,
@@ -979,21 +979,21 @@
     ]
   },
   "resources/js/Pages/mahasiswa/AjukanJudulPage.jsx": {
-    "file": "assets/AjukanJudulPage-Bt9STfrZ.js",
+    "file": "assets/AjukanJudulPage-Kz1NuD8K.js",
     "name": "AjukanJudulPage",
     "src": "resources/js/Pages/mahasiswa/AjukanJudulPage.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_vendor-core-RMwXe5Ji.js",
       "resources/js/app.jsx",
-      "_SimilarityGauge-wHHJW3RE.js",
-      "_similarityEngine-C2w5KaUG.js",
+      "_SimilarityGauge-CgP7ybWE.js",
+      "_similarityEngine-BtXea9HI.js",
       "_vendor-ui-BNFzuSUN.js",
       "_mock-data-1k4oX3Ch.js"
     ]
   },
   "resources/js/Pages/mahasiswa/AjukanRuangPage.jsx": {
-    "file": "assets/AjukanRuangPage-DLn8rLl2.js",
+    "file": "assets/AjukanRuangPage-L-v59TKF.js",
     "name": "AjukanRuangPage",
     "src": "resources/js/Pages/mahasiswa/AjukanRuangPage.jsx",
     "isDynamicEntry": true,
@@ -1005,20 +1005,20 @@
     ]
   },
   "resources/js/Pages/mahasiswa/BimbinganTAPage.jsx": {
-    "file": "assets/BimbinganTAPage-BYwKS2Zt.js",
+    "file": "assets/BimbinganTAPage-A7m99h8F.js",
     "name": "BimbinganTAPage",
     "src": "resources/js/Pages/mahasiswa/BimbinganTAPage.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_vendor-core-RMwXe5Ji.js",
       "resources/js/app.jsx",
-      "_ModalAjukanBimbingan-D0GsMDMu.js",
+      "_ModalAjukanBimbingan-Cp4lxq-l.js",
       "_vendor-ui-BNFzuSUN.js",
       "_mock-data-1k4oX3Ch.js"
     ]
   },
   "resources/js/Pages/mahasiswa/DashboardMahasiswa.jsx": {
-    "file": "assets/DashboardMahasiswa-D_-qZN5g.js",
+    "file": "assets/DashboardMahasiswa-B5d8U3zB.js",
     "name": "DashboardMahasiswa",
     "src": "resources/js/Pages/mahasiswa/DashboardMahasiswa.jsx",
     "isDynamicEntry": true,
@@ -1027,11 +1027,11 @@
       "resources/js/app.jsx",
       "_mock-data-1k4oX3Ch.js",
       "_vendor-ui-BNFzuSUN.js",
-      "_ModalAjukanBimbingan-D0GsMDMu.js"
+      "_ModalAjukanBimbingan-Cp4lxq-l.js"
     ]
   },
   "resources/js/Pages/mahasiswa/JadwalRuangPage.jsx": {
-    "file": "assets/JadwalRuangPage-CMwK5ymx.js",
+    "file": "assets/JadwalRuangPage-BL23Ch1c.js",
     "name": "JadwalRuangPage",
     "src": "resources/js/Pages/mahasiswa/JadwalRuangPage.jsx",
     "isDynamicEntry": true,
@@ -1043,7 +1043,7 @@
     ]
   },
   "resources/js/Pages/mahasiswa/KartuBimbinganPage.jsx": {
-    "file": "assets/KartuBimbinganPage-DeG1m2Hg.js",
+    "file": "assets/KartuBimbinganPage-CJQFJmnc.js",
     "name": "KartuBimbinganPage",
     "src": "resources/js/Pages/mahasiswa/KartuBimbinganPage.jsx",
     "isDynamicEntry": true,
@@ -1055,7 +1055,7 @@
     ]
   },
   "resources/js/Pages/mahasiswa/StatusJudulPage.jsx": {
-    "file": "assets/StatusJudulPage-DFhQxaTV.js",
+    "file": "assets/StatusJudulPage-CoGhBu0u.js",
     "name": "StatusJudulPage",
     "src": "resources/js/Pages/mahasiswa/StatusJudulPage.jsx",
     "isDynamicEntry": true,
@@ -1063,13 +1063,13 @@
       "_vendor-core-RMwXe5Ji.js",
       "resources/js/app.jsx",
       "_StatusBadge-Cqeb59sE.js",
-      "_similarityEngine-C2w5KaUG.js",
+      "_similarityEngine-BtXea9HI.js",
       "_vendor-ui-BNFzuSUN.js",
       "_mock-data-1k4oX3Ch.js"
     ]
   },
   "resources/js/Pages/mahasiswa/StatusPeminjamanPage.jsx": {
-    "file": "assets/StatusPeminjamanPage-BPEcEEEt.js",
+    "file": "assets/StatusPeminjamanPage-CnzwTVQg.js",
     "name": "StatusPeminjamanPage",
     "src": "resources/js/Pages/mahasiswa/StatusPeminjamanPage.jsx",
     "isDynamicEntry": true,
@@ -1081,7 +1081,7 @@
     ]
   },
   "resources/js/app.jsx": {
-    "file": "assets/app-DroQhTGN.js",
+    "file": "assets/app-DRl2HGYp.js",
     "name": "app",
     "src": "resources/js/app.jsx",
     "isEntry": true,
@@ -1162,7 +1162,7 @@
       "resources/js/Pages/mahasiswa/StatusPeminjamanPage.jsx"
     ],
     "css": [
-      "assets/app-CzRQPnFy.css"
+      "assets/app-BpkSx0aL.css"
     ],
     "assets": [
       "assets/unsri logo-BKIOUr0t.png"
@@ -1180,9 +1180,9 @@
     "file": "assets/diklat-r7t_47o_.jpg",
     "src": "resources/js/assets/photo/diklat.jpg"
   },
-  "resources/js/assets/photo/ruangan.jpeg": {
-    "file": "assets/ruangan-CS9SZSbJ.jpeg",
-    "src": "resources/js/assets/photo/ruangan.jpeg"
+  "resources/js/assets/photo/pendopo.jpg": {
+    "file": "assets/pendopo-DQi9TOKL.jpg",
+    "src": "resources/js/assets/photo/pendopo.jpg"
   },
   "resources/js/assets/photo/server_room.jpg": {
     "file": "assets/server_room-Cht6CpZo.jpg",
