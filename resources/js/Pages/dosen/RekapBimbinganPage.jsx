@@ -69,17 +69,6 @@ export default function RekapBimbinganPage() {
     );
   };
 
-  const getSimilarityColor = (score = 0) => {
-    const num = Number(score) || 0;
-    if (num <= 30) {
-      return { textColor: 'text-emerald-700', barColor: 'bg-emerald-500', badgeBg: 'bg-emerald-50 border-emerald-200 text-emerald-700' };
-    }
-    if (num <= 50) {
-      return { textColor: 'text-amber-700', barColor: 'bg-amber-500', badgeBg: 'bg-amber-50 border-amber-200 text-amber-700' };
-    }
-    return { textColor: 'text-rose-700', barColor: 'bg-rose-500', badgeBg: 'bg-rose-50 border-rose-200 text-rose-700' };
-  };
-
   // Filter students assigned to this dosen
   const assignedStudents = useMemo(
     () => filterStudentsAssignedToDosen(studentAdvisors, currentUser, thesisTitles),
@@ -124,24 +113,15 @@ export default function RekapBimbinganPage() {
 
       // Wajib memenuhi minimal target pada Pembimbing 1 DAN Pembimbing 2 DAN ACC 'Diterima' keduanya
       const isEligible = stats.isEligibleForDefense;
-      const missingAccAdvisors = [
-        !stats.hasAccPemb1 && 'Pembimbing 1',
-        !stats.hasAccPemb2 && 'Pembimbing 2'
-      ].filter(Boolean);
-      const pendingAccLabel = stats.countPemb1 >= MIN_BIMBINGAN && stats.countPemb2 >= MIN_BIMBINGAN && missingAccAdvisors.length > 0
-        ? `Menunggu ACC ${missingAccAdvisors.join(' & ')}`
-        : '';
       const isUnder24 = !isEligible;
       const isOverdue30 = !isEligible && (inactivity.daysInactive === null || inactivity.daysInactive > 30);
       const isOverdue60 = !isEligible && (inactivity.daysInactive === null || inactivity.daysInactive > 60);
       const realTitle = title?.judul || (!isDummyTitle(student.judul_ta) ? student.judul_ta : '-');
       const angkatan = getStudentAngkatan(studentNim, title);
-      const similarityScore = Number(title?.skor_kemiripan_terakhir) || 0;
 
       return {
         ...student,
         angkatan,
-        similarityScore,
         thesisTitle: realTitle,
         totalConsultations: stats.totalConsultations,
         approvedCount: stats.totalEvaluated,
@@ -172,9 +152,6 @@ export default function RekapBimbinganPage() {
         lastDateFormatted: inactivity.lastDateFormatted,
         inactivityLabel: inactivity.label,
         progressPercent: stats.progressPercent,
-        hasAccPemb1: stats.hasAccPemb1,
-        hasAccPemb2: stats.hasAccPemb2,
-        pendingAccLabel,
         isUnder24,
         isOverdue30,
         isOverdue60,
@@ -317,11 +294,7 @@ export default function RekapBimbinganPage() {
                   </td>
                 </tr>
               ) : (
-                filteredRekap.map((item) => {
-                  const scoreNum = Number(item.similarityScore) || 0;
-                  const similarity = getSimilarityColor(scoreNum);
-
-                  return (
+                filteredRekap.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors align-middle">
                       {/* NIM */}
                       <td className="py-3.5 pl-6 pr-3 font-mono font-medium text-slate-700 text-[10.5px] whitespace-nowrap">
@@ -367,8 +340,8 @@ export default function RekapBimbinganPage() {
                           <p className="text-slate-700 font-normal text-[11px] leading-snug">
                             {item.thesisTitle}
                           </p>
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="flex items-center space-x-2">
+                            <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                               <div
                                 className={`h-full rounded-full ${
                                   item.isEligible
@@ -389,39 +362,21 @@ export default function RekapBimbinganPage() {
                             }`}>
                               {item.progressPercent}% Progres
                             </span>
-                            <span className="text-[10px] text-slate-400">
-                              (P1 {item.countPemb1}/{MIN_BIMBINGAN} • P2 {item.countPemb2}/{MIN_BIMBINGAN})
-                            </span>
                           </div>
-                          {item.thesisTitle && item.thesisTitle !== '-' && (
-                            <div className="flex items-center gap-1.5 text-[10px]">
-                              <span className="text-slate-400">Kemiripan judul:</span>
-                              <span className={`font-mono font-semibold ${similarity.textColor}`}>
-                                {scoreNum}%
-                              </span>
-                            </div>
-                          )}
                         </div>
                       </td>
 
                       {/* Status */}
                       <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                        <div className="flex flex-col items-center justify-center gap-1">
+                        <div className="flex items-center justify-center">
                           {item.isEligible ? (
                             <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
                               <span>Disetujui</span>
                             </span>
                           ) : (
-                            <>
-                              <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
-                                <span>Belum Memenuhi</span>
-                              </span>
-                              {item.pendingAccLabel && (
-                                <span className="text-[10px] font-medium text-amber-700">
-                                  {item.pendingAccLabel}
-                                </span>
-                              )}
-                            </>
+                            <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
+                              <span>Belum Memenuhi</span>
+                            </span>
                           )}
                         </div>
                       </td>
@@ -436,8 +391,7 @@ export default function RekapBimbinganPage() {
                         </Link>
                       </td>
                     </tr>
-                  );
-                })
+                ))
               )}
             </tbody>
           </table>
