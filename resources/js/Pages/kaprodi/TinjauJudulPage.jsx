@@ -6,6 +6,7 @@ import { checkClientMultiFieldSimilarity } from '../../lib/similarityEngine.js';
 import { getCachedStudentCredential, normalizeStudentAngkatan } from '../../services/studentCredentials.js';
 import {
   CheckCircle2,
+  Eye,
   FileText,
   Search,
   GraduationCap,
@@ -307,19 +308,22 @@ export default function TinjauJudulPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px]">
-                <th className="py-3 px-4 w-[24%] min-w-[210px]">Mahasiswa (NIM &amp; Angkatan)</th>
-                <th className="py-3 px-4 w-[28%] min-w-[220px]">Judul &amp; Ringkasan TA</th>
-                <th className="py-3 px-3 w-[16%] min-w-[140px]">Pembimbing 1</th>
-                <th className="py-3 px-3 w-[16%] min-w-[140px]">Pembimbing 2</th>
-                <th className="py-3 px-4 text-center w-24 whitespace-nowrap">Similarity</th>
-                <th className="py-3 px-4 text-center w-36 whitespace-nowrap">Aksi</th>
+              <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px] tracking-wider">
+                <th className="py-3 px-3 whitespace-nowrap w-[125px]">NIM</th>
+                <th className="py-3 px-3 min-w-[160px]">Nama</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap w-[85px]">Angkatan</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap w-[95px]">Semester</th>
+                <th className="py-3 px-3 min-w-[230px]">Judul Tugas Akhir</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap w-[85px]">Similarity</th>
+                <th className="py-3 px-3 min-w-[155px]">Pembimbing 1</th>
+                <th className="py-3 px-3 min-w-[155px]">Pembimbing 2</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap w-[64px]">Detail</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredTitles.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
                     Tidak ada data tugas akhir yang sesuai dengan kriteria filter saat ini.
                   </td>
                 </tr>
@@ -329,12 +333,21 @@ export default function TinjauJudulPage() {
                   const studentAngkatan = resolveAngkatanForTitle(t);
                   const { pembimbing1Nama, pembimbing1Nip, pembimbing2Nama, pembimbing2Nip } = resolveAdvisorsForTitle(t);
                   const abstractPreview = String(t.deskripsi || t.abstrak || '').trim();
+                  const syncedScore = liveScoreById.has(t.id)
+                    ? liveScoreById.get(t.id)
+                    : (Number(t.skor_kemiripan_terakhir) || 0);
 
                   return (
                     <tr key={t.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3.5 px-4 font-semibold text-slate-900 align-top">
-                        <div className="flex items-center space-x-2">
-                          <span className="font-bold text-slate-900 text-sm">{t.mhs_nama}</span>
+                      {/* NIM */}
+                      <td className="py-3.5 px-3 font-mono font-bold text-slate-700 whitespace-nowrap align-top text-xs">
+                        {t.mhs_nim}
+                      </td>
+
+                      {/* Nama */}
+                      <td className="py-3.5 px-3 font-semibold text-slate-900 align-top">
+                        <div className="flex items-center flex-wrap gap-1.5">
+                          <span className="font-bold text-slate-900 text-xs leading-snug">{t.mhs_nama}</span>
                           {t.created_at && (Date.now() - new Date(t.created_at).getTime() < 1000 * 60 * 60 * 24) && (
                             <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold shrink-0 whitespace-nowrap animate-pulse">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -342,28 +355,32 @@ export default function TinjauJudulPage() {
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-slate-500 font-mono flex items-center flex-wrap gap-1.5 mt-1">
-                          <span className="font-bold text-slate-600 whitespace-nowrap">{t.mhs_nim}</span>
-                          {studentAngkatan && (
-                            <>
-                              <span className="text-slate-300">•</span>
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-[10px] border border-indigo-200/60 whitespace-nowrap shrink-0">
-                                Angkatan {studentAngkatan}
-                              </span>
-                            </>
-                          )}
-                          {studentSem && (
-                            <>
-                              <span className="text-slate-300">•</span>
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium text-[10px] border border-slate-200 whitespace-nowrap shrink-0">
-                                {studentSem}
-                              </span>
-                            </>
-                          )}
-                        </div>
                       </td>
 
-                      <td className="py-3.5 px-4 font-medium text-slate-800 align-top">
+                      {/* Angkatan */}
+                      <td className="py-3.5 px-3 text-center align-top whitespace-nowrap">
+                        {studentAngkatan ? (
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-bold text-[11px] border border-indigo-200/60">
+                            {studentAngkatan}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                      </td>
+
+                      {/* Semester */}
+                      <td className="py-3.5 px-3 text-center align-top whitespace-nowrap">
+                        {studentSem ? (
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px] border border-slate-200">
+                            {studentSem}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                      </td>
+
+                      {/* Judul Tugas Akhir */}
+                      <td className="py-3.5 px-3 font-medium text-slate-800 align-top">
                         <p className="text-xs font-semibold text-slate-900 leading-relaxed italic line-clamp-2" title={t.judul}>
                           "{t.judul}"
                         </p>
@@ -374,6 +391,20 @@ export default function TinjauJudulPage() {
                         )}
                       </td>
 
+                      {/* Similarity */}
+                      <td className="py-3.5 px-3 text-center align-top whitespace-nowrap">
+                        <span className={`inline-block font-mono font-bold px-2 py-0.5 rounded-full text-xs border ${
+                          syncedScore > 50
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : syncedScore > 30
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}>
+                          {syncedScore}%
+                        </span>
+                      </td>
+
+                      {/* Pembimbing 1 */}
                       <td className="py-3.5 px-3 align-top">
                         {pembimbing1Nama ? (
                           <div className="min-w-0">
@@ -396,6 +427,7 @@ export default function TinjauJudulPage() {
                         )}
                       </td>
 
+                      {/* Pembimbing 2 */}
                       <td className="py-3.5 px-3 align-top">
                         {pembimbing2Nama ? (
                           <div className="min-w-0">
@@ -418,33 +450,16 @@ export default function TinjauJudulPage() {
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4 text-center align-top">
-                        {(() => {
-                          const syncedScore = liveScoreById.has(t.id)
-                            ? liveScoreById.get(t.id)
-                            : (Number(t.skor_kemiripan_terakhir) || 0);
-                          return (
-                            <span className={`inline-block font-mono font-bold px-2 py-0.5 rounded-full text-xs border ${
-                              syncedScore > 50
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : syncedScore > 30
-                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            }`}>
-                              {syncedScore}%
-                            </span>
-                          );
-                        })()}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-center align-top whitespace-nowrap">
+                      {/* Detail (Icon Mata Saja) */}
+                      <td className="py-3.5 px-3 text-center align-top whitespace-nowrap">
                         <div className="flex items-center justify-center">
                           <Link
                             href={`/kaprodi/titles/${t.id}`}
-                            className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs rounded-xl shadow-xs inline-flex items-center justify-center space-x-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white transition-all shadow-2xs border border-indigo-200/70 hover:shadow-xs cursor-pointer"
+                            title={`Lihat detail tugas akhir ${t.mhs_nama}`}
+                            aria-label={`Lihat detail tugas akhir ${t.mhs_nama}`}
                           >
-                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                            <span>Lihat Detail</span>
+                            <Eye className="w-4 h-4 shrink-0" />
                           </Link>
                         </div>
                       </td>
