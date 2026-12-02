@@ -1981,6 +1981,54 @@ export function AuthProvider({ children }) {
   const [adminCmsHydrated, setAdminCmsHydrated] = useState(!isSupabaseConfigured || !supabase);
   const shownDefenseToastIdsRef = useRef(new Set());
 
+  const DISMISSED_AUTO_SCHED_KEY = 'simta_dismissed_auto_schedules';
+  const readDismissedAutoScheduleNims = () => {
+    try {
+      const raw = localStorage.getItem(DISMISSED_AUTO_SCHED_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.map(n => String(n || '').trim()).filter(Boolean));
+        }
+      }
+    } catch { }
+    return new Set();
+  };
+
+  const dismissedAutoScheduleNimsRef = useRef(readDismissedAutoScheduleNims());
+  const [dismissedAutoScheduleVersion, setDismissedAutoScheduleVersion] = useState(0);
+
+  const persistDismissedAutoScheduleNims = async (nimSet) => {
+    const cleanArr = Array.from(nimSet || []).map(n => String(n || '').trim()).filter(Boolean);
+    try { localStorage.setItem(DISMISSED_AUTO_SCHED_KEY, JSON.stringify(cleanArr)); } catch { }
+    if (!isSupabaseConfigured || !supabase) return;
+    try {
+      await supabase.from('admin_cms').upsert([{
+        id: 'system_dismissed_auto_schedules',
+        judul: 'Daftar NIM Auto-Jadwal Dihapus',
+        kategori: 'system_defense_schedules',
+        isi: JSON.stringify(cleanArr),
+        status: 'Published',
+        penulis: currentUserRef.current?.nama || 'Kaprodi',
+        updated_at: new Date().toISOString()
+      }], { onConflict: 'id' });
+    } catch (err) {
+      console.warn('Gagal menyimpan dismissed auto schedules ke admin_cms:', err);
+    }
+  };
+
+  const applyRemoteDismissedAutoNims = (remoteList = []) => {
+    if (!Array.isArray(remoteList)) return false;
+    const nextSet = new Set(remoteList.map(n => String(n || '').trim()).filter(Boolean));
+    const prevSet = dismissedAutoScheduleNimsRef.current || new Set();
+    const isSame = nextSet.size === prevSet.size && Array.from(nextSet).every(n => prevSet.has(n));
+    if (isSame) return false;
+    dismissedAutoScheduleNimsRef.current = nextSet;
+    try { localStorage.setItem(DISMISSED_AUTO_SCHED_KEY, JSON.stringify(Array.from(nextSet))); } catch { }
+    setDismissedAutoScheduleVersion(v => v + 1);
+    return true;
+  };
+
   const [defenseSchedules, setDefenseSchedules] = useState(() => {
     try {
       const saved = localStorage.getItem('simta_defense_schedules');
@@ -2029,10 +2077,12 @@ export function AuthProvider({ children }) {
     (prevList || []).forEach(localItem => {
       if (!localItem || localItem.id === 'sch-1' || localItem.id === 'sch-2') return;
       const localId = String(localItem.id || '');
+      const localNim = String(localItem.mhs_nim || '').trim();
       if (remoteIds.has(localId)) return;
 
       const recentlyEdited = localItem._localUpdatedAt && (nowMs - localItem._localUpdatedAt) < 15000;
-      const isAutoPlaceholder = localId.startsWith('sch-auto-') && !remoteScheduledNims.has(String(localItem.mhs_nim || '').trim());
+      const isDismissedAuto = localId.startsWith('sch-auto-') && localNim && dismissedAutoScheduleNimsRef.current?.has(localNim);
+      const isAutoPlaceholder = localId.startsWith('sch-auto-') && !isDismissedAuto && !remoteScheduledNims.has(localNim);
       if (recentlyEdited || isAutoPlaceholder) {
         merged.push(localItem);
       }
@@ -2159,6 +2209,11 @@ export function AuthProvider({ children }) {
 
     const currentList = Array.isArray(defenseSchedulesRef.current) ? defenseSchedulesRef.current : [];
     const targetNim = String(newSchedule?.mhs_nim || '').trim();
+    if (targetNim && dismissedAutoScheduleNimsRef.current?.has(targetNim)) {
+      dismissedAutoScheduleNimsRef.current.delete(targetNim);
+      setDismissedAutoScheduleVersion(v => v + 1);
+      persistDismissedAutoScheduleNims(dismissedAutoScheduleNimsRef.current);
+    }
     const updated = [
       newSchedule,
       ...currentList.filter(s => {
@@ -2212,7 +2267,22 @@ export function AuthProvider({ children }) {
   const deleteDefenseSchedule = (id) => {
     const currentList = Array.isArray(defenseSchedulesRef.current) ? defenseSchedulesRef.current : [];
     const targetItem = currentList.find(s => String(s.id) === String(id)) || null;
-    const updated = currentList.filter(s => String(s.id) !== String(id));
+    const targetNim = String(targetItem?.mhs_nim || String(id || '').replace(/^sch-auto-/, '')).trim();
+
+    if (targetNim) {
+      const nextDismissed = new Set(dismissedAutoScheduleNimsRef.current || []);
+      nextDismissed.add(targetNim);
+      dismissedAutoScheduleNimsRef.current = nextDismissed;
+      setDismissedAutoScheduleVersion(v => v + 1);
+      persistDismissedAutoScheduleNims(nextDismissed);
+    }
+
+    const updated = currentList.filter(s => {
+      if (!s) return false;
+      if (String(s.id) === String(id)) return false;
+      if (targetNim && String(s.id) === `sch-auto-${targetNim}`) return false;
+      return true;
+    });
     defenseSchedulesRef.current = updated;
     setDefenseSchedules(updated);
     try { localStorage.setItem('simta_defense_schedules', JSON.stringify(updated)); } catch { }
@@ -3918,7 +3988,7 @@ export function AuthProvider({ children }) {
               const [titlesRes, saRes, schedRes, metaRes] = await Promise.all([
                 titlesQuery,
                 saQuery,
-                supabase.from('admin_cms').select('id,isi,updated_at').eq('id', 'system_defense_schedules'),
+                supabase.from('admin_cms').select('id,isi,updated_at').in('id', ['system_defense_schedules', 'system_dismissed_auto_schedules']),
                 metaQuery,
               ]);
 
@@ -3977,11 +4047,21 @@ export function AuthProvider({ children }) {
 
               if (!schedRes.error && Array.isArray(schedRes.data) && schedRes.data.length > 0) {
                 try {
-                  const schedRow = schedRes.data[0];
+                  const dismissedRow = schedRes.data.find(r => r && r.id === 'system_dismissed_auto_schedules' && r.isi);
+                  if (dismissedRow?.isi) {
+                    const parsedDismissed = typeof dismissedRow.isi === 'string' ? JSON.parse(dismissedRow.isi) : dismissedRow.isi;
+                    applyRemoteDismissedAutoNims(parsedDismissed);
+                  }
+
+                  const schedRow = schedRes.data.find(r => r && r.id === 'system_defense_schedules');
                   const parsedSched = typeof schedRow?.isi === 'string' ? JSON.parse(schedRow.isi) : schedRow?.isi;
                   if (Array.isArray(parsedSched)) {
                     setDefenseSchedules(prev => {
-                      const merged = mergeRemoteDefenseSchedules(prev, parsedSched);
+                      const merged = mergeRemoteDefenseSchedules(prev, parsedSched).filter(s => {
+                        const sId = String(s?.id || '');
+                        const sNim = String(s?.mhs_nim || '').trim();
+                        return !(sId.startsWith('sch-auto-') && sNim && dismissedAutoScheduleNimsRef.current?.has(sNim));
+                      });
                       if (defenseScheduleFingerprint(prev) === defenseScheduleFingerprint(merged)) {
                         return prev;
                       }
@@ -4522,14 +4602,24 @@ export function AuthProvider({ children }) {
               }
             } catch {}
 
-            // Hidrasi jadwal sidang terpusat dari Supabase admin_cms jika tersedia
+            // Hidrasi jadwal sidang terpusat + daftar auto-jadwal yang dihapus dari Supabase admin_cms
             try {
-              const schedRow = data.find(r => r && (r.id === 'system_defense_schedules' || r.kategori === 'system_defense_schedules') && r.isi);
+              const dismissedRow = data.find(r => r && r.id === 'system_dismissed_auto_schedules' && r.isi);
+              if (dismissedRow?.isi) {
+                const parsedDismissed = typeof dismissedRow.isi === 'string' ? JSON.parse(dismissedRow.isi) : dismissedRow.isi;
+                applyRemoteDismissedAutoNims(parsedDismissed);
+              }
+
+              const schedRow = data.find(r => r && (r.id === 'system_defense_schedules' || (r.kategori === 'system_defense_schedules' && r.id !== 'system_dismissed_auto_schedules')) && r.isi);
               if (schedRow && schedRow.isi) {
                 const parsedSched = typeof schedRow.isi === 'string' ? JSON.parse(schedRow.isi) : schedRow.isi;
                 if (Array.isArray(parsedSched)) {
                   setDefenseSchedules(prev => {
-                    const merged = mergeRemoteDefenseSchedules(prev, parsedSched);
+                    const merged = mergeRemoteDefenseSchedules(prev, parsedSched).filter(s => {
+                      const sId = String(s?.id || '');
+                      const sNim = String(s?.mhs_nim || '').trim();
+                      return !(sId.startsWith('sch-auto-') && sNim && dismissedAutoScheduleNimsRef.current?.has(sNim));
+                    });
                     if (defenseScheduleFingerprint(prev) === defenseScheduleFingerprint(merged)) {
                       return prev;
                     }
@@ -10355,9 +10445,9 @@ export function AuthProvider({ children }) {
     return deleteMahasiswaAccount(idOrStudent);
   };
 
-  // ── Auto-Sync Kelayakan Sidang (12x Dospem 1 & 12x Dospem 2 dengan status Diterima + ada judul) ──
+  // ── Auto-Sync Kelayakan Sidang (12x Dospem 1 & 12x Dospem 2 dengan status Diterima) ──
   useEffect(() => {
-    if (!consultations || !studentAdvisors || !advisors) return;
+    if (!adminCmsHydrated || !consultations || !studentAdvisors || !advisors) return;
 
     const allStudents = typeof getAllMahasiswaAccounts === 'function' ? getAllMahasiswaAccounts() : [];
     if (!Array.isArray(allStudents) || allStudents.length === 0) return;
@@ -10371,6 +10461,7 @@ export function AuthProvider({ children }) {
         const nim = String(std.nim || '').trim();
         if (!nim) return;
         if (String(std.status || '').toLowerCase().trim() === 'lulus') return;
+        if (dismissedAutoScheduleNimsRef.current?.has(nim)) return;
 
         const eligibility = checkStudentDefenseEligibility({
           studentNim: nim,
@@ -10430,7 +10521,7 @@ export function AuthProvider({ children }) {
       }
       return prev;
     });
-  }, [consultations, thesisTitles, studentAdvisors, advisors, minSessionsRequirement, adminCmsHydrated, accountsVersion]);
+  }, [consultations, thesisTitles, studentAdvisors, advisors, minSessionsRequirement, adminCmsHydrated, accountsVersion, dismissedAutoScheduleVersion]);
 
   // Sinkronkan otomatis judul TA terbaru mahasiswa ke entri jadwal sidang yang masih kosong/placeholder atau belum selesai
   useEffect(() => {

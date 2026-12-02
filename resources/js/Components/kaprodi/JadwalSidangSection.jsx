@@ -77,6 +77,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
   const [selectedSchedule, setSelectedSchedule] = useState(initialScheduleId ? { id: initialScheduleId } : null);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState('success');
+  const [confirmAction, setConfirmAction] = useState(null);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
 
   // Import Excel State
@@ -515,38 +516,38 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
     e.preventDefault();
 
     if (!formData.mhs_nim || !formData.mhs_nama) {
-      alert('Mohon masukkan NIM dan Nama Mahasiswa.');
+      showToast('Mohon masukkan NIM dan Nama Mahasiswa.', 'error');
       return;
     }
 
     const trimmedEmail = String(formData.mhs_email || '').trim();
     if (!trimmedEmail) {
-      alert('Mohon isi Email Aktif Mahasiswa tujuan pengiriman undangan jadwal sidang.');
+      showToast('Mohon isi Email Aktif Mahasiswa tujuan pengiriman undangan jadwal sidang.', 'error');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      alert('Format Email Aktif Mahasiswa tidak valid.');
+      showToast('Format Email Aktif Mahasiswa tidak valid.', 'error');
       return;
     }
     if (isUnsriStudentEmail(trimmedEmail)) {
-      alert('Email @student.unsri.ac.id tidak dapat menerima notifikasi sistem. Gunakan email aktif pribadi mahasiswa (misal Gmail).');
+      showToast('Email @student.unsri.ac.id tidak dapat menerima notifikasi sistem. Gunakan email aktif pribadi mahasiswa (misal Gmail).', 'error');
       return;
     }
 
     if (!formData.tanggal || !formData.waktu_mulai || !formData.waktu_selesai) {
-      alert('Mohon tentukan tanggal dan rentang waktu sidang.');
+      showToast('Mohon tentukan tanggal dan rentang waktu sidang.', 'error');
       return;
     }
 
     const startMinutes = timeStrToMinutes(formData.waktu_mulai);
     const endMinutes = timeStrToMinutes(formData.waktu_selesai);
     if (endMinutes <= startMinutes) {
-      alert('Rentang waktu tidak valid: Waktu Selesai sidang harus lebih besar dari Waktu Mulai sidang.');
+      showToast('Rentang waktu tidak valid: Waktu Selesai sidang harus lebih besar dari Waktu Mulai sidang.', 'error');
       return;
     }
 
     if (!formData.ketua_penguji_nama) {
-      alert('Mohon pilih Ketua Penguji sidang.');
+      showToast('Mohon pilih Ketua Penguji sidang.', 'error');
       return;
     }
 
@@ -584,7 +585,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
     const seenExaminers = new Map();
     for (const member of committeeList) {
       if (seenExaminers.has(member.key)) {
-        alert(`Dosen penguji tidak boleh rangkap dalam satu sesi sidang: ${member.label} terpilih pada posisi ${seenExaminers.get(member.key)} sekaligus ${member.role}.`);
+        showToast(`Dosen penguji tidak boleh rangkap dalam satu sesi sidang: ${member.label} terpilih pada posisi ${seenExaminers.get(member.key)} sekaligus ${member.role}.`, 'error');
         return;
       }
       seenExaminers.set(member.key, member.role);
@@ -604,8 +605,9 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
     });
 
     if (conflictingSchedule) {
-      alert(
-        `Jadwal ruangan bentrok! Ruangan "${formData.ruangan}" sudah terjadwal pada tanggal ${formData.tanggal} pukul ${conflictingSchedule.waktu_mulai} - ${conflictingSchedule.waktu_selesai} untuk mahasiswa ${conflictingSchedule.mhs_nama}.`
+      showToast(
+        `Jadwal ruangan bentrok! Ruangan "${formData.ruangan}" sudah terjadwal pada tanggal ${formData.tanggal} pukul ${conflictingSchedule.waktu_mulai} - ${conflictingSchedule.waktu_selesai} untuk mahasiswa ${conflictingSchedule.mhs_nama}.`,
+        'error'
       );
       return;
     }
@@ -656,26 +658,48 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
   const handleMarkCompleted = (sch) => {
     const todayStr = new Date().toLocaleDateString('en-CA'); // 'YYYY-MM-DD'
     if (!sch.tanggal || todayStr < sch.tanggal) {
-      alert(`Sidang belum dapat diselesaikan. Tanggal pelaksanaan sidang adalah ${sch.tanggal}, sedangkan hari ini adalah ${todayStr}.`);
+      showToast(`Sidang belum dapat diselesaikan. Tanggal pelaksanaan sidang adalah ${sch.tanggal || '-'}, sedangkan hari ini adalah ${todayStr}.`, 'warning');
       return;
     }
 
-    if (window.confirm(`Apakah Anda yakin ingin menyelesaikan sidang Tugas Akhir untuk ${sch.mhs_nama}? Status akan diubah menjadi 'Selesai'.`)) {
-      updateDefenseSchedule(sch.id, { status: 'selesai' });
-      showToast(`Sidang Tugas Akhir untuk ${sch.mhs_nama} berhasil diselesaikan.`);
-    }
+    setConfirmAction({
+      type: 'complete',
+      schedule: sch,
+      title: 'Selesaikan Sidang Tugas Akhir?',
+      description: `Status sidang untuk ${sch.mhs_nama} (${sch.mhs_nim}) akan diubah menjadi 'Selesai'.`,
+      confirmLabel: 'Ya, Selesaikan',
+    });
   };
 
-  // Handle Delete Schedule
+  // Handle Delete Schedule (buka toast/dialog konfirmasi SIMONITA)
   const handleDelete = (sch) => {
-    if (window.confirm(`Apakah Anda yakin ingin menghapus jadwal sidang untuk ${sch.mhs_nama}?`)) {
+    setConfirmAction({
+      type: 'delete',
+      schedule: sch,
+      title: 'Hapus Jadwal Sidang?',
+      description: `Jadwal sidang untuk ${sch.mhs_nama} (${sch.mhs_nim}) akan dihapus dari daftar.`,
+      confirmLabel: 'Ya, Hapus',
+    });
+  };
+
+  const handleConfirmActionProceed = () => {
+    if (!confirmAction?.schedule) {
+      setConfirmAction(null);
+      return;
+    }
+    const { type, schedule: sch } = confirmAction;
+    if (type === 'delete') {
       deleteDefenseSchedule(sch.id);
       if (selectedSchedule && String(selectedSchedule.id) === String(sch.id)) {
         setSelectedSchedule(null);
         if (viewMode === 'detail') setViewMode('list');
       }
       showToast(`Jadwal sidang ${sch.mhs_nama} telah dihapus.`);
+    } else if (type === 'complete') {
+      updateDefenseSchedule(sch.id, { status: 'selesai' });
+      showToast(`Sidang Tugas Akhir untuk ${sch.mhs_nama} berhasil diselesaikan.`);
     }
+    setConfirmAction(null);
   };
 
   // --- Import Jadwal Sidang dari Excel (.xlsx / .xls / .csv) ---
@@ -1112,17 +1136,73 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
       {toastMessage && (
         <div
           className={`fixed top-20 right-6 z-50 max-w-md px-5 py-3.5 rounded-2xl shadow-2xl flex items-start space-x-3 text-xs sm:text-sm font-semibold border animate-in fade-in slide-in-from-top-4 ${
-            toastType === 'warning'
+            toastType === 'error'
+              ? 'bg-rose-950 text-rose-100 border-rose-700'
+              : toastType === 'warning'
               ? 'bg-amber-950 text-amber-100 border-amber-700'
               : 'bg-slate-900 text-white border-slate-700'
           }`}
         >
-          {toastType === 'warning' ? (
+          {toastType === 'error' ? (
+            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+          ) : toastType === 'warning' ? (
             <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
           ) : (
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
           )}
           <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Custom In-App Confirmation Toast / Dialog (menggantikan browser confirm popup) */}
+      {confirmAction && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="simonita-confirm-title"
+          className="fixed top-20 right-6 left-6 sm:left-auto z-50 sm:w-[400px] bg-slate-900 text-white border border-slate-700 rounded-2xl shadow-2xl p-4 sm:p-5 animate-in fade-in slide-in-from-top-4"
+        >
+          <div className="flex items-start gap-3">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+              confirmAction.type === 'delete'
+                ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+            }`}>
+              {confirmAction.type === 'delete' ? (
+                <Trash2 className="w-4 h-4" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <h4 id="simonita-confirm-title" className="text-sm font-extrabold text-white leading-snug">
+                {confirmAction.title}
+              </h4>
+              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                {confirmAction.description}
+              </p>
+              <div className="flex items-center justify-end gap-2 mt-4">
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmActionProceed}
+                  className={`px-4 py-1.5 rounded-xl text-white text-xs font-bold shadow-xs transition-colors cursor-pointer ${
+                    confirmAction.type === 'delete'
+                      ? 'bg-rose-600 hover:bg-rose-500'
+                      : 'bg-emerald-600 hover:bg-emerald-500'
+                  }`}
+                >
+                  {confirmAction.confirmLabel}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
