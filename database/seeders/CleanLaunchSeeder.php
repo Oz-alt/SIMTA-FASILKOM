@@ -2,10 +2,12 @@
 
 namespace Database\Seeders;
 
+use App\Support\SimtaTableSchema;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class CleanLaunchSeeder extends Seeder
 {
@@ -20,6 +22,21 @@ class CleanLaunchSeeder extends Seeder
         'thesis_consultations',
         'thesis_repositories',
         'bookings',
+        'admin_documents',
+        'admin_templates',
+        'simta_realtime_events',
+    ];
+
+    /**
+     * admin_cms categories preserved across clean-launch resets (staff profiles, credentials, system settings).
+     *
+     * @var array<int, string>
+     */
+    private const PRESERVED_CMS_CATEGORIES = [
+        'user_profile_meta',
+        'account_credential',
+        'system_settings',
+        'system_settings_min_bimbingan',
     ];
 
     /**
@@ -34,8 +51,14 @@ class CleanLaunchSeeder extends Seeder
 
         if (! File::exists($targetPath)) {
             $this->command?->warn(
-                "No snapshot file found at [{$cleanPath}] or [{$fallbackPath}]. Run 'node scripts/export-supabase-backup.mjs' first."
+                "No snapshot file found at [{$cleanPath}] or [{$fallbackPath}]. Resetting active trial tables only."
             );
+
+            $counts = self::resetLiveDatabaseToDefault();
+
+            foreach ($counts as $table => $count) {
+                $this->command?->info("Cleaned [{$table}]: {$count} rows cleared.");
+            }
 
             return;
         }
@@ -45,6 +68,111 @@ class CleanLaunchSeeder extends Seeder
         foreach ($counts as $table => $count) {
             $this->command?->info("Clean-launch [{$table}]: {$count} rows.");
         }
+    }
+
+    /**
+     * Reset all live trial/testing tables and test student credentials back to clean launch defaults
+     * while preserving official advisors, student-advisor assignments, kaprodi/staff accounts, and settings.
+     *
+     * @return array<string, int>
+     */
+    public static function resetLiveDatabaseToDefault(): array
+    {
+        $clearedCounts = [];
+
+        foreach (self::TABLES_TO_RESET as $table) {
+            if (Schema::hasTable($table)) {
+                $clearedCounts[$table] = DB::table($table)->delete();
+            }
+        }
+
+        if (Schema::hasTable('profiles')) {
+            $clearedCounts['profiles_mahasiswa'] = DB::table('profiles')
+                ->where('role', 'mahasiswa')
+                ->delete();
+        }
+
+        if (Schema::hasTable('student_advisors')) {
+            $saUpdates = ['judul_ta' => null];
+            if (Schema::hasColumn('student_advisors', 'is_verified')) {
+                $saUpdates['is_verified'] = false;
+            }
+            if (Schema::hasColumn('student_advisors', 'no_hp')) {
+                $saUpdates['no_hp'] = null;
+            }
+            $clearedCounts['student_advisors_reset'] = DB::table('student_advisors')->update($saUpdates);
+        }
+
+        if (Schema::hasTable('admin_cms')) {
+            $advisorNips = Schema::hasTable('advisors')
+                ? DB::table('advisors')->pluck('nip')->filter()->map(static fn (mixed $nip): string => trim((string) $nip))->all()
+                : [];
+            $staffNips = Schema::hasTable('profiles')
+                ? DB::table('profiles')
+                    ->where('role', '!=', 'mahasiswa')
+                    ->get(['nip', 'nim'])
+                    ->flatMap(static fn (object $row): array => [$row->nip ?? null, $row->nim ?? null])
+                    ->filter()
+                    ->map(static fn (mixed $val): string => trim((string) $val))
+                    ->all()
+                : [];
+            $studentNims = Schema::hasTable('student_advisors')
+                ? DB::table('student_advisors')->pluck('student_nim')->filter()->map(static fn (mixed $nim): string => trim((string) $nim))->all()
+                : [];
+
+            $cmsCleared = 0;
+
+            $cmsCleared += DB::table('admin_cms')
+                ->where(function ($query): void {
+                    $query->whereNotIn('kategori', self::PRESERVED_CMS_CATEGORIES)
+                        ->orWhereNull('kategori')
+                        ->orWhere('id', 'like', 'student-profile-%')
+                        ->orWhere('id', 'like', 'simta_read_notif_ids_%')
+                        ->orWhere('id', 'like', 'notif-read-%')
+                        ->orWhere('id', 'like', 'system-activity-%')
+                        ->orWhereIn('id', [
+                            'system-activity-logs',
+                            'system_defense_schedules',
+                            'system_dismissed_auto_schedules',
+                        ]);
+                })
+                ->delete();
+
+            $existingCreds = DB::table('admin_cms')
+                ->where(function ($query): void {
+                    $query->where('kategori', 'account_credential')
+                        ->orWhere('id', 'like', 'auth-cred-%');
+                })
+                ->get(['id', 'judul']);
+
+            foreach ($existingCreds as $credRow) {
+                $ident = trim((string) ($credRow->judul ?? preg_replace('/^auth-cred-/', '', (string) $credRow->id)));
+
+                if (! self::isStaffIdentifier($ident, $advisorNips, $staffNips, $studentNims)) {
+                    $cmsCleared += DB::table('admin_cms')->where('id', $credRow->id)->delete();
+                }
+            }
+
+            $clearedCounts['admin_cms'] = $cmsCleared;
+        }
+
+        try {
+            $repoDisk = Storage::disk('public');
+            if ($repoDisk->exists('repository-docs')) {
+                $repoFiles = $repoDisk->allFiles('repository-docs');
+                if (count($repoFiles) > 0) {
+                    $repoDisk->delete($repoFiles);
+                }
+            }
+        } catch (\Throwable) {
+            // Ignore filesystem storage cleanup errors in restricted environments
+        }
+
+        foreach (SimtaTableSchema::QUERYABLE_TABLES as $table) {
+            SimtaTableSchema::invalidateTableCache($table);
+        }
+
+        return $clearedCounts;
     }
 
     /**
@@ -77,56 +205,7 @@ class CleanLaunchSeeder extends Seeder
     {
         $cleanPayload = $this->filterCleanPayload($snapshot);
 
-        foreach (self::TABLES_TO_RESET as $table) {
-            if (Schema::hasTable($table)) {
-                DB::table($table)->delete();
-            }
-        }
-
-        if (Schema::hasTable('profiles')) {
-            DB::table('profiles')->where('role', 'mahasiswa')->delete();
-        }
-
-        if (Schema::hasTable('admin_cms')) {
-            DB::table('admin_cms')
-                ->whereIn('kategori', ['student_profile_meta', 'notification_read_ids', 'system_activity_logs'])
-                ->orWhere('id', 'like', 'student-profile-%')
-                ->orWhere('id', 'like', 'simta_read_notif_ids_%')
-                ->orWhere('id', '=', 'system-activity-logs')
-                ->delete();
-
-            // Clear student auth credentials stored in admin_cms while keeping advisor & admin accounts.
-            $existingCreds = DB::table('admin_cms')
-                ->where(function ($query): void {
-                    $query->where('kategori', 'account_credential')
-                        ->orWhere('id', 'like', 'auth-cred-%');
-                })
-                ->get(['id', 'judul']);
-
-            $advisorNips = collect($cleanPayload['tables']['advisors'] ?? [])
-                ->pluck('nip')
-                ->filter()
-                ->map(static fn (mixed $nip): string => trim((string) $nip))
-                ->all();
-            $staffNips = collect($cleanPayload['tables']['profiles'] ?? [])
-                ->flatMap(static fn (array $profile): array => [$profile['nip'] ?? null, $profile['nim'] ?? null])
-                ->filter()
-                ->map(static fn (mixed $nip): string => trim((string) $nip))
-                ->all();
-            $studentNims = collect($cleanPayload['tables']['student_advisors'] ?? [])
-                ->pluck('student_nim')
-                ->filter()
-                ->map(static fn (mixed $nim): string => trim((string) $nim))
-                ->all();
-
-            foreach ($existingCreds as $credRow) {
-                $ident = trim((string) ($credRow->judul ?? preg_replace('/^auth-cred-/', '', (string) $credRow->id)));
-
-                if (! $this->isStaffIdentifier($ident, $advisorNips, $staffNips, $studentNims)) {
-                    DB::table('admin_cms')->where('id', $credRow->id)->delete();
-                }
-            }
-        }
+        self::resetLiveDatabaseToDefault();
 
         $seeder = new SupabaseExportSeeder;
 
@@ -183,13 +262,16 @@ class CleanLaunchSeeder extends Seeder
             if (array_key_exists('is_verified', $sa)) {
                 $sa['is_verified'] = false;
             }
+            if (array_key_exists('no_hp', $sa)) {
+                $sa['no_hp'] = null;
+            }
 
             return $sa;
         }, $rawStudentAdvisors);
 
         $cleanAdminCms = array_values(array_filter(
             $rawAdminCms,
-            function (mixed $row) use ($advisorNips, $staffNips, $studentNims): bool {
+            static function (mixed $row) use ($advisorNips, $staffNips, $studentNims): bool {
                 if (! is_array($row)) {
                     return false;
                 }
@@ -197,26 +279,26 @@ class CleanLaunchSeeder extends Seeder
                 $id = trim((string) ($row['id'] ?? ''));
                 $kategori = trim((string) ($row['kategori'] ?? ''));
 
-                if ($kategori === 'student_profile_meta' || str_starts_with($id, 'student-profile-')) {
+                if (! in_array($kategori, self::PRESERVED_CMS_CATEGORIES, true)) {
                     return false;
                 }
 
                 if (
-                    $kategori === 'notification_read_ids'
+                    str_starts_with($id, 'student-profile-')
                     || str_starts_with($id, 'simta_read_notif_ids_')
                     || str_starts_with($id, 'notif-read-')
+                    || str_starts_with($id, 'system-activity-')
+                    || $id === 'system-activity-logs'
+                    || $id === 'system_defense_schedules'
+                    || $id === 'system_dismissed_auto_schedules'
                 ) {
-                    return false;
-                }
-
-                if ($kategori === 'system_activity_logs' || $id === 'system-activity-logs') {
                     return false;
                 }
 
                 if ($kategori === 'account_credential' || str_starts_with($id, 'auth-cred-')) {
                     $ident = trim((string) ($row['judul'] ?? preg_replace('/^auth-cred-/', '', $id)));
 
-                    return $this->isStaffIdentifier($ident, $advisorNips, $staffNips, $studentNims);
+                    return self::isStaffIdentifier($ident, $advisorNips, $staffNips, $studentNims);
                 }
 
                 return true;
@@ -235,8 +317,8 @@ class CleanLaunchSeeder extends Seeder
                 'thesis_repositories' => [],
                 'bookings' => [],
                 'admin_cms' => $cleanAdminCms,
-                'admin_documents' => is_array($tables['admin_documents'] ?? null) ? $tables['admin_documents'] : [],
-                'admin_templates' => is_array($tables['admin_templates'] ?? null) ? $tables['admin_templates'] : [],
+                'admin_documents' => [],
+                'admin_templates' => [],
                 'student_credentials' => [],
             ],
             'studentCredentialsRpcStatus' => [],
@@ -250,7 +332,7 @@ class CleanLaunchSeeder extends Seeder
      * @param  array<int, string>  $staffNips
      * @param  array<int, string>  $studentNims
      */
-    private function isStaffIdentifier(string $ident, array $advisorNips, array $staffNips, array $studentNims): bool
+    private static function isStaffIdentifier(string $ident, array $advisorNips, array $staffNips, array $studentNims): bool
     {
         if ($ident === '') {
             return false;

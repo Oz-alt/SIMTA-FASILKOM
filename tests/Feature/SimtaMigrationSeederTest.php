@@ -218,6 +218,22 @@ class SimtaMigrationSeederTest extends TestCase
                         'bab_topik' => 'Bab 1 Uji',
                     ],
                 ],
+                'admin_templates' => [
+                    [
+                        'id' => 'tpl-test-1',
+                        'nama' => 'hanya sebagai contoh',
+                        'jenis' => 'Formulir',
+                        'status' => 'aktif',
+                    ],
+                ],
+                'admin_documents' => [
+                    [
+                        'id' => 'doc-test-1',
+                        'nama' => 'dokumen contoh',
+                        'jenis' => 'Panduan',
+                        'status' => 'aktif',
+                    ],
+                ],
                 'admin_cms' => [
                     [
                         'id' => 'auth-cred-admin',
@@ -248,6 +264,24 @@ class SimtaMigrationSeederTest extends TestCase
                         'kategori' => 'user_profile_meta',
                         'judul' => '198410012009121005',
                         'isi' => '{}',
+                    ],
+                    [
+                        'id' => 'system_defense_schedules',
+                        'kategori' => 'system_defense_schedules',
+                        'judul' => 'Jadwal Uji',
+                        'isi' => '[{"id":"sch-test"}]',
+                    ],
+                    [
+                        'id' => 'system_dismissed_auto_schedules',
+                        'kategori' => 'system_defense_schedules',
+                        'judul' => 'Dismissed',
+                        'isi' => '["09010282428031"]',
+                    ],
+                    [
+                        'id' => 'cms-test-1',
+                        'kategori' => 'Beranda',
+                        'judul' => 'Konten Contoh',
+                        'isi' => 'Percobaan',
                     ],
                     [
                         'id' => 'system-activity-logs',
@@ -292,6 +326,8 @@ class SimtaMigrationSeederTest extends TestCase
 
             $this->assertSame(0, DB::table('thesis_titles')->count());
             $this->assertSame(0, DB::table('thesis_consultations')->count());
+            $this->assertSame(0, DB::table('admin_templates')->count());
+            $this->assertSame(0, DB::table('admin_documents')->count());
             $this->assertSame(0, DB::table('student_credentials')->count());
             $this->assertNull(DB::table('profiles')->where('id', 'mhs-probe')->first());
             $this->assertNotNull(DB::table('profiles')->where('id', 'kaprodi-1')->first());
@@ -308,6 +344,27 @@ class SimtaMigrationSeederTest extends TestCase
                 'auth-cred-admin',
                 'user-profile-kaprodi-198410012009121005',
             ], $cmsIds);
+
+            // Re-seed full snapshot + insert realtime event, then verify standalone DB reset works without snapshot file.
+            (new SupabaseExportSeeder)->seedFromPath($tempPath);
+            DB::table('simta_realtime_events')->insert([
+                'event_id' => 'evt-test-1',
+                'type' => 'bimbingan_masuk',
+                'payload' => '{}',
+                'created_at_ms' => 1764720000000,
+            ]);
+
+            CleanLaunchSeeder::resetLiveDatabaseToDefault();
+
+            $this->assertSame(1, DB::table('profiles')->count());
+            $this->assertSame(1, DB::table('advisors')->count());
+            $this->assertSame(1, DB::table('student_advisors')->count());
+            $this->assertSame(0, DB::table('thesis_titles')->count());
+            $this->assertSame(0, DB::table('thesis_consultations')->count());
+            $this->assertSame(0, DB::table('admin_templates')->count());
+            $this->assertSame(0, DB::table('admin_documents')->count());
+            $this->assertSame(0, DB::table('student_credentials')->count());
+            $this->assertSame(0, DB::table('simta_realtime_events')->count());
         } finally {
             File::delete($tempPath);
         }

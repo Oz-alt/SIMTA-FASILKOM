@@ -15,10 +15,6 @@ import {
   MOCK_CONSULTATIONS,
   MOCK_ADVISORS,
   MOCK_STUDENT_ADVISORS,
-  MOCK_ADMIN_DOCUMENTS,
-  MOCK_ADMIN_CMS,
-  MOCK_ADMIN_TEMPLATES,
-  MOCK_ADMIN_SOPS,
   MOCK_DEFENSE_SCHEDULES,
   MOCK_BIMBINGAN_REMINDER_LOGS
 } from '../services/mockData.js';
@@ -33,9 +29,9 @@ import { preProcessTitle } from '../services/titleService.js';
 
 const AuthContext = createContext();
 
-// ── Migrasi sekali jalan: bersihkan seluruh data pengujian mahasiswa untuk deploy bersih ──
+// ── Migrasi sekali jalan: bersihkan seluruh data pengujian untuk peluncuran bersih ──
 const runCleanDeploymentMigration = () => {
-  const FLAG = 'simta_clean_deploy_reset_v1';
+  const FLAG = 'simta_clean_deploy_reset_v2';
   try {
     if (typeof window === 'undefined' || localStorage.getItem(FLAG)) return;
 
@@ -45,33 +41,46 @@ const runCleanDeploymentMigration = () => {
       'simta_notifications',
       'simta_read_notification_ids',
       'simta_defense_schedules',
+      'simta_dismissed_auto_schedules',
       'simta_bimbingan_reminders',
       'simta_submission_broadcast_logs',
       'simta_thesis_repositories',
+      'simta_bookings',
       'simta_password_reset_requests',
-      'simta_password_reset_logs'
+      'simta_password_reset_logs',
+      'simta_system_activities',
+      'simta_admin_templates',
+      'simta_admin_documents',
+      'simta_admin_sops',
+      'simta_admin_cms',
+      'simta_student_credentials_v1',
+      'simta_registered_users',
+      'simta_advisors',
+      'simta_student_advisors'
     ];
     keysToClear.forEach(k => {
       try { localStorage.removeItem(k); } catch {}
     });
 
-    // Bersihkan judul_ta pada simta_student_advisors lokal (pertahankan alokasi dospem)
-    const saRaw = localStorage.getItem('simta_student_advisors');
-    if (saRaw) {
-      try {
-        const parsedSa = JSON.parse(saRaw);
-        if (Array.isArray(parsedSa)) {
-          localStorage.setItem(
-            'simta_student_advisors',
-            JSON.stringify(parsedSa.map(item => ({ ...item, judul_ta: '' })))
-          );
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key && (key.startsWith('simta_read_notif_ids_') || key.startsWith('simta_notif_read_'))) {
+          localStorage.removeItem(key);
         }
-      } catch {}
-    }
+      }
+    } catch {}
 
-    // Catatan: Jangan pernah mereset no_hp, avatar_url, atau is_profile_completed mahasiswa
-    // di simta_registered_users maupun simta_active_user agar data profil lokal tidak hilang
-    // dan dapat disinkronkan otomatis (Auto-Heal) ke Supabase admin_cms.
+    // Putus sesi mahasiswa lama di browser agar metadata akun percobaan tidak ikut tersinkron ulang ke server
+    try {
+      const activeRaw = localStorage.getItem('simta_active_user');
+      if (activeRaw) {
+        const parsedUser = JSON.parse(activeRaw);
+        if (String(parsedUser?.role || '').toLowerCase() === 'mahasiswa') {
+          localStorage.removeItem('simta_active_user');
+        }
+      }
+    } catch {}
 
     localStorage.setItem(FLAG, '1');
   } catch {}
@@ -917,17 +926,6 @@ export function AuthProvider({ children }) {
         kelas: 'Lektor Kepala',
         jabatan_fungsional: 'Lektor Kepala',
         prodi: 'D3 Manajemen Informatika'
-      },
-      {
-        id: 'user-mhs-aulia',
-        nama: 'AULIA AZZAHRA',
-        nim: '09010182428002',
-        email: '09010182428002@student.unsri.ac.id',
-        password: '09010182428002',
-        role: 'mahasiswa',
-        kelas: '2024',
-        no_hp: '088747905153',
-        is_profile_completed: true
       }
     ];
     try {
@@ -2295,16 +2293,16 @@ export function AuthProvider({ children }) {
   };
 
   // ── Admin SIMTA: Dokumen, CMS, Template ─────────────────────────────────
-  // State diinisialisasi dari localStorage/mock; Supabase di-fetch on mount (lihat useEffect)
+  // Default bersih 0 item; Supabase/Laravel di-fetch on mount (lihat useEffect)
   const [adminDocuments, setAdminDocuments] = useState(() => {
     try {
       const saved = localStorage.getItem('simta_admin_documents');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch { }
-    return MOCK_ADMIN_DOCUMENTS;
+    return [];
   });
 
   const addAdminDocument = async (data) => {
@@ -2353,7 +2351,7 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const [adminCmsContents, setAdminCmsContents] = useState(MOCK_ADMIN_CMS);
+  const [adminCmsContents, setAdminCmsContents] = useState([]);
 
   const addAdminCms = async (data) => {
     const item = {
@@ -2393,10 +2391,10 @@ export function AuthProvider({ children }) {
       const saved = localStorage.getItem('simta_admin_templates');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch { }
-    return MOCK_ADMIN_TEMPLATES;
+    return [];
   });
 
   const addAdminTemplate = async (data) => {
@@ -2449,10 +2447,10 @@ export function AuthProvider({ children }) {
       const saved = localStorage.getItem('simta_admin_sops');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch { }
-    return MOCK_ADMIN_SOPS;
+    return [];
   });
 
   useEffect(() => {
@@ -4045,16 +4043,20 @@ export function AuthProvider({ children }) {
                 });
               }
 
-              if (!schedRes.error && Array.isArray(schedRes.data) && schedRes.data.length > 0) {
+              if (!schedRes.error && Array.isArray(schedRes.data)) {
                 try {
                   const dismissedRow = schedRes.data.find(r => r && r.id === 'system_dismissed_auto_schedules' && r.isi);
                   if (dismissedRow?.isi) {
                     const parsedDismissed = typeof dismissedRow.isi === 'string' ? JSON.parse(dismissedRow.isi) : dismissedRow.isi;
                     applyRemoteDismissedAutoNims(parsedDismissed);
+                  } else {
+                    applyRemoteDismissedAutoNims([]);
                   }
 
                   const schedRow = schedRes.data.find(r => r && r.id === 'system_defense_schedules');
-                  const parsedSched = typeof schedRow?.isi === 'string' ? JSON.parse(schedRow.isi) : schedRow?.isi;
+                  const parsedSched = schedRow?.isi
+                    ? (typeof schedRow.isi === 'string' ? JSON.parse(schedRow.isi) : schedRow.isi)
+                    : [];
                   if (Array.isArray(parsedSched)) {
                     setDefenseSchedules(prev => {
                       const merged = mergeRemoteDefenseSchedules(prev, parsedSched).filter(s => {
@@ -4176,7 +4178,7 @@ export function AuthProvider({ children }) {
         () => supabase.from('bookings').select('*')
       )
         .then(({ data, error }) => {
-          if (!error && data && data.length > 0) {
+          if (!error && Array.isArray(data)) {
             setBookings(data);
           }
         });
@@ -4188,8 +4190,9 @@ export function AuthProvider({ children }) {
         () => supabase.from('admin_documents').select('*').order('tanggal_upload', { ascending: false })
       )
         .then(({ data, error }) => {
-          if (!error && data && data.length > 0) {
+          if (!error && Array.isArray(data)) {
             setAdminDocuments(data);
+            try { localStorage.setItem('simta_admin_documents', JSON.stringify(data)); } catch {}
           }
         });
     }
@@ -4608,26 +4611,28 @@ export function AuthProvider({ children }) {
               if (dismissedRow?.isi) {
                 const parsedDismissed = typeof dismissedRow.isi === 'string' ? JSON.parse(dismissedRow.isi) : dismissedRow.isi;
                 applyRemoteDismissedAutoNims(parsedDismissed);
+              } else {
+                applyRemoteDismissedAutoNims([]);
               }
 
               const schedRow = data.find(r => r && (r.id === 'system_defense_schedules' || (r.kategori === 'system_defense_schedules' && r.id !== 'system_dismissed_auto_schedules')) && r.isi);
-              if (schedRow && schedRow.isi) {
-                const parsedSched = typeof schedRow.isi === 'string' ? JSON.parse(schedRow.isi) : schedRow.isi;
-                if (Array.isArray(parsedSched)) {
-                  setDefenseSchedules(prev => {
-                    const merged = mergeRemoteDefenseSchedules(prev, parsedSched).filter(s => {
-                      const sId = String(s?.id || '');
-                      const sNim = String(s?.mhs_nim || '').trim();
-                      return !(sId.startsWith('sch-auto-') && sNim && dismissedAutoScheduleNimsRef.current?.has(sNim));
-                    });
-                    if (defenseScheduleFingerprint(prev) === defenseScheduleFingerprint(merged)) {
-                      return prev;
-                    }
-                    defenseSchedulesRef.current = merged;
-                    try { localStorage.setItem('simta_defense_schedules', JSON.stringify(merged)); } catch {}
-                    return merged;
+              const parsedSched = schedRow?.isi
+                ? (typeof schedRow.isi === 'string' ? JSON.parse(schedRow.isi) : schedRow.isi)
+                : [];
+              if (Array.isArray(parsedSched)) {
+                setDefenseSchedules(prev => {
+                  const merged = mergeRemoteDefenseSchedules(prev, parsedSched).filter(s => {
+                    const sId = String(s?.id || '');
+                    const sNim = String(s?.mhs_nim || '').trim();
+                    return !(sId.startsWith('sch-auto-') && sNim && dismissedAutoScheduleNimsRef.current?.has(sNim));
                   });
-                }
+                  if (defenseScheduleFingerprint(prev) === defenseScheduleFingerprint(merged)) {
+                    return prev;
+                  }
+                  defenseSchedulesRef.current = merged;
+                  try { localStorage.setItem('simta_defense_schedules', JSON.stringify(merged)); } catch {}
+                  return merged;
+                });
               }
             } catch {}
 
@@ -4661,9 +4666,9 @@ export function AuthProvider({ children }) {
               }
               return true;
             });
-            if (cmsItems.length > 0) {
-              setAdminCmsContents(cmsItems);
-            }
+            setAdminCmsContents(cmsItems);
+          } else if (!error && Array.isArray(data)) {
+            setAdminCmsContents([]);
           }
           setAdminCmsHydrated(true);
         })
@@ -4680,8 +4685,9 @@ export function AuthProvider({ children }) {
         () => supabase.from('admin_templates').select('*').order('updated_at', { ascending: false })
       )
         .then(({ data, error }) => {
-          if (!error && data && data.length > 0) {
+          if (!error && Array.isArray(data)) {
             setAdminTemplates(data);
+            try { localStorage.setItem('simta_admin_templates', JSON.stringify(data)); } catch {}
           }
         });
     }
@@ -4692,9 +4698,12 @@ export function AuthProvider({ children }) {
         () => supabase.from('thesis_repositories').select('*')
       )
         .then(({ data, error }) => {
-          if (!error && data && data.length > 0) {
-            setThesisArchives(data);
+          if (!error && Array.isArray(data)) {
+            if (data.length > 0) {
+              setThesisArchives(data);
+            }
             setThesisRepositories(data);
+            try { localStorage.setItem('simta_thesis_repositories', JSON.stringify(data)); } catch {}
           }
         });
     }
