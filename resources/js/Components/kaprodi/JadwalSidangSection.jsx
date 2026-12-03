@@ -1,10 +1,16 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Head } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getMinSessionsPerAdvisor, checkStudentDefenseEligibility } from '../../lib/consultationUtils.js';
 import { getStudentAngkatan } from '../../lib/academicUtils.js';
 import { getStudentCredential, getCachedStudentCredential, normalizeStudentAngkatan } from '../../services/studentCredentials.js';
 import { exportToExcel, parseExcelFile } from '../../lib/excelUtils.js';
+import {
+  buildFormalScheduleExportRows,
+  exportDefenseSchedulesToFormalExcel,
+  exportDefenseSchedulesToFormalPdf
+} from '../../lib/defenseScheduleExport.js';
+import unsriLogo from '../../assets/photo/unsri logo.png';
 import {
   DEFAULT_UNREGISTERED_THESIS_TITLE,
   formatDefenseScheduleDate,
@@ -86,6 +92,30 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
   const [importError, setImportError] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const importFileRef = useRef(null);
+
+  // Export Dropdown State
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!isExportMenuOpen) return;
+    const handleOutsideClick = (event) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target)) {
+        setIsExportMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsExportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isExportMenuOpen]);
 
   const isUnsriStudentEmail = (val) => /@student\.unsri\.ac\.id$/i.test(String(val || '').trim());
   const pickActiveEmail = (...candidates) => {
@@ -1060,6 +1090,52 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
     if (importFileRef.current) importFileRef.current.value = '';
   };
 
+  // --- Export Jadwal Sidang Formal (Excel & PDF siap share WA) ---
+  const getPreparedExportRows = () => {
+    if (!filteredSchedules || filteredSchedules.length === 0) {
+      showToast('Tidak ada data jadwal sidang yang sesuai filter untuk diekspor.', 'error');
+      return null;
+    }
+    return buildFormalScheduleExportRows(filteredSchedules, {
+      thesisTitles,
+      studentAdvisors,
+      resolveAngkatan: resolveAngkatanForSchedule,
+      resolveAdvisors: (nim) => resolveStudentAdvisors(nim)
+    });
+  };
+
+  const handleExportExcelFormal = () => {
+    setIsExportMenuOpen(false);
+    const rows = getPreparedExportRows();
+    if (!rows) return;
+
+    const fileName = exportDefenseSchedulesToFormalExcel(rows, {
+      stageFilter,
+      roomFilter,
+      currentUser
+    });
+    showToast(`Jadwal sidang formal (${rows.length} data) berhasil diunduh: ${fileName}`);
+  };
+
+  const handleExportPdfFormal = () => {
+    setIsExportMenuOpen(false);
+    const rows = getPreparedExportRows();
+    if (!rows) return;
+
+    const result = exportDefenseSchedulesToFormalPdf(rows, {
+      stageFilter,
+      roomFilter,
+      currentUser,
+      logoUrl: unsriLogo
+    });
+
+    if (result?.ok) {
+      showToast('Pratinjau dokumen PDF formal siap disimpan (Save as PDF) untuk dibagikan via WhatsApp.');
+    } else {
+      showToast('Browser memblokir jendela cetak PDF. Izinkan popup lalu coba lagi.', 'error');
+    }
+  };
+
   // Available room names (Sesuai 4 Ruang Sidang Resmi)
   const availableRooms = useMemo(() => {
     const list = rooms && rooms.length > 0 ? rooms.map(r => r.name) : [];
@@ -1990,7 +2066,7 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
           {/* Filter and Action Header */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
             <div className="flex items-center space-x-2 w-full sm:w-auto">
-              <div className="relative flex-1 sm:w-64">
+              <div className="relative flex-1 sm:w-56 xl:w-64">
                 <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                 <input
                   type="text"
@@ -2024,6 +2100,67 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
                   <option key={i} value={r}>{r}</option>
                 ))}
               </select>
+
+              <div className="relative" ref={exportMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                  aria-haspopup="menu"
+                  aria-expanded={isExportMenuOpen}
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold shadow-2xs transition-all flex items-center space-x-1.5 cursor-pointer"
+                  title="Ekspor jadwal sidang formal ke Excel atau PDF untuk dibagikan"
+                >
+                  <Download className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Export</span>
+                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isExportMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {isExportMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-slate-200 shadow-xl shadow-slate-900/10 py-1.5 z-40"
+                  >
+                    <div className="px-3.5 py-2 border-b border-slate-100">
+                      <p className="text-[11px] font-bold text-slate-800">Ekspor Jadwal Formal</p>
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        {filteredSchedules.length} jadwal sesuai filter &bull; Siap share via WhatsApp
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleExportExcelFormal}
+                      className="w-full px-3.5 py-2.5 text-left hover:bg-emerald-50/70 transition-colors flex items-start space-x-2.5 cursor-pointer"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/70 flex items-center justify-center shrink-0 mt-0.5">
+                        <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-800">Export Excel (.xlsx)</p>
+                        <p className="text-[10px] text-slate-500 leading-snug">
+                          Tabel formal lengkap dengan Kop UNSRI &amp; susunan penguji
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleExportPdfFormal}
+                      className="w-full px-3.5 py-2.5 text-left hover:bg-rose-50/70 transition-colors flex items-start space-x-2.5 cursor-pointer"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200/70 flex items-center justify-center shrink-0 mt-0.5">
+                        <FileText className="w-4 h-4 text-rose-600" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-800">Export PDF Formal</p>
+                        <p className="text-[10px] text-slate-500 leading-snug">
+                          Dokumen resmi A4 Landscape berkop UNSRI &amp; tanda tangan Kaprodi
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"
