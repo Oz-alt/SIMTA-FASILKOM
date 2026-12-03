@@ -5,10 +5,12 @@ import { getStudentSemester, AVAILABLE_SEMESTERS } from '../../lib/academicUtils
 import { checkClientMultiFieldSimilarity } from '../../lib/similarityEngine.js';
 import { getSimilarityThreshold, SIMILARITY_THRESHOLD_RULES } from '../../services/titleService.js';
 import { getCachedStudentCredential, normalizeStudentAngkatan } from '../../services/studentCredentials.js';
+import FilterDropdown from '../../Components/common/FilterDropdown.jsx';
 import {
   CheckCircle2,
   AlertTriangle,
   XCircle,
+  ShieldCheck,
   Eye,
   Search,
   GraduationCap,
@@ -126,7 +128,7 @@ export default function TinjauJudulPage() {
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [semesterFilter, setSemesterFilter] = useState('Semua Semester');
-  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'aman' | 'peringatan' | 'blokir'
+  const [filterMode, setFilterMode] = useState('ALL'); // 'ALL' | 'aman' | 'peringatan' | 'blokir'
 
   // Stats calculation (Total Tugas Akhir + 3 barrier threshold similarity)
   const stats = useMemo(() => {
@@ -171,7 +173,7 @@ export default function TinjauJudulPage() {
         : (Number(t?.skor_kemiripan_terakhir) || 0);
       const similarityStatus = getSimilarityThreshold(syncedScore).status;
 
-      const matchFilter = filterMode === 'all' ? true : similarityStatus === filterMode;
+      const matchFilter = filterMode === 'ALL' ? true : similarityStatus === filterMode;
 
       return matchSearch && matchSemester && matchFilter;
     });
@@ -205,9 +207,9 @@ export default function TinjauJudulPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
-          onClick={() => setFilterMode('all')}
+          onClick={() => setFilterMode('ALL')}
           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-            filterMode === 'all'
+            filterMode === 'ALL'
               ? 'bg-indigo-50/80 border-indigo-300 ring-2 ring-indigo-500/20 shadow-xs'
               : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
@@ -260,47 +262,35 @@ export default function TinjauJudulPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-end">
-          {/* Quick Similarity Barrier Filters */}
-          <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => setFilterMode('all')}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                filterMode === 'all' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Semua ({stats.total})
-            </button>
-            {SIMILARITY_THRESHOLD_RULES.map((rule) => {
-              const meta = SIMILARITY_BARRIER_META[rule.status];
-              return (
-                <button
-                  key={rule.status}
-                  type="button"
-                  onClick={() => setFilterMode(rule.status)}
-                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                    filterMode === rule.status ? meta.pillActiveClass : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {meta.shortLabel} ({stats[rule.status] ?? 0})
-                </button>
-              );
-            })}
-          </div>
+          {/* Similarity Barrier Dropdown Filter */}
+          <FilterDropdown
+            value={filterMode}
+            onChange={setFilterMode}
+            label="Similarity"
+            icon={ShieldCheck}
+            align="right"
+            options={[
+              { value: 'ALL', label: `Semua (${stats.total})` },
+              ...SIMILARITY_THRESHOLD_RULES.map((rule) => {
+                const meta = SIMILARITY_BARRIER_META[rule.status];
+                return {
+                  value: rule.status,
+                  label: `${meta.shortLabel} (${stats[rule.status] ?? 0})`,
+                  icon: meta.icon
+                };
+              })
+            ]}
+          />
 
           {/* Semester Filter */}
-          <div className="flex items-center space-x-1.5">
-            <GraduationCap className="w-4 h-4 text-indigo-600 shrink-0" />
-            <select
-              value={semesterFilter}
-              onChange={(e) => setSemesterFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white outline-none focus:border-indigo-600 cursor-pointer"
-            >
-              {AVAILABLE_SEMESTERS.map(sem => (
-                <option key={sem} value={sem}>{sem}</option>
-              ))}
-            </select>
-          </div>
+          <FilterDropdown
+            value={semesterFilter}
+            onChange={setSemesterFilter}
+            label="Semester"
+            icon={GraduationCap}
+            align="right"
+            options={AVAILABLE_SEMESTERS}
+          />
         </div>
       </div>
 

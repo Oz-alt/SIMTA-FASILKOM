@@ -1,0 +1,1 @@
+import m from"./MahasiswaBimbinganPage-CKz7-YYg.js";import"./vendor-core-RMwXe5Ji.js";import"./app-CCZtHrAh.js";import"./mock-data-B9ClaEWt.js";import"./vendor-ui-_eeAHz_m.js";import"./DosenHeaderBanner-oYDVexnU.js";export{m as default};
