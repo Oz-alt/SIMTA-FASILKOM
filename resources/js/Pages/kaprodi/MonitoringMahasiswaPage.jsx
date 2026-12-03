@@ -764,8 +764,8 @@ export default function MonitoringMahasiswaPage() {
               <th>Pembimbing 2</th>
               <th>Sesi P2</th>
               <th>Total Sesi</th>
-              <th>Progres (%)</th>
-              <th>Bimbingan Terakhir</th>
+              <th>Kemajuan (%)</th>
+              <th>Riwayat Bimbingan</th>
               <th>Peringatan</th>
             </tr>
           </thead>
@@ -858,7 +858,7 @@ export default function MonitoringMahasiswaPage() {
             Monitoring Mahasiswa
           </h1>
           <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed font-normal max-w-3xl">
-            Pantau progres bimbingan, keaktifan konsultasi, kesiapan sidang, dan deteksi dini mahasiswa Tugas Akhir yang memerlukan perhatian khusus.
+            Pantau kemajuan bimbingan, keaktifan konsultasi, kesiapan sidang, dan deteksi dini mahasiswa Tugas Akhir yang memerlukan perhatian khusus.
           </p>
 
           <div className="pt-1 flex flex-wrap items-center gap-2.5 text-xs font-medium text-blue-200">
@@ -980,7 +980,7 @@ export default function MonitoringMahasiswaPage() {
             {summaryMetrics.belum24x}
           </div>
           <p className="text-[11px] text-slate-400 mt-2 font-medium">
-            Progres bimbingan masih berjalan
+            Kemajuan bimbingan masih berjalan
           </p>
         </div>
 
@@ -1026,7 +1026,7 @@ export default function MonitoringMahasiswaPage() {
           <div className="space-y-1.5">
             <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
               <Filter className="w-3.5 h-3.5 text-blue-600" />
-              <span>Progres Bimbingan</span>
+              <span>Kemajuan Bimbingan</span>
             </label>
             <select
               value={selectedBimbinganFilter}
@@ -1036,7 +1036,7 @@ export default function MonitoringMahasiswaPage() {
               }}
               className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 bg-slate-50/50 hover:bg-white focus:bg-white text-slate-700 shadow-2xs hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer transition-all"
             >
-              <option value="all">Semua Progres Bimbingan</option>
+              <option value="all">Semua Kemajuan Bimbingan</option>
               <option value="siap_sidang">Siap sidang (≥ {targetMinTotal}x)</option>
               <option value="belum_bimbingan">Belum bimbingan (0x)</option>
               <option value="overdue_30">Tanpa bimbingan &gt; 30 hari</option>
@@ -1147,7 +1147,7 @@ export default function MonitoringMahasiswaPage() {
             {/* Chip Progres Bimbingan jika bukan all */}
             {selectedBimbinganFilter !== 'all' && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200/60 text-blue-700 font-semibold text-[11px]">
-                Progres: {
+                Kemajuan: {
                   selectedBimbinganFilter === 'siap_sidang' ? 'Siap sidang' :
                   selectedBimbinganFilter === 'belum_bimbingan' ? 'Belum bimbingan' :
                   selectedBimbinganFilter === 'overdue_30' ? '> 30 hari' : 'Belum 24x'
@@ -1158,7 +1158,7 @@ export default function MonitoringMahasiswaPage() {
             {/* Chip Sorting jika aktif */}
             {sortConfig.key && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200/60 text-amber-800 font-semibold text-[11px]">
-                Urut: {sortConfig.key === 'progres' ? 'Progres' : 'Terakhir'} ({sortConfig.direction === 'asc' ? 'Naik' : 'Turun'})
+                Urut: {sortConfig.key === 'progres' ? 'Kemajuan' : 'Riwayat'} ({sortConfig.direction === 'asc' ? 'Naik' : 'Turun'})
               </span>
             )}
 
@@ -1213,15 +1213,15 @@ export default function MonitoringMahasiswaPage() {
                 <th scope="col" className="px-3 py-3 w-[145px]">Pembimbing-1</th>
                 <th scope="col" className="px-3 py-3 w-[145px]">Pembimbing-2</th>
                 
-                {/* Sortable Progres Header */}
+                {/* Sortable Kemajuan Header */}
                 <th 
                   scope="col" 
                   onClick={() => handleToggleSort('progres')}
-                  className="px-2 py-3 w-[100px] cursor-pointer select-none hover:bg-slate-200/70 transition-colors"
-                  title="Klik untuk mengurutkan berdasarkan progres bimbingan"
+                  className="px-2 py-3 w-[110px] cursor-pointer select-none hover:bg-slate-200/70 transition-colors"
+                  title="Klik untuk mengurutkan berdasarkan kemajuan bimbingan"
                 >
                   <div className="flex items-center space-x-1">
-                    <span>Progres</span>
+                    <span>Kemajuan</span>
                     {sortConfig.key === 'progres' ? (
                       sortConfig.direction === 'asc' ? (
                         <ChevronUp className="w-3.5 h-3.5 text-blue-600 font-bold" />
@@ -1234,15 +1234,15 @@ export default function MonitoringMahasiswaPage() {
                   </div>
                 </th>
 
-                {/* Sortable Terakhir Header */}
+                {/* Sortable Riwayat Header */}
                 <th 
                   scope="col" 
                   onClick={() => handleToggleSort('terakhir')}
-                  className="px-2 py-3 w-[95px] cursor-pointer select-none hover:bg-slate-200/70 transition-colors"
-                  title="Klik untuk mengurutkan berdasarkan tanggal bimbingan terakhir"
+                  className="px-2 py-3 w-[100px] cursor-pointer select-none hover:bg-slate-200/70 transition-colors"
+                  title="Klik untuk mengurutkan berdasarkan riwayat bimbingan terakhir"
                 >
                   <div className="flex items-center space-x-1">
-                    <span>Terakhir</span>
+                    <span>Riwayat</span>
                     {sortConfig.key === 'terakhir' ? (
                       sortConfig.direction === 'asc' ? (
                         <ChevronUp className="w-3.5 h-3.5 text-blue-600 font-bold" />
@@ -1843,7 +1843,7 @@ export default function MonitoringMahasiswaPage() {
                 </div>
 
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
-                  <span className="text-[10px] text-slate-400 font-bold block uppercase">Progres</span>
+                  <span className="text-[10px] text-slate-400 font-bold block uppercase">Kemajuan</span>
                   <span className="text-base font-black text-blue-600 font-mono">
                     {selectedStudentDetail.progressPercent}%
                   </span>
