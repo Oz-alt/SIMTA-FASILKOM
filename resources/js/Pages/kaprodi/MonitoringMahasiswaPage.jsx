@@ -757,7 +757,7 @@ export default function MonitoringMahasiswaPage() {
               <th>Nama Mahasiswa</th>
               <th>NIM</th>
               <th>Angkatan</th>
-              <th>Status</th>
+              <th>Status Mahasiswa</th>
               <th>Judul Tugas Akhir</th>
               <th>Pembimbing 1</th>
               <th>Sesi P1</th>
@@ -766,7 +766,7 @@ export default function MonitoringMahasiswaPage() {
               <th>Total Sesi</th>
               <th>Kemajuan (%)</th>
               <th>Riwayat Bimbingan</th>
-              <th>Peringatan</th>
+              <th>Status Bimbingan</th>
             </tr>
           </thead>
           <tbody>
@@ -1255,7 +1255,7 @@ export default function MonitoringMahasiswaPage() {
                   </div>
                 </th>
 
-                <th scope="col" className="px-2 py-3 w-[110px] text-center">Peringatan</th>
+                <th scope="col" className="px-2 py-3 w-[110px] text-center">Status</th>
               </tr>
             </thead>
 
