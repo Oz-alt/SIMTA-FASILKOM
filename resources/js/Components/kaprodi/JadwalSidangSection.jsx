@@ -1108,16 +1108,6 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
     });
   }, [defenseSchedules, thesisTitles, studentAdvisors, searchTerm, stageFilter, statusFilter, roomFilter]);
 
-  // Statistics
-  const stats = useMemo(() => {
-    const list = defenseSchedules || [];
-    const total = list.length;
-    const diajukan = list.filter(s => s.status === 'diajukan').length;
-    const dijadwalkan = list.filter(s => s.status === 'dijadwalkan' || s.status === 'terjadwal').length;
-    const selesai = list.filter(s => s.status === 'selesai').length;
-    return { total, diajukan, dijadwalkan, selesai };
-  }, [defenseSchedules]);
-
   const activeDetailSchedule = useMemo(() => {
     if (!selectedSchedule) return null;
     return (defenseSchedules || []).find(s => String(s.id) === String(selectedSchedule.id)) || selectedSchedule;
@@ -1996,20 +1986,6 @@ export default function JadwalSidangSection({ showHeaderBanner = true, initialSc
               </div>
             </div>
           )}
-
-          {/* Metric Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Total Jadwal</span>
-                <div className="p-2 rounded-xl bg-slate-100 text-slate-600">
-                  <CalendarDays className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-extrabold text-slate-900">{stats.total}</div>
-              <p className="text-[10px] text-slate-500">Semua usulan &amp; jadwal sidang</p>
-            </div>
-          </div>
 
           {/* Filter and Action Header */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
