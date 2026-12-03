@@ -3,16 +3,62 @@ import { Head, Link } from '@inertiajs/react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getStudentSemester, AVAILABLE_SEMESTERS } from '../../lib/academicUtils.js';
 import { checkClientMultiFieldSimilarity } from '../../lib/similarityEngine.js';
+import { getSimilarityThreshold, SIMILARITY_THRESHOLD_RULES } from '../../services/titleService.js';
 import { getCachedStudentCredential, normalizeStudentAngkatan } from '../../services/studentCredentials.js';
 import {
   CheckCircle2,
+  AlertTriangle,
+  XCircle,
   Eye,
-  FileText,
   Search,
   GraduationCap,
-  BookOpen,
-  Users
+  BookOpen
 } from 'lucide-react';
+
+const SIMILARITY_BARRIER_META = {
+  aman: {
+    label: 'Similarity Aman (0–30%)',
+    shortLabel: 'Aman (0–30%)',
+    subtext: 'Skor kemiripan dalam batas aman',
+    icon: CheckCircle2,
+    activeCardClass: 'bg-emerald-50 border-emerald-300 ring-2 ring-emerald-500/20 shadow-xs',
+    inactiveCardClass: 'bg-white border-slate-200 hover:border-emerald-200',
+    titleColorClass: 'text-emerald-800',
+    countColorClass: 'text-emerald-700',
+    subtextColorClass: 'text-emerald-700/80',
+    iconColorClass: 'text-emerald-600',
+    pillActiveClass: 'bg-white text-emerald-800 shadow-xs',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+  },
+  peringatan: {
+    label: 'Similarity Waspada (31–50%)',
+    shortLabel: 'Waspada (31–50%)',
+    subtext: 'Kemiripan parsial, perlu catatan kebaruan',
+    icon: AlertTriangle,
+    activeCardClass: 'bg-amber-50 border-amber-300 ring-2 ring-amber-500/20 shadow-xs',
+    inactiveCardClass: 'bg-white border-slate-200 hover:border-amber-200',
+    titleColorClass: 'text-amber-800',
+    countColorClass: 'text-amber-700',
+    subtextColorClass: 'text-amber-700/80',
+    iconColorClass: 'text-amber-600',
+    pillActiveClass: 'bg-white text-amber-800 shadow-xs',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200'
+  },
+  blokir: {
+    label: 'Similarity Tinggi (> 50%)',
+    shortLabel: 'Tinggi (> 50%)',
+    subtext: 'Kemiripan tinggi, disarankan revisi topik',
+    icon: XCircle,
+    activeCardClass: 'bg-rose-50 border-rose-300 ring-2 ring-rose-500/20 shadow-xs',
+    inactiveCardClass: 'bg-white border-slate-200 hover:border-rose-200',
+    titleColorClass: 'text-rose-800',
+    countColorClass: 'text-rose-700',
+    subtextColorClass: 'text-rose-700/80',
+    iconColorClass: 'text-rose-600',
+    pillActiveClass: 'bg-white text-rose-800 shadow-xs',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200'
+  }
+};
 
 export default function TinjauJudulPage() {
   const {
@@ -80,33 +126,30 @@ export default function TinjauJudulPage() {
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [semesterFilter, setSemesterFilter] = useState('Semua Semester');
-  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'with_abstract' | 'with_advisors' | 'low_similarity'
+  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'aman' | 'peringatan' | 'blokir'
 
-  // Stats calculation (Read-only summary for Daftar Tugas Akhir)
+  // Stats calculation (Total Tugas Akhir + 3 barrier threshold similarity)
   const stats = useMemo(() => {
     const list = thesisTitles || [];
-    let withAbstract = 0;
-    let withAdvisors = 0;
-    let lowSimilarity = 0;
+    const counts = {
+      total: list.length,
+      aman: 0,
+      peringatan: 0,
+      blokir: 0
+    };
 
     for (const t of list) {
-      if (String(t?.deskripsi || t?.abstrak || '').trim()) {
-        withAbstract++;
-      }
-      const { pembimbing1Nama, pembimbing2Nama } = resolveAdvisorsForTitle(t);
-      if (pembimbing1Nama && pembimbing2Nama) {
-        withAdvisors++;
-      }
       const syncedScore = liveScoreById.has(t.id)
         ? liveScoreById.get(t.id)
         : (Number(t?.skor_kemiripan_terakhir) || 0);
-      if (syncedScore <= 30) {
-        lowSimilarity++;
+      const bucket = getSimilarityThreshold(syncedScore).status;
+      if (bucket in counts) {
+        counts[bucket]++;
       }
     }
 
-    return { total: list.length, withAbstract, withAdvisors, lowSimilarity };
-  }, [thesisTitles, liveScoreById, getStudentAdvisors]);
+    return counts;
+  }, [thesisTitles, liveScoreById]);
 
   // Filtered titles
   const filteredTitles = useMemo(() => {
@@ -123,20 +166,16 @@ export default function TinjauJudulPage() {
       const sem = getStudentSemester(t);
       const matchSemester = semesterFilter === 'Semua Semester' || sem === semesterFilter;
 
-      const { pembimbing1Nama, pembimbing2Nama } = resolveAdvisorsForTitle(t);
       const syncedScore = liveScoreById.has(t.id)
         ? liveScoreById.get(t.id)
         : (Number(t?.skor_kemiripan_terakhir) || 0);
+      const similarityStatus = getSimilarityThreshold(syncedScore).status;
 
-      const matchFilter =
-        filterMode === 'all' ? true :
-        filterMode === 'with_abstract' ? Boolean(desc) :
-        filterMode === 'with_advisors' ? Boolean(pembimbing1Nama && pembimbing2Nama) :
-        filterMode === 'low_similarity' ? syncedScore <= 30 : true;
+      const matchFilter = filterMode === 'all' ? true : similarityStatus === filterMode;
 
       return matchSearch && matchSemester && matchFilter;
     });
-  }, [thesisTitles, searchQuery, semesterFilter, filterMode, liveScoreById, getStudentAdvisors]);
+  }, [thesisTitles, searchQuery, semesterFilter, filterMode, liveScoreById]);
 
   return (
     <div className="space-y-6">
@@ -162,7 +201,7 @@ export default function TinjauJudulPage() {
         </div>
       </div>
 
-      {/* KPI Stats Cards (Read-only & topic focused) */}
+      {/* KPI Stats Cards (Total TA + 3 Similarity Barriers) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
@@ -181,56 +220,30 @@ export default function TinjauJudulPage() {
           <p className="text-[11px] text-slate-500 mt-0.5">Seluruh judul tugas akhir mahasiswa</p>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setFilterMode('with_abstract')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-            filterMode === 'with_abstract'
-              ? 'bg-sky-50 border-sky-300 ring-2 ring-sky-500/20 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-sky-200'
-          }`}
-        >
-          <div className="text-xs font-bold text-sky-800 uppercase flex items-center justify-between">
-            <span>Ringkasan Topik</span>
-            <FileText className="w-4 h-4 text-sky-600" />
-          </div>
-          <div className="text-2xl font-black text-sky-900 mt-1">{stats.withAbstract}</div>
-          <p className="text-[11px] text-sky-700/80 mt-0.5">Memiliki deskripsi / abstrak TA</p>
-        </button>
+        {SIMILARITY_THRESHOLD_RULES.map((rule) => {
+          const meta = SIMILARITY_BARRIER_META[rule.status];
+          const Icon = meta.icon;
+          const isActive = filterMode === rule.status;
+          const count = stats[rule.status] ?? 0;
 
-        <button
-          type="button"
-          onClick={() => setFilterMode('with_advisors')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-            filterMode === 'with_advisors'
-              ? 'bg-blue-50 border-blue-300 ring-2 ring-blue-500/20 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-blue-200'
-          }`}
-        >
-          <div className="text-xs font-bold text-blue-800 uppercase flex items-center justify-between">
-            <span>Pembimbing Lengkap</span>
-            <Users className="w-4 h-4 text-blue-600" />
-          </div>
-          <div className="text-2xl font-black text-blue-900 mt-1">{stats.withAdvisors}</div>
-          <p className="text-[11px] text-blue-700/80 mt-0.5">Sudah ditetapkan Pembimbing 1 &amp; 2</p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setFilterMode('low_similarity')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-            filterMode === 'low_similarity'
-              ? 'bg-emerald-50 border-emerald-300 ring-2 ring-emerald-500/20 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-emerald-200'
-          }`}
-        >
-          <div className="text-xs font-bold text-emerald-800 uppercase flex items-center justify-between">
-            <span>Similarity Aman (&le; 30%)</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          </div>
-          <div className="text-2xl font-black text-emerald-700 mt-1">{stats.lowSimilarity}</div>
-          <p className="text-[11px] text-emerald-700/80 mt-0.5">Skor kemiripan dalam batas aman</p>
-        </button>
+          return (
+            <button
+              key={rule.status}
+              type="button"
+              onClick={() => setFilterMode(rule.status)}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                isActive ? meta.activeCardClass : meta.inactiveCardClass
+              }`}
+            >
+              <div className={`text-xs font-bold uppercase flex items-center justify-between gap-2 ${meta.titleColorClass}`}>
+                <span>{meta.label}</span>
+                <Icon className={`w-4 h-4 shrink-0 ${meta.iconColorClass}`} />
+              </div>
+              <div className={`text-2xl font-black mt-1 ${meta.countColorClass}`}>{count}</div>
+              <p className={`text-[11px] mt-0.5 ${meta.subtextColorClass}`}>{meta.subtext}</p>
+            </button>
+          );
+        })}
       </div>
 
       {/* Filter and Search Bar */}
@@ -247,7 +260,7 @@ export default function TinjauJudulPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-end">
-          {/* Quick Topic Filters */}
+          {/* Quick Similarity Barrier Filters */}
           <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-bold">
             <button
               type="button"
@@ -258,33 +271,21 @@ export default function TinjauJudulPage() {
             >
               Semua ({stats.total})
             </button>
-            <button
-              type="button"
-              onClick={() => setFilterMode('with_abstract')}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                filterMode === 'with_abstract' ? 'bg-white text-sky-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Ada Ringkasan ({stats.withAbstract})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterMode('with_advisors')}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                filterMode === 'with_advisors' ? 'bg-white text-blue-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Pembimbing ({stats.withAdvisors})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterMode('low_similarity')}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                filterMode === 'low_similarity' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Aman ({stats.lowSimilarity})
-            </button>
+            {SIMILARITY_THRESHOLD_RULES.map((rule) => {
+              const meta = SIMILARITY_BARRIER_META[rule.status];
+              return (
+                <button
+                  key={rule.status}
+                  type="button"
+                  onClick={() => setFilterMode(rule.status)}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    filterMode === rule.status ? meta.pillActiveClass : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {meta.shortLabel} ({stats[rule.status] ?? 0})
+                </button>
+              );
+            })}
           </div>
 
           {/* Semester Filter */}
@@ -386,11 +387,7 @@ export default function TinjauJudulPage() {
                       {/* Similarity */}
                       <td className="py-3.5 px-3 text-center align-top whitespace-nowrap">
                         <span className={`inline-block font-mono font-bold px-2 py-0.5 rounded-full text-xs border ${
-                          syncedScore > 50
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : syncedScore > 30
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          (SIMILARITY_BARRIER_META[getSimilarityThreshold(syncedScore).status] || SIMILARITY_BARRIER_META.aman).badgeClass
                         }`}>
                           {syncedScore}%
                         </span>
