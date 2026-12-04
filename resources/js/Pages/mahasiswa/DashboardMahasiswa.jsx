@@ -7,6 +7,7 @@ import ThesisStepper from '../../Components/common/ThesisStepper.jsx';
 import BimbinganReminderBanner from '../../Components/common/BimbinganReminderBanner.jsx';
 import BimbinganTimeline from '../../Components/common/BimbinganTimeline.jsx';
 import JadwalSidangCard from '../../Components/mahasiswa/JadwalSidangCard.jsx';
+import EmailReminderBanner from '../../Components/mahasiswa/EmailReminderBanner.jsx';
 import { calculateBimbinganReminder } from '../../lib/bimbinganReminder.js';
 import { MOCK_ADVISORS } from '../../services/mockData.js';
 import { 
@@ -187,6 +188,9 @@ export default function DashboardMahasiswa() {
           </div>
         </div>
       )}
+
+      {/* Optional Email Reminder for Activated Mahasiswa Missing Personal Email */}
+      <EmailReminderBanner currentUser={currentUser} variant="desktop" />
 
       {/* Welcome Banner */}
       <div className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">

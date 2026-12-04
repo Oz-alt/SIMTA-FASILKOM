@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { getStudentCredential } from '../services/studentCredentials.js';
 import { isValidNonDummyPhone } from '../lib/whatsappHelper.js';
+import EmailReminderBanner from '../Components/mahasiswa/EmailReminderBanner.jsx';
 
 export default function ProfilePage() {
   const { currentUser, updateUserProfile, departments, advisors } = useAuth();
@@ -149,6 +150,12 @@ export default function ProfilePage() {
     }
   }, [isFirstLogin]);
 
+  useEffect(() => {
+    if (isMahasiswa && !isFirstLogin && typeof url === 'string' && url.includes('focus=email')) {
+      setIsEditing(true);
+    }
+  }, [isMahasiswa, isFirstLogin, url]);
+
   // Otomatis sinkronkan profil mahasiswa dari Supabase (no_hp, avatar_url, kelas, prodi) lintas perangkat
   useEffect(() => {
     let isMounted = true;
@@ -167,10 +174,12 @@ export default function ProfilePage() {
 
         const remoteEmail = cred.email && !isUnsriStudentEmail(cred.email) ? String(cred.email).trim() : '';
         const needsEmailUpdate = Boolean(remoteEmail && remoteEmail !== currentUser.email);
+        const canConfirmCompleted = Boolean(cred.hasPassword === true && cred.isProfileCompleted === true && !currentUser.is_profile_completed);
 
-        if (needsPhoneUpdate || needsAvatarUpdate || needsKelasUpdate || needsEmailUpdate) {
+        if (needsPhoneUpdate || needsAvatarUpdate || needsKelasUpdate || needsEmailUpdate || canConfirmCompleted) {
           updateUserProfile({
-            ...(needsPhoneUpdate ? { no_hp: phone, is_profile_completed: true } : {}),
+            ...(needsPhoneUpdate ? { no_hp: phone } : {}),
+            ...(canConfirmCompleted ? { is_profile_completed: true } : {}),
             ...(needsEmailUpdate ? { email: remoteEmail } : {}),
             ...(needsAvatarUpdate ? { avatar_url: avatar } : {}),
             ...(needsKelasUpdate ? { kelas: cred.kelas } : {}),
@@ -179,9 +188,11 @@ export default function ProfilePage() {
           });
           if (needsPhoneUpdate) {
             setNeedsPhoneResync(false);
-            if (!isFirstLogin) setIsEditing(false);
+            if (!isFirstLogin && cred.hasPassword === true && cred.isProfileCompleted === true) {
+              setIsEditing(false);
+            }
           }
-        } else if (!hasRemotePhone && !hasLocalPhone && (currentUser.is_profile_completed || cred.isProfileCompleted)) {
+        } else if (!hasRemotePhone && !hasLocalPhone && cred.hasPassword === true && (currentUser.is_profile_completed || cred.isProfileCompleted)) {
           // Akun yang sudah aktivasi sebelum fitur cloud sync admin_cms aktif dan belum memiliki no_hp di server
           setNeedsPhoneResync(true);
           setIsEditing(true);
@@ -740,6 +751,15 @@ export default function ProfilePage() {
         </div>
       )}
 
+      {/* Optional Email Reminder for Activated Mahasiswa Missing Personal Email */}
+      {isMahasiswa && !isPendingProfile && !isMandatoryPasswordChange && !isCompletedSuccess && !isEditing && (
+        <EmailReminderBanner
+          currentUser={currentUser}
+          variant="profile"
+          onStartEdit={handleStartEdit}
+        />
+      )}
+
       {/* First-Time Setup / Mandatory Password Change Banner */}
       {(isPendingProfile || (isMandatoryPasswordChange && !isCompletedSuccess)) && (
         <div className="p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 shadow-sm animate-in fade-in space-y-3">
@@ -750,16 +770,16 @@ export default function ProfilePage() {
             <div className="space-y-1.5 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-extrabold text-sm text-amber-950">
-                  {currentUser?.requires_password_change
+                  {!isPendingProfile && currentUser?.requires_password_change
                     ? 'Pembaruan Kata Sandi Wajib (Reset Password)'
                     : 'Pengaturan Profil & Keamanan Akun (Wajib Dilengkapi)'}
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900 uppercase tracking-wide border border-amber-300">
-                  {currentUser?.requires_password_change ? 'Wajib Ganti Password' : 'Aktivasi Pertama Kali'}
+                  {!isPendingProfile && currentUser?.requires_password_change ? 'Wajib Ganti Password' : 'Aktivasi Pertama Kali'}
                 </span>
               </div>
               <p className="text-xs text-amber-900/90 leading-relaxed">
-                {currentUser?.requires_password_change ? (
+                {!isPendingProfile && currentUser?.requires_password_change ? (
                   <>
                     Halo <strong>{currentUser?.nama}</strong>, Anda saat ini menggunakan kata sandi sementara default ({isMahasiswa ? 'NIM' : 'NIP'}). Demi keamanan akun, Anda <strong>wajib membuat kata sandi baru</strong> sebelum dapat mengakses menu atau fitur SIMONITA lainnya.
                   </>

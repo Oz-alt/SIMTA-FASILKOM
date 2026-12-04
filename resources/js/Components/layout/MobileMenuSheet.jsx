@@ -32,7 +32,7 @@ export default function MobileMenuSheet({ isOpen, onClose }) {
   }
 
   const menuGroups = getRoleMenuGroups(currentUser.role);
-  const isProfileLocked = currentUser.role === 'mahasiswa' && !currentUser.is_profile_completed;
+  const isProfileLocked = currentUser.role === 'mahasiswa' && (!currentUser.is_profile_completed || Boolean(currentUser.requires_password_change));
   const displayName = currentUser.nama || currentUser.name || 'Pengguna';
   const initials = String(displayName)
     .split(' ')

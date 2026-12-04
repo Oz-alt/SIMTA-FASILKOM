@@ -124,11 +124,9 @@ const scanLocalStudentFallback = (nim) => {
         kelas: null,
         prodi: null,
         avatar_url: null,
-        isProfileCompleted: false,
-        hasPassword: false,
     };
     try {
-        // 1. Cek simta_active_user
+        // Hanya baca cache sesi aktif pengguna sendiri (jangan pernah tarik data dari simta_registered_users / student_advisors lintas akun)
         const rawActive = localStorage.getItem('simta_active_user');
         if (rawActive) {
             const active = JSON.parse(rawActive);
@@ -141,49 +139,6 @@ const scanLocalStudentFallback = (nim) => {
                 if (k) result.kelas = k;
                 if (active.nama) result.nama = active.nama;
                 if (active.prodi) result.prodi = active.prodi;
-                if (active.is_profile_completed) result.isProfileCompleted = true;
-            }
-        }
-    } catch {}
-    try {
-        // 2. Cek simta_registered_users
-        const rawReg = localStorage.getItem('simta_registered_users');
-        if (rawReg) {
-            const list = JSON.parse(rawReg);
-            if (Array.isArray(list)) {
-                list.forEach((u) => {
-                    if (!u || normalizeNim(u.nim || u.nip) !== key) return;
-                    if (!result.email && u.email && String(u.email).includes('@')) result.email = String(u.email).trim();
-                    if (!result.noHp && isValidStudentPhone(u.no_hp || u.noHp)) result.noHp = String(u.no_hp || u.noHp).trim();
-                    const av = sanitizeStudentAvatarUrl(u.avatar_url || u.avatarUrl);
-                    if (!result.avatar_url && av) result.avatar_url = av;
-                    const k = normalizeStudentAngkatan(u.kelas);
-                    if (!result.kelas && k) result.kelas = k;
-                    if (!result.nama && u.nama) result.nama = u.nama;
-                    if (!result.prodi && u.prodi) result.prodi = u.prodi;
-                    if (u.is_profile_completed) result.isProfileCompleted = true;
-                    if (u.password_hash && String(u.password_hash).trim().toLowerCase() !== key.toLowerCase()) {
-                        result.hasPassword = true;
-                    }
-                });
-            }
-        }
-    } catch {}
-    try {
-        // 3. Cek simta_student_advisors
-        const rawAdv = localStorage.getItem('simta_student_advisors');
-        if (rawAdv) {
-            const advList = JSON.parse(rawAdv);
-            if (Array.isArray(advList)) {
-                const foundAdv = advList.find((a) => a && normalizeNim(a.student_nim) === key);
-                if (foundAdv) {
-                    if (!result.noHp && isValidStudentPhone(foundAdv.no_hp || foundAdv.noHp)) {
-                        result.noHp = String(foundAdv.no_hp || foundAdv.noHp).trim();
-                    }
-                    const k = normalizeStudentAngkatan(foundAdv.kelas);
-                    if (!result.kelas && k) result.kelas = k;
-                    if (!result.nama && foundAdv.student_nama) result.nama = foundAdv.student_nama;
-                }
             }
         }
     } catch {}
@@ -204,9 +159,15 @@ const persistLocalCred = (nim, status) => {
             const cleanAvatar = incomingAvatar !== undefined
                 ? (sanitizeStudentAvatarUrl(incomingAvatar) || null)
                 : (sanitizeStudentAvatarUrl(prev.avatar_url || prev.avatarUrl) || null);
+            const resolvedHasPassword = status.hasPassword !== undefined
+                ? Boolean(status.hasPassword)
+                : Boolean(prev.hasPassword);
             const isCompleted = status.isProfileCompleted !== undefined
-                ? Boolean(status.isProfileCompleted)
-                : Boolean(prev.isProfileCompleted || cleanPhone);
+                ? Boolean(status.isProfileCompleted && resolvedHasPassword)
+                : Boolean(resolvedHasPassword && prev.isProfileCompleted);
+            const resolvedFromRpc = status.fromRpc !== undefined
+                ? Boolean(status.fromRpc)
+                : Boolean(prev.fromRpc);
             const resolvedAccountStatus = normalizeStudentAccountStatus(status.accountStatus ?? status.status)
                 || normalizeStudentAccountStatus(prev.accountStatus ?? prev.status)
                 || null;
@@ -217,8 +178,9 @@ const persistLocalCred = (nim, status) => {
                     : Boolean(prev.statusManual ?? prev.status_manual));
             map[nim] = {
                 exists: Boolean(status.exists !== undefined ? status.exists : prev.exists),
-                hasPassword: Boolean(status.hasPassword !== undefined ? status.hasPassword : prev.hasPassword),
+                hasPassword: resolvedHasPassword,
                 isProfileCompleted: isCompleted,
+                fromRpc: resolvedFromRpc,
                 status: resolvedAccountStatus,
                 accountStatus: resolvedAccountStatus,
                 statusManual: resolvedStatusManual,
@@ -269,15 +231,17 @@ export const hydrateStudentProfileMeta = (rows = []) => {
                 : (parsed?.status_manual !== undefined
                     ? Boolean(parsed.status_manual)
                     : Boolean(prev.statusManual ?? prev.status_manual ?? parsedAccountStatus));
-            const resolvedHasPassword = prev.hasPassword !== undefined
+            const resolvedHasPassword = prev.fromRpc
                 ? Boolean(prev.hasPassword)
-                : (parsed?.hasPassword !== undefined
-                    ? Boolean(parsed.hasPassword)
-                    : Boolean(parsed?.isProfileCompleted === true || parsed?.noHp || parsed?.no_hp));
+                : Boolean(prev.hasPassword === true || parsed?.hasPassword === true);
+            const resolvedCompleted = Boolean(
+                resolvedHasPassword && (parsed?.isProfileCompleted === true || prev.isProfileCompleted === true)
+            );
             const merged = {
                 exists: true,
                 hasPassword: resolvedHasPassword,
-                isProfileCompleted: parsed?.isProfileCompleted !== undefined ? Boolean(parsed.isProfileCompleted) : Boolean(prev.isProfileCompleted ?? true),
+                isProfileCompleted: resolvedCompleted,
+                fromRpc: Boolean(prev.fromRpc),
                 status: resolvedAccountStatus,
                 accountStatus: resolvedAccountStatus,
                 statusManual: resolvedStatusManual,
@@ -329,18 +293,21 @@ export const getCachedStudentCredential = (nim) => {
         } catch { }
         const localFallback = scanLocalStudentFallback(key);
         const entryStatus = normalizeStudentAccountStatus(credEntry?.accountStatus ?? credEntry?.status);
-        if (credEntry || localFallback.noHp || localFallback.avatar_url || localFallback.isProfileCompleted || entryStatus) {
+        if (credEntry || localFallback.noHp || localFallback.avatar_url || entryStatus) {
             const base = credEntry || {};
             const resolvedPhone = (isValidStudentPhone(base.noHp || base.no_hp) ? (base.noHp || base.no_hp) : null) || localFallback.noHp || null;
             const resolvedAvatar = (base.avatar_url !== undefined ? base.avatar_url : base.avatarUrl) || localFallback.avatar_url || null;
+            const resolvedHasPassword = Boolean(base.hasPassword);
+            const resolvedCompleted = Boolean(resolvedHasPassword && base.isProfileCompleted);
             const resolvedStatusManual = base.statusManual !== undefined
                 ? Boolean(base.statusManual)
                 : (base.status_manual !== undefined ? Boolean(base.status_manual) : Boolean(entryStatus));
             return {
                 ...base,
-                exists: Boolean(base.exists || resolvedPhone || localFallback.isProfileCompleted || entryStatus),
-                hasPassword: Boolean(base.hasPassword || localFallback.hasPassword),
-                isProfileCompleted: Boolean(base.isProfileCompleted || localFallback.isProfileCompleted || resolvedPhone),
+                exists: Boolean(base.exists || entryStatus),
+                hasPassword: resolvedHasPassword,
+                isProfileCompleted: resolvedCompleted,
+                fromRpc: Boolean(base.fromRpc),
                 status: entryStatus || null,
                 accountStatus: entryStatus || null,
                 statusManual: resolvedStatusManual,
@@ -405,10 +372,14 @@ export const getStudentCredential = async (nim, options = {}) => {
     const requestPromise = (async () => {
         try {
             let row = null;
+            let rpcResponded = false;
             try {
                 const { data, error } = await supabase.rpc('get_student_credential', { p_nim: key });
-                if (!error && data) {
-                    row = Array.isArray(data) ? data[0] : data;
+                if (!error) {
+                    rpcResponded = true;
+                    if (data) {
+                        row = Array.isArray(data) ? data[0] : data;
+                    }
                 }
             } catch (rpcErr) {
                 console.warn('RPC get_student_credential warning:', rpcErr);
@@ -500,53 +471,19 @@ export const getStudentCredential = async (nim, options = {}) => {
                     ? Boolean(remoteMeta.status_manual)
                     : Boolean(prev.statusManual ?? prev.status_manual ?? remoteAccountStatus));
 
-            // Indikasi profil telah selesai/lengkap:
-            // - row.is_profile_completed dari student_credentials
-            // - remoteMeta.isProfileCompleted dari admin_cms
-            // - Ada nomor HP valid yang tersimpan di server / lokal
-            // - prev.isProfileCompleted / localFallback.isProfileCompleted sebelumnya
-            const hasPhone = Boolean(resolvedNoHp);
-            const isCompleted = Boolean(
-                row?.is_profile_completed === true ||
-                remoteMeta?.isProfileCompleted === true ||
-                hasPhone ||
-                prev.isProfileCompleted === true ||
-                localFallback.isProfileCompleted === true
-            );
+            // Sumber kebenaran status aktivasi profil wajib berasal dari server (`has_password` di `student_credentials`),
+            // bukan sekadar keberadaan nomor HP atau cache lokal.
+            const resolvedHasPassword = rpcResponded
+                ? Boolean(row?.has_password === true)
+                : Boolean(remoteMeta?.hasPassword === true || prev.hasPassword === true);
 
-            // Auto-Heal ke admin_cms jika browser ini punya no_hp atau avatar_url yang belum ada di remoteMeta
-            const remoteHasPhone = isValidStudentPhone(remoteMeta?.noHp || remoteMeta?.no_hp);
-            const remoteHasAvatar = Boolean(remoteAvatar);
-            const needsAdminCmsHeal = (resolvedNoHp && !remoteHasPhone) || (resolvedAvatar && !remoteHasAvatar);
-            if (needsAdminCmsHeal) {
-                (async () => {
-                    try {
-                        await supabase.from('admin_cms').upsert([{
-                            id: `${PROFILE_META_PREFIX}${key}`,
-                            judul: key,
-                            kategori: PROFILE_META_CATEGORY,
-                            isi: JSON.stringify({
-                                ...(remoteMeta || {}),
-                                nim: key,
-                                nama: resolvedNama,
-                                email: resolvedEmail,
-                                noHp: resolvedNoHp,
-                                no_hp: resolvedNoHp,
-                                kelas: resolvedKelas || '2024',
-                                prodi: resolvedProdi || 'D3 Manajemen Informatika',
-                                avatar_url: resolvedAvatar || '',
-                                avatarUrl: resolvedAvatar || '',
-                                isProfileCompleted: isCompleted,
-                                ...(resolvedAccountStatus ? { status: resolvedAccountStatus, accountStatus: resolvedAccountStatus, statusManual: resolvedStatusManual } : {}),
-                                updated_at: new Date().toISOString(),
-                            }),
-                            status: resolvedAccountStatus || 'aktif',
-                            penulis: 'Student Profile Auto-Heal',
-                            updated_at: new Date().toISOString(),
-                        }], { onConflict: 'id' });
-                    } catch {}
-                })();
-            }
+            const isCompleted = Boolean(
+                resolvedHasPassword && (
+                    row?.is_profile_completed === true ||
+                    remoteMeta?.isProfileCompleted === true ||
+                    (!rpcResponded && prev.isProfileCompleted === true)
+                )
+            );
 
             const existsOnServer = Boolean(row || remoteMeta || profPhone || ttNama || resolvedAccountStatus);
 
@@ -555,6 +492,7 @@ export const getStudentCredential = async (nim, options = {}) => {
                     exists: false,
                     hasPassword: false,
                     isProfileCompleted: false,
+                    fromRpc: rpcResponded,
                     status: null,
                     accountStatus: null,
                     statusManual: false,
@@ -576,8 +514,9 @@ export const getStudentCredential = async (nim, options = {}) => {
 
             const status = {
                 exists: true,
-                hasPassword: row?.has_password === true || Boolean(prev.hasPassword),
+                hasPassword: resolvedHasPassword,
                 isProfileCompleted: isCompleted,
+                fromRpc: rpcResponded,
                 status: resolvedAccountStatus,
                 accountStatus: resolvedAccountStatus,
                 statusManual: resolvedStatusManual,
@@ -639,16 +578,6 @@ export const saveStudentCredential = async ({ nim, password, isProfileCompleted,
     }
 
     try {
-        let error = null;
-        if (plainPassword || typeof isProfileCompleted === 'boolean') {
-            const rpcRes = await supabase.rpc('save_student_credential', {
-                p_nim: key,
-                p_password: plainPassword,
-                p_is_profile_completed: typeof isProfileCompleted === 'boolean' ? isProfileCompleted : null,
-            });
-            error = rpcRes.error;
-        }
-
         // Ambil metadata yang sudah ada di admin_cms terlebih dahulu agar update parsial
         // (misal ganti foto, ganti password, atau ubah status dari perangkat lain) TIDAK PERNAH menghapus field yang sudah ada
         let existingRemote = {};
@@ -663,17 +592,42 @@ export const saveStudentCredential = async ({ nim, password, isProfileCompleted,
             }
         } catch {}
 
-        // Simpan selalu metadata profil (nama, noHp, kelas/angkatan, prodi, avatar_url, status) ke Supabase admin_cms
-        // agar lintas perangkat/browser selalu sinkron tanpa bergantung pada status RPC
         const prev = cache.get(key) || getCachedStudentCredential(key) || { hasPassword: false, isProfileCompleted: false };
+        let existingHasPassword = Boolean(plainPassword || prev.hasPassword || existingRemote?.hasPassword);
+        if (!plainPassword && !existingHasPassword) {
+            try {
+                const { data: rpcCheckData } = await supabase.rpc('get_student_credential', { p_nim: key });
+                const rpcCheckRow = Array.isArray(rpcCheckData) ? rpcCheckData[0] : rpcCheckData;
+                if (rpcCheckRow?.has_password === true) {
+                    existingHasPassword = true;
+                }
+            } catch {}
+        }
+
+        const safeCompletedArg = typeof isProfileCompleted === 'boolean'
+            ? (isProfileCompleted && existingHasPassword)
+            : null;
+
+        let error = null;
+        if (plainPassword || safeCompletedArg !== null) {
+            const rpcRes = await supabase.rpc('save_student_credential', {
+                p_nim: key,
+                p_password: plainPassword,
+                p_is_profile_completed: safeCompletedArg,
+            });
+            error = rpcRes.error;
+        }
+
+        // Simpan metadata profil ke Supabase admin_cms; jangan pernah menandai selesai bila belum memiliki kata sandi kustom
         const normalizedKelas = normalizeStudentAngkatan(cleanKelas || existingRemote?.kelas || prev.kelas) || null;
         const mergedNoHp = cleanNoHp || existingRemote?.noHp || existingRemote?.no_hp || prev.noHp || prev.no_hp || null;
         const mergedAvatar = hasAvatarUpdate
             ? (cleanAvatar || '')
             : (sanitizeStudentAvatarUrl(existingRemote?.avatar_url ?? existingRemote?.avatarUrl ?? prev.avatar_url ?? prev.avatarUrl) || null);
+        const mergedHasPassword = Boolean(existingHasPassword || plainPassword);
         const mergedCompleted = typeof isProfileCompleted === 'boolean'
-            ? isProfileCompleted
-            : Boolean(existingRemote?.isProfileCompleted || prev.isProfileCompleted || mergedNoHp);
+            ? Boolean(isProfileCompleted && mergedHasPassword)
+            : Boolean(mergedHasPassword && (existingRemote?.isProfileCompleted || prev.isProfileCompleted));
         const mergedAccountStatus = cleanAccountStatus
             || normalizeStudentAccountStatus(existingRemote?.accountStatus ?? existingRemote?.status)
             || normalizeStudentAccountStatus(prev.accountStatus ?? prev.status)
@@ -687,12 +641,12 @@ export const saveStudentCredential = async ({ nim, password, isProfileCompleted,
                     : (existingRemote?.status_manual !== undefined
                         ? Boolean(existingRemote.status_manual)
                         : Boolean(prev.statusManual ?? prev.status_manual ?? mergedAccountStatus))));
-        const mergedHasPassword = Boolean(prev.hasPassword || plainPassword || existingRemote?.hasPassword);
 
         const nextStatus = {
             exists: true,
             hasPassword: mergedHasPassword,
             isProfileCompleted: mergedCompleted,
+            fromRpc: true,
             status: mergedAccountStatus,
             accountStatus: mergedAccountStatus,
             statusManual: mergedStatusManual,

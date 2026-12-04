@@ -15,6 +15,7 @@ import { normalizeWhatsAppNumber } from '../../lib/whatsappHelper.js';
 import ThesisStepper from '../common/ThesisStepper.jsx';
 import BimbinganTimeline from '../common/BimbinganTimeline.jsx';
 import JadwalSidangCard from '../mahasiswa/JadwalSidangCard.jsx';
+import EmailReminderBanner from '../mahasiswa/EmailReminderBanner.jsx';
 
 export default function MobileDashboardMahasiswa() {
   const {
@@ -29,7 +30,7 @@ export default function MobileDashboardMahasiswa() {
   } = useAuth();
 
   const nim = String(currentUser?.nim || '').trim();
-  const isProfileLocked = currentUser?.role === 'mahasiswa' && !currentUser?.is_profile_completed;
+  const isProfileLocked = currentUser?.role === 'mahasiswa' && (!currentUser?.is_profile_completed || Boolean(currentUser?.requires_password_change));
 
   const myTitle = useMemo(
     () => (thesisTitles || []).find((t) => String(t.mhs_nim || '').trim() === nim) || null,
@@ -190,6 +191,9 @@ export default function MobileDashboardMahasiswa() {
           <ChevronRight className="w-4 h-4 text-amber-600 shrink-0" />
         </Link>
       )}
+
+      {/* Optional Email Reminder for Activated Mahasiswa Missing Personal Email */}
+      <EmailReminderBanner currentUser={currentUser} variant="mobile" />
 
       {/* Dosen Pembimbing Contact Cards */}
       {(dospem1 || dospem2) && (

@@ -314,6 +314,103 @@ class RoleAccessControlTest extends TestCase
     }
 
     /**
+     * Ensure unactivated students with backfilled metadata cannot skip activation while activated students stay untouched.
+     */
+    public function test_unactivated_student_with_backfilled_profile_meta_must_complete_activation_while_activated_student_stays_active(): void
+    {
+        $unactivatedNim = '09010282428042';
+        $activatedNim = '09010282428031';
+
+        DB::table('student_advisors')->insert([
+            [
+                'student_nim' => $unactivatedNim,
+                'id' => 'sa-'.$unactivatedNim,
+                'student_nama' => 'INTAN NURAINI',
+                'kelas' => '2024',
+                'prodi' => 'D3 Manajemen Informatika',
+            ],
+            [
+                'student_nim' => $activatedNim,
+                'id' => 'sa-'.$activatedNim,
+                'student_nama' => 'MUHAMMAD RIZKY ELPARIZA',
+                'kelas' => '2024',
+                'prodi' => 'D3 Manajemen Informatika',
+            ],
+        ]);
+
+        DB::table('profiles')->insert([
+            'id' => 'user-mhs-'.$unactivatedNim,
+            'nim' => $unactivatedNim,
+            'nip' => $unactivatedNim,
+            'nama' => 'INTAN NURAINI',
+            'email' => $unactivatedNim.'@student.unsri.ac.id',
+            'no_hp' => '081234567891',
+            'role' => 'mahasiswa',
+            'is_profile_completed' => true,
+            'requires_password_change' => false,
+        ]);
+
+        DB::table('admin_cms')->insert([
+            [
+                'id' => 'student-profile-'.$unactivatedNim,
+                'judul' => $unactivatedNim,
+                'kategori' => 'student_profile_meta',
+                'isi' => json_encode([
+                    'nim' => $unactivatedNim,
+                    'noHp' => '081234567891',
+                    'isProfileCompleted' => true,
+                ]),
+                'status' => 'aktif',
+                'penulis' => 'Student Profile Auto-Backfill',
+                'updated_at' => now(),
+            ],
+            [
+                'id' => 'student-profile-'.$activatedNim,
+                'judul' => $activatedNim,
+                'kategori' => 'student_profile_meta',
+                'isi' => json_encode([
+                    'nim' => $activatedNim,
+                    'email' => 'rizky.elpariza@gmail.com',
+                    'noHp' => '081278901234',
+                    'isProfileCompleted' => true,
+                ]),
+                'status' => 'aktif',
+                'penulis' => 'Student Profile Sync',
+                'updated_at' => now(),
+            ],
+        ]);
+
+        DB::table('student_credentials')->insert([
+            'nim' => $activatedNim,
+            'password_hash' => Hash::make('CustomMhs#2026'),
+            'has_password' => true,
+            'is_profile_completed' => true,
+            'nama' => 'MUHAMMAD RIZKY ELPARIZA',
+        ]);
+
+        $this->postJson('/simta-session/login', [
+            'identifier' => $unactivatedNim,
+            'password' => $unactivatedNim,
+        ])->assertOk()
+            ->assertJsonPath('authenticated', true)
+            ->assertJsonPath('user.is_profile_completed', false)
+            ->assertJsonPath('user.requires_password_change', true)
+            ->assertJsonPath('redirect_path', '/profile?first_login=true');
+
+        $this->postJson('/simta-session/logout')->assertOk();
+
+        $this->postJson('/simta-session/login', [
+            'identifier' => $activatedNim,
+            'password' => 'CustomMhs#2026',
+        ])->assertOk()
+            ->assertJsonPath('authenticated', true)
+            ->assertJsonPath('user.is_profile_completed', true)
+            ->assertJsonPath('user.requires_password_change', false)
+            ->assertJsonPath('user.email', 'rizky.elpariza@gmail.com')
+            ->assertJsonPath('redirect_path', '/dashboard');
+    }
+
+    /**
      * Seed a sample Mahasiswa record into student_advisors and optional custom password in student_credentials.
      */
     private function seedMahasiswaFixture(?string $customPassword = null): void

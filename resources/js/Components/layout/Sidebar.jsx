@@ -74,7 +74,7 @@ export default function Sidebar() {
   const getMenuGroups = () => {
     switch (currentUser?.role) {
       case 'mahasiswa': {
-        const isMhsPending = !currentUser?.is_profile_completed;
+        const isMhsPending = !currentUser?.is_profile_completed || Boolean(currentUser?.requires_password_change);
         return {
           dashboard: { 
             to: isMhsPending ? '/profile?first_login=true' : '/dashboard', 
@@ -303,7 +303,7 @@ export default function Sidebar() {
         {/* Primary/Flat Navigation Items */}
         <div className="space-y-1">
           {/* Activation Required Notice for Mahasiswa with default/uncompleted profile */}
-          {currentUser?.role === 'mahasiswa' && !currentUser?.is_profile_completed && (
+          {currentUser?.role === 'mahasiswa' && (!currentUser?.is_profile_completed || currentUser?.requires_password_change) && (
             <div className="p-3 mb-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 shadow-2xs space-y-1.5 animate-in fade-in">
               <div className="flex items-center space-x-1.5 font-bold text-amber-900 text-xs">
                 <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />

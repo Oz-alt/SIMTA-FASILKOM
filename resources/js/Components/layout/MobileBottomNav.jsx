@@ -13,7 +13,7 @@ export default function MobileBottomNav({ isMenuOpen, onOpenMenu }) {
   }
 
   const tabs = getMobileBottomTabs(currentUser.role);
-  const isProfileLocked = currentUser.role === 'mahasiswa' && !currentUser.is_profile_completed;
+  const isProfileLocked = currentUser.role === 'mahasiswa' && (!currentUser.is_profile_completed || Boolean(currentUser.requires_password_change));
   const isAnyBottomTabActive = tabs.some((tab) => isNavPathActive(url, tab.to, tab.extraMatches));
 
   return (

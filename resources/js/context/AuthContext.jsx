@@ -29,60 +29,74 @@ import { preProcessTitle } from '../services/titleService.js';
 
 const AuthContext = createContext();
 
-// ── Migrasi sekali jalan: bersihkan seluruh data pengujian untuk peluncuran bersih ──
+// ── Migrasi sekali jalan: bersihkan seluruh data pengujian & cache demo mahasiswa lama ──
 const runCleanDeploymentMigration = () => {
-  const FLAG = 'simta_clean_deploy_reset_v2';
+  const FLAG_V2 = 'simta_clean_deploy_reset_v2';
+  const FLAG_V3 = 'simta_clean_deploy_reset_v3';
   try {
-    if (typeof window === 'undefined' || localStorage.getItem(FLAG)) return;
+    if (typeof window === 'undefined' || localStorage.getItem(FLAG_V3)) return;
 
-    const keysToClear = [
-      'simta_thesis_titles',
-      'simta_consultations',
-      'simta_notifications',
-      'simta_read_notification_ids',
-      'simta_defense_schedules',
-      'simta_dismissed_auto_schedules',
-      'simta_bimbingan_reminders',
-      'simta_submission_broadcast_logs',
-      'simta_thesis_repositories',
-      'simta_bookings',
-      'simta_password_reset_requests',
-      'simta_password_reset_logs',
-      'simta_system_activities',
-      'simta_admin_templates',
-      'simta_admin_documents',
-      'simta_admin_sops',
-      'simta_admin_cms',
-      'simta_student_credentials_v1',
-      'simta_registered_users',
-      'simta_advisors',
-      'simta_student_advisors'
-    ];
+    const isFreshFromPreLaunch = !localStorage.getItem(FLAG_V2);
+    const keysToClear = isFreshFromPreLaunch
+      ? [
+          'simta_thesis_titles',
+          'simta_consultations',
+          'simta_notifications',
+          'simta_read_notification_ids',
+          'simta_defense_schedules',
+          'simta_dismissed_auto_schedules',
+          'simta_bimbingan_reminders',
+          'simta_submission_broadcast_logs',
+          'simta_thesis_repositories',
+          'simta_bookings',
+          'simta_password_reset_requests',
+          'simta_password_reset_logs',
+          'simta_system_activities',
+          'simta_admin_templates',
+          'simta_admin_documents',
+          'simta_admin_sops',
+          'simta_admin_cms',
+          'simta_student_credentials_v1',
+          'simta_registered_users',
+          'simta_advisors',
+          'simta_student_advisors'
+        ]
+      : [
+          'simta_admin_cms',
+          'simta_student_credentials_v1',
+          'simta_registered_users',
+          'simta_advisors',
+          'simta_student_advisors'
+        ];
+
     keysToClear.forEach(k => {
       try { localStorage.removeItem(k); } catch {}
     });
 
-    try {
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const key = localStorage.key(i);
-        if (key && (key.startsWith('simta_read_notif_ids_') || key.startsWith('simta_notif_read_'))) {
-          localStorage.removeItem(key);
+    if (isFreshFromPreLaunch) {
+      try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (key && (key.startsWith('simta_read_notif_ids_') || key.startsWith('simta_notif_read_'))) {
+            localStorage.removeItem(key);
+          }
         }
-      }
-    } catch {}
+      } catch {}
+    }
 
-    // Putus sesi mahasiswa lama di browser agar metadata akun percobaan tidak ikut tersinkron ulang ke server
+    // Hanya putus sesi cache mahasiswa jika belum terverifikasi selesai aktivasi agar akun yang sudah aktivasi tidak terganggu
     try {
       const activeRaw = localStorage.getItem('simta_active_user');
       if (activeRaw) {
         const parsedUser = JSON.parse(activeRaw);
-        if (String(parsedUser?.role || '').toLowerCase() === 'mahasiswa') {
+        if (String(parsedUser?.role || '').toLowerCase() === 'mahasiswa' && !parsedUser?.is_profile_completed) {
           localStorage.removeItem('simta_active_user');
         }
       }
     } catch {}
 
-    localStorage.setItem(FLAG, '1');
+    localStorage.setItem(FLAG_V2, '1');
+    localStorage.setItem(FLAG_V3, '1');
   } catch {}
 };
 
@@ -841,10 +855,10 @@ export function AuthProvider({ children }) {
               const resolvedKelas = normalizeStudentAngkatan(clean.kelas || cachedCred?.kelas) || (sNim === '09010182428002' ? '2024' : clean.kelas);
               return {
                 ...clean,
-                ...(resolvedPhone ? { no_hp: resolvedPhone, is_profile_completed: true } : {}),
+                ...(resolvedPhone ? { no_hp: resolvedPhone } : {}),
                 ...(resolvedAvatar ? { avatar_url: resolvedAvatar } : {}),
                 ...(resolvedKelas ? { kelas: resolvedKelas } : {}),
-                ...(cachedCred?.isProfileCompleted ? { is_profile_completed: true } : {})
+                ...(cachedCred?.hasPassword && cachedCred?.isProfileCompleted ? { is_profile_completed: true } : {})
               };
             }
             return clean;
@@ -871,7 +885,7 @@ export function AuthProvider({ children }) {
                 no_hp: keepPhone,
                 ...(keepAvatar ? { avatar_url: keepAvatar } : {}),
                 ...(keepKelas ? { kelas: keepKelas } : {}),
-                is_profile_completed: Boolean(first.is_profile_completed || u.is_profile_completed || (u.role === 'mahasiswa' && keepPhone && isValidNonDummyPhone(keepPhone))),
+                is_profile_completed: Boolean(first.is_profile_completed || u.is_profile_completed),
               });
             }
           });
@@ -982,7 +996,7 @@ export function AuthProvider({ children }) {
           ? (normalizeStudentAngkatan(cleanIncoming.kelas) || normalizeStudentAngkatan(prev.kelas) || cleanIncoming.kelas || prev.kelas)
           : (cleanIncoming.kelas || prev.kelas);
         const mergedCompleted = isMhs
-          ? Boolean(cleanIncoming.is_profile_completed || prev.is_profile_completed || (mergedPhone && isValidNonDummyPhone(mergedPhone)))
+          ? Boolean(cleanIncoming.is_profile_completed || prev.is_profile_completed)
           : (cleanIncoming.is_profile_completed ?? prev.is_profile_completed);
         users[existingIdx] = {
           ...prev,
@@ -3468,16 +3482,20 @@ export function AuthProvider({ children }) {
             if (!prev || prev.role !== 'mahasiswa' || normalizeNim(prev.nim || prev.nip) !== studentNim) return prev;
             const phoneVal = (cred.noHp && isValidNonDummyPhone(cred.noHp)) ? cred.noHp : ((cred.no_hp && isValidNonDummyPhone(cred.no_hp)) ? cred.no_hp : (prev.no_hp && isValidNonDummyPhone(prev.no_hp) ? prev.no_hp : ''));
             const avatarVal = cred.avatar_url || cred.avatarUrl || prev.avatar_url || '';
-            const isCompleted = cred.isProfileCompleted === true || Boolean(phoneVal) || prev.is_profile_completed === true;
+            const hasCustomPw = cred.hasPassword === true;
+            const isCompleted = Boolean(hasCustomPw && cred.isProfileCompleted === true);
+            const activeEmail = cred.email && !/@student\.unsri\.ac\.id$/i.test(String(cred.email)) ? String(cred.email).trim() : '';
             const nextUser = {
               ...prev,
               is_profile_completed: isCompleted,
+              ...(hasCustomPw ? {} : { requires_password_change: true }),
               ...(cred.nama ? { nama: cred.nama } : {}),
+              ...(activeEmail ? { email: activeEmail } : {}),
               ...(phoneVal ? { no_hp: phoneVal } : {}),
               ...(avatarVal ? { avatar_url: avatarVal } : {}),
               ...(cred.kelas ? { kelas: cred.kelas } : {}),
               ...(cred.prodi ? { prodi: cred.prodi } : {}),
-              ...(!cred.hasPassword && !prev.password_hash && prev.password === studentNim ? { password: studentNim } : {})
+              ...(!hasCustomPw && !prev.password_hash && prev.password === studentNim ? { password: studentNim } : {})
             };
             try {
               localStorage.setItem('simta_active_user', JSON.stringify(nextUser));
@@ -3700,11 +3718,10 @@ export function AuthProvider({ children }) {
                 if (matchedSa && matchedSa.no_hp && isValidNonDummyPhone(matchedSa.no_hp)) {
                   setCurrentUserState(prev => {
                     if (!prev || prev.role !== 'mahasiswa' || normalizeNim(prev.nim || prev.nip) !== sNim) return prev;
-                    if (prev.no_hp === matchedSa.no_hp && prev.is_profile_completed) return prev;
+                    if (prev.no_hp === matchedSa.no_hp) return prev;
                     const next = {
                       ...prev,
                       no_hp: matchedSa.no_hp,
-                      is_profile_completed: true,
                       ...(matchedSa.student_nama && (!prev.nama || prev.nama === 'Mahasiswa UNSRI') ? { nama: matchedSa.student_nama } : {}),
                       ...(matchedSa.kelas && (!prev.kelas || prev.kelas === 'MI 2024') ? { kelas: normalizeStudentAngkatan(matchedSa.kelas) } : {})
                     };
@@ -4236,7 +4253,7 @@ export function AuthProvider({ children }) {
             // Hidrasi metadata profil mahasiswa terverifikasi (no_hp, kelas/angkatan, nama, prodi, avatar_url)
             hydrateStudentProfileMeta(data);
 
-            // Sinkronkan metadata profil mahasiswa (no_hp, avatar_url, kelas/angkatan, nama) ke state & lakukan Auto-Backfill
+            // Sinkronkan metadata profil mahasiswa (no_hp, email, avatar_url, kelas/angkatan, nama) dari server ke state
             try {
               const profileMetaRows = data.filter(r => r && (r.kategori === 'student_profile_meta' || String(r.id || '').startsWith('student-profile-')) && r.isi);
               const metaMap = new Map();
@@ -4245,12 +4262,17 @@ export function AuthProvider({ children }) {
                   const parsed = typeof row.isi === 'string' ? JSON.parse(row.isi) : row.isi;
                   const nim = normalizeNim(parsed?.nim || row.judul || String(row.id || '').replace('student-profile-', ''));
                   if (nim) {
+                    const parsedEmail = parsed?.email && !/@student\.unsri\.ac\.id$/i.test(String(parsed.email).trim())
+                      ? String(parsed.email).trim()
+                      : '';
                     metaMap.set(nim, {
                       nama: parsed.nama,
+                      email: parsedEmail,
                       no_hp: parsed.noHp || parsed.no_hp,
                       kelas: normalizeStudentAngkatan(parsed.kelas),
                       prodi: parsed.prodi,
                       avatar_url: sanitizeStudentAvatarUrl(parsed.avatar_url !== undefined ? parsed.avatar_url : parsed.avatarUrl),
+                      hasPassword: Boolean(parsed.hasPassword),
                       isProfileCompleted: Boolean(parsed.isProfileCompleted),
                       accountStatus: normalizeStudentAccountStatus(parsed.accountStatus ?? parsed.status)
                     });
@@ -4305,14 +4327,19 @@ export function AuthProvider({ children }) {
                         if (!prev || prev.role !== 'mahasiswa' || normalizeNim(prev.nim || prev.nip) !== sNim) return prev;
                         const hasValidRemotePhone = Boolean(meta.no_hp && isValidNonDummyPhone(meta.no_hp));
                         const nextPhone = hasValidRemotePhone ? meta.no_hp : prev.no_hp;
+                        const nextEmail = meta.email || prev.email;
                         const nextAvatar = (meta.avatar_url !== undefined && meta.avatar_url !== null && meta.avatar_url !== '')
                           ? meta.avatar_url
                           : prev.avatar_url;
                         const nextKelas = (meta.kelas && (!prev.kelas || prev.kelas === 'MI 2024')) ? meta.kelas : prev.kelas;
-                        const nextCompleted = Boolean(meta.isProfileCompleted || hasValidRemotePhone || prev.is_profile_completed);
+                        const cachedCred = getCachedStudentCredential(sNim);
+                        const nextCompleted = cachedCred?.fromRpc
+                          ? Boolean(cachedCred.hasPassword === true && (meta.isProfileCompleted === true || cachedCred.isProfileCompleted === true))
+                          : Boolean(prev.is_profile_completed === true || (meta.hasPassword === true && meta.isProfileCompleted === true));
 
                         if (
                           prev.no_hp === nextPhone &&
+                          prev.email === nextEmail &&
                           prev.avatar_url === nextAvatar &&
                           prev.kelas === nextKelas &&
                           prev.is_profile_completed === nextCompleted
@@ -4323,6 +4350,7 @@ export function AuthProvider({ children }) {
                         const next = {
                           ...prev,
                           ...(nextPhone ? { no_hp: nextPhone } : {}),
+                          ...(nextEmail ? { email: nextEmail } : {}),
                           ...(nextAvatar ? { avatar_url: nextAvatar } : {}),
                           ...(nextKelas ? { kelas: nextKelas } : {}),
                           is_profile_completed: nextCompleted,
@@ -4345,134 +4373,6 @@ export function AuthProvider({ children }) {
                 } catch (syncUserErr) {
                   console.warn('Sync admin_cms to active user warning:', syncUserErr);
                 }
-              }
-
-              // AUTO-BACKFILL (Local -> Supabase admin_cms):
-              // Jika perangkat lokal ini memiliki no_hp atau avatar_url mahasiswa yang sudah diisi sebelumnya
-              // tetapi belum ada di admin_cms server, otomatis unggah ke admin_cms agar tersinkron ke perangkat lain!
-              try {
-                const localCandidates = new Map();
-                const collectLocalStudent = (obj) => {
-                  if (!obj) return;
-                  const sNim = normalizeNim(obj.nim || obj.nip);
-                  if (!sNim || !/^[0-9]{10,18}$/.test(sNim)) return;
-                  if (obj.role && obj.role !== 'mahasiswa') return;
-                  const existing = localCandidates.get(sNim) || { nim: sNim };
-                  const rawPhone = obj.noHp || obj.no_hp || '';
-                  if (rawPhone && isValidNonDummyPhone(rawPhone) && !existing.no_hp) {
-                    existing.no_hp = String(rawPhone).trim();
-                  }
-                  const rawAvatar = sanitizeStudentAvatarUrl(obj.avatar_url || obj.avatarUrl || '');
-                  if (rawAvatar && !existing.avatar_url) {
-                    existing.avatar_url = rawAvatar;
-                  }
-                  const rawKelas = normalizeStudentAngkatan(obj.kelas);
-                  if (rawKelas && !existing.kelas) {
-                    existing.kelas = rawKelas;
-                  }
-                  if (obj.nama && obj.nama !== 'Mahasiswa UNSRI' && obj.nama !== 'Pengguna SIMTA' && !existing.nama) {
-                    existing.nama = obj.nama;
-                  }
-                  if (obj.prodi && !existing.prodi) {
-                    existing.prodi = obj.prodi;
-                  }
-                  if (obj.is_profile_completed || obj.isProfileCompleted) {
-                    existing.isProfileCompleted = true;
-                  }
-                  localCandidates.set(sNim, existing);
-                };
-
-                const activeBackfillRole = String(currentUserRef?.current?.role || '').toLowerCase();
-                if (activeBackfillRole === 'mahasiswa') {
-                  collectLocalStudent(currentUserRef.current);
-                } else {
-                  const localRegUsers = getRegisteredUsers();
-                  if (Array.isArray(localRegUsers)) {
-                    localRegUsers.forEach(u => {
-                      if (u && u.role === 'mahasiswa') collectLocalStudent(u);
-                    });
-                  }
-                  try {
-                    const rawCredMap = localStorage.getItem('simta_student_credentials_v1');
-                    if (rawCredMap) {
-                      const parsedCredMap = JSON.parse(rawCredMap);
-                      if (parsedCredMap && typeof parsedCredMap === 'object') {
-                        Object.entries(parsedCredMap).forEach(([k, v]) => {
-                          if (v && typeof v === 'object') collectLocalStudent({ ...v, nim: k, role: 'mahasiswa' });
-                        });
-                      }
-                    }
-                  } catch {}
-                  try {
-                    const rawAdv = localStorage.getItem('simta_student_advisors');
-                    if (rawAdv) {
-                      const parsedAdv = JSON.parse(rawAdv);
-                      if (Array.isArray(parsedAdv)) {
-                        parsedAdv.forEach(a => {
-                          if (a && a.student_nim) {
-                            collectLocalStudent({
-                              nim: a.student_nim,
-                              nama: a.student_nama,
-                              no_hp: a.no_hp,
-                              kelas: a.kelas,
-                              role: 'mahasiswa'
-                            });
-                          }
-                        });
-                      }
-                    }
-                  } catch {}
-                }
-
-                const rowsToBackfill = [];
-                localCandidates.forEach((loc, sNim) => {
-                  const hasLocalPhone = Boolean(loc.no_hp && isValidNonDummyPhone(loc.no_hp));
-                  const hasLocalAvatar = Boolean(loc.avatar_url);
-                  if (!hasLocalPhone && !hasLocalAvatar) return;
-
-                  const remote = metaMap.get(sNim);
-                  const missingRemotePhone = hasLocalPhone && (!remote || !remote.no_hp || !isValidNonDummyPhone(remote.no_hp));
-                  const missingRemoteAvatar = hasLocalAvatar && (!remote || !remote.avatar_url);
-
-                  if (missingRemotePhone || missingRemoteAvatar) {
-                    const mergedPhone = (remote?.no_hp && isValidNonDummyPhone(remote.no_hp)) ? remote.no_hp : (loc.no_hp || '');
-                    const mergedAvatar = remote?.avatar_url || loc.avatar_url || '';
-                    const mergedNama = remote?.nama || loc.nama || '';
-                    const mergedKelas = remote?.kelas || loc.kelas || '2024';
-                    const mergedProdi = remote?.prodi || loc.prodi || 'D3 Manajemen Informatika';
-
-                    rowsToBackfill.push({
-                      id: `student-profile-${sNim}`,
-                      judul: sNim,
-                      kategori: 'student_profile_meta',
-                      isi: JSON.stringify({
-                        nim: sNim,
-                        nama: mergedNama,
-                        noHp: mergedPhone,
-                        no_hp: mergedPhone,
-                        kelas: mergedKelas,
-                        prodi: mergedProdi,
-                        avatar_url: mergedAvatar,
-                        avatarUrl: mergedAvatar,
-                        isProfileCompleted: true,
-                        updated_at: new Date().toISOString()
-                      }),
-                      status: 'aktif',
-                      penulis: 'Student Profile Auto-Backfill',
-                      updated_at: new Date().toISOString()
-                    });
-                  }
-                });
-
-                if (rowsToBackfill.length > 0) {
-                  supabase.from('admin_cms').upsert(rowsToBackfill, { onConflict: 'id' }).then(({ data: upserted }) => {
-                    if (upserted && upserted.length > 0) {
-                      hydrateStudentProfileMeta(upserted);
-                    }
-                  });
-                }
-              } catch (backfillErr) {
-                console.warn('Auto-backfill student profile warning:', backfillErr);
               }
 
               // Hidrasi & Auto-Backfill metadata profil Dosen / Kaprodi / Admin (avatar_url, no_hp, link_wa_group)
@@ -4553,6 +4453,11 @@ export function AuthProvider({ children }) {
                       if (matchedIdx >= 0) {
                         if (parsed.password_hash) regUsers[matchedIdx].password_hash = parsed.password_hash;
                         if (parsed.password_plain) regUsers[matchedIdx].password = parsed.password_plain;
+                        if (parsed.is_activated === true) regUsers[matchedIdx].is_activated = true;
+                        if (parsed.password_changed === true) regUsers[matchedIdx].password_changed = true;
+                        if (typeof parsed.requires_password_change === 'boolean') {
+                          regUsers[matchedIdx].requires_password_change = parsed.requires_password_change;
+                        }
                         regChanged = true;
                       } else {
                         regUsers.push({
@@ -4562,7 +4467,10 @@ export function AuthProvider({ children }) {
                           role: parsed.role || 'dosen',
                           nama: parsed.nama || 'Dosen SIMTA',
                           password_hash: parsed.password_hash,
-                          password: parsed.password_plain || ident
+                          password: parsed.password_plain || ident,
+                          is_activated: parsed.is_activated === true,
+                          password_changed: parsed.password_changed === true,
+                          requires_password_change: parsed.requires_password_change === true
                         });
                         regChanged = true;
                       }
@@ -5183,10 +5091,12 @@ export function AuthProvider({ children }) {
       // 2. Jika mahasiswa: Periksa student_credentials, admin_cms, dan student_advisors
       if (enriched.role === 'mahasiswa' && userNip) {
         const sNim = normalizeNim(userNip);
+        let studentCredFromServer = null;
 
         // a. Periksa kredensial mahasiswa / metadata dari studentCredentials
         try {
           const cred = await getStudentCredential(sNim, { fresh: true });
+          studentCredFromServer = cred;
           if (cred) {
             if (cred.nama && (!enriched.nama || enriched.nama === 'Mahasiswa UNSRI' || enriched.nama === 'Pengguna SIMTA')) {
               enriched.nama = cred.nama;
@@ -5198,7 +5108,6 @@ export function AuthProvider({ children }) {
               const p = cred.noHp || cred.no_hp;
               if (isValidNonDummyPhone(p)) {
                 enriched.no_hp = p;
-                enriched.is_profile_completed = true;
               }
             }
             if (cred.kelas && (!enriched.kelas || enriched.kelas === 'MI 2024')) {
@@ -5207,7 +5116,6 @@ export function AuthProvider({ children }) {
             if (cred.prodi && !enriched.prodi) enriched.prodi = cred.prodi;
             const credAvatar = cred.avatar_url || cred.avatarUrl;
             if (credAvatar && !enriched.avatar_url) enriched.avatar_url = credAvatar;
-            if (cred.isProfileCompleted) enriched.is_profile_completed = true;
           }
         } catch {}
 
@@ -5229,7 +5137,6 @@ export function AuthProvider({ children }) {
             const phone = parsed?.noHp || parsed?.no_hp;
             if (phone && isValidNonDummyPhone(phone)) {
               enriched.no_hp = phone;
-              enriched.is_profile_completed = true;
             }
             if (parsed?.kelas && (!enriched.kelas || enriched.kelas === 'MI 2024')) {
               enriched.kelas = normalizeStudentAngkatan(parsed.kelas);
@@ -5240,9 +5147,6 @@ export function AuthProvider({ children }) {
             const cmsAvatar = parsed?.avatar_url || parsed?.avatarUrl;
             if (cmsAvatar && !enriched.avatar_url) {
               enriched.avatar_url = cmsAvatar;
-            }
-            if (parsed?.isProfileCompleted) {
-              enriched.is_profile_completed = true;
             }
           }
         } catch {}
@@ -5257,7 +5161,6 @@ export function AuthProvider({ children }) {
           if (saRow) {
             if (saRow.no_hp && isValidNonDummyPhone(saRow.no_hp)) {
               enriched.no_hp = saRow.no_hp;
-              enriched.is_profile_completed = true;
             }
             if (saRow.student_nama && (!enriched.nama || enriched.nama === 'Mahasiswa UNSRI')) {
               enriched.nama = saRow.student_nama;
@@ -5267,6 +5170,16 @@ export function AuthProvider({ children }) {
             }
           }
         } catch {}
+
+        enriched._serverHasPassword = studentCredFromServer?.fromRpc
+          ? Boolean(studentCredFromServer.hasPassword === true)
+          : Boolean(studentCredFromServer?.hasPassword === true || enriched.password_changed === true);
+        enriched.is_profile_completed = Boolean(
+          enriched._serverHasPassword && (studentCredFromServer?.isProfileCompleted === true || enriched.is_profile_completed === true)
+        );
+        if (studentCredFromServer?.fromRpc && !enriched._serverHasPassword) {
+          enriched.requires_password_change = true;
+        }
       }
 
       // 3. Cek tabel profiles untuk semua role
@@ -5286,7 +5199,6 @@ export function AuthProvider({ children }) {
           if (enriched.role === 'mahasiswa') {
             if (!enriched.no_hp && profData.no_hp && isValidNonDummyPhone(profData.no_hp)) {
               enriched.no_hp = profData.no_hp;
-              enriched.is_profile_completed = true;
             }
             if (!enriched.kelas && profData.kelas) {
               enriched.kelas = normalizeStudentAngkatan(profData.kelas);
@@ -5325,10 +5237,6 @@ export function AuthProvider({ children }) {
             }
           }
         } catch {}
-      }
-
-      if (enriched.role === 'mahasiswa' && enriched.no_hp && isValidNonDummyPhone(enriched.no_hp)) {
-        enriched.is_profile_completed = true;
       }
 
       return enriched;
@@ -5515,11 +5423,34 @@ export function AuthProvider({ children }) {
       }
       const canonicalRole = normalizeUserRole(serverUser?.role) || normalizeUserRole(resolvedUserObj?.role);
       const mergedUser = serverUser
-        ? {
-            ...resolvedUserObj,
-            ...serverUser,
-            role: canonicalRole,
-          }
+        ? (() => {
+            const serverEmail = String(serverUser.email || '').trim();
+            const clientEmail = String(resolvedUserObj?.email || '').trim();
+            const isServerDummyEmail = !serverEmail || /@student\.unsri\.ac\.id$/i.test(serverEmail);
+            const isClientPersonalEmail = Boolean(clientEmail && !/@student\.unsri\.ac\.id$/i.test(clientEmail));
+            const mergedEmail = !isServerDummyEmail
+              ? serverEmail
+              : (isClientPersonalEmail ? clientEmail : (serverEmail || clientEmail));
+            const baseMerged = {
+              ...resolvedUserObj,
+              ...serverUser,
+              email: mergedEmail,
+              no_hp: (serverUser.no_hp && serverUser.no_hp !== '-') ? serverUser.no_hp : (resolvedUserObj?.no_hp || ''),
+              avatar_url: serverUser.avatar_url || resolvedUserObj?.avatar_url || '',
+              role: canonicalRole,
+            };
+            if (canonicalRole === 'mahasiswa') {
+              baseMerged.requires_password_change = Boolean(
+                serverUser.requires_password_change || resolvedUserObj?.requires_password_change
+              );
+              baseMerged.is_profile_completed = Boolean(
+                serverUser.is_profile_completed &&
+                resolvedUserObj?.is_profile_completed &&
+                !baseMerged.requires_password_change
+              );
+            }
+            return baseMerged;
+          })()
         : {
             ...resolvedUserObj,
             role: canonicalRole,
@@ -5528,6 +5459,33 @@ export function AuthProvider({ children }) {
       clearSessionConflict();
       setCurrentUser(mergedUser);
       return redirectPath;
+    };
+
+    const resolveMahasiswaPostLogin = (resolvedObj, credObj) => {
+      const mhsNim = normalizeNim(resolvedObj?.nim || resolvedObj?.nip);
+      const loggedInWithDefaultNim = Boolean(mhsNim && inputPass.toLowerCase() === mhsNim.toLowerCase());
+      const hasCustomPassword = credObj?.fromRpc
+        ? Boolean(credObj.hasPassword === true)
+        : Boolean(
+            credObj?.hasPassword === true ||
+            resolvedObj?._serverHasPassword === true ||
+            (resolvedObj?.password_changed === true && !loggedInWithDefaultNim)
+          );
+
+      if (loggedInWithDefaultNim || !hasCustomPassword) {
+        resolvedObj.requires_password_change = true;
+        resolvedObj.is_profile_completed = false;
+      } else {
+        resolvedObj.is_profile_completed = Boolean(
+          credObj?.isProfileCompleted === true || resolvedObj?.is_profile_completed === true
+        );
+      }
+
+      const profileDone = resolvedObj.is_profile_completed === true && !resolvedObj.requires_password_change;
+      return {
+        resolvedObj,
+        redirectPath: profileDone ? '/dashboard' : '/profile?first_login=true',
+      };
     };
 
     // 1. Akun Kaprodi (dapat login dengan username "koprodi" / "kaprodi" atau NIP/Email)
@@ -5790,22 +5748,6 @@ export function AuthProvider({ children }) {
       // Ambil data terbaru dari Supabase (no_hp, link_wa_group, kelas/jabatan_fungsional, keahlian)
       resolvedLocal = await enrichUserFromSupabase(resolvedLocal);
 
-      if (resolvedLocal.no_hp && isValidNonDummyPhone(resolvedLocal.no_hp)) {
-        resolvedLocal.is_profile_completed = true;
-      }
-
-      if (resolvedLocal.role === 'mahasiswa' && ((resolvedLocal.no_hp && isValidNonDummyPhone(resolvedLocal.no_hp)) || resolvedLocal.avatar_url)) {
-        saveStudentCredential({
-          nim: normalizeNim(resolvedLocal.nim || resolvedLocal.nip),
-          nama: resolvedLocal.nama,
-          noHp: resolvedLocal.no_hp,
-          kelas: resolvedLocal.kelas,
-          prodi: resolvedLocal.prodi,
-          avatar_url: resolvedLocal.avatar_url,
-          isProfileCompleted: Boolean(resolvedLocal.is_profile_completed),
-        }).catch(() => {});
-      }
-
       let localRedirect = '/dashboard';
       if (resolvedLocal.role === 'kaprodi') localRedirect = '/kaprodi/dashboard';
       else if (resolvedLocal.role === 'admin' || resolvedLocal.role === 'admin_sarana') localRedirect = '/admin-simta/dashboard';
@@ -5813,11 +5755,9 @@ export function AuthProvider({ children }) {
         const needsPasswordChange = resolvedLocal.requires_password_change === true;
         localRedirect = needsPasswordChange ? '/profile?first_login=true&change_password_required=true' : '/dosen/dashboard';
       } else if (resolvedLocal.role === 'mahasiswa') {
-        const profileDone = (resolvedLocal.is_profile_completed === true ||
-          (localCredential !== null && localCredential.isProfileCompleted === true) ||
-          Boolean(resolvedLocal.no_hp && isValidNonDummyPhone(resolvedLocal.no_hp))) &&
-          !resolvedLocal.requires_password_change;
-        localRedirect = !profileDone ? '/profile?first_login=true' : '/dashboard';
+        const postMhs = resolveMahasiswaPostLogin(resolvedLocal, localCredential);
+        resolvedLocal = postMhs.resolvedObj;
+        localRedirect = postMhs.redirectPath;
       }
       return await finalizeAuthenticatedLogin(resolvedLocal, term, inputPass, localRedirect);
     }
@@ -5934,21 +5874,7 @@ export function AuthProvider({ children }) {
           }
         : { ...foundUser, password: inputPass };
 
-      const finalResolved = await enrichUserFromSupabase(resolvedUser);
-      if (finalResolved.no_hp && isValidNonDummyPhone(finalResolved.no_hp)) {
-        finalResolved.is_profile_completed = true;
-      }
-      if (finalResolved.role === 'mahasiswa' && ((finalResolved.no_hp && isValidNonDummyPhone(finalResolved.no_hp)) || finalResolved.avatar_url)) {
-        saveStudentCredential({
-          nim: normalizeNim(finalResolved.nim || finalResolved.nip),
-          nama: finalResolved.nama,
-          noHp: finalResolved.no_hp,
-          kelas: finalResolved.kelas,
-          prodi: finalResolved.prodi,
-          avatar_url: finalResolved.avatar_url,
-          isProfileCompleted: Boolean(finalResolved.is_profile_completed),
-        }).catch(() => {});
-      }
+      let finalResolved = await enrichUserFromSupabase(resolvedUser);
       let resolvedRedirect = '/dashboard';
       if (finalResolved.role === 'kaprodi') resolvedRedirect = '/kaprodi/dashboard';
       else if (finalResolved.role === 'admin' || finalResolved.role === 'admin_sarana') resolvedRedirect = '/admin-simta/dashboard';
@@ -5956,11 +5882,9 @@ export function AuthProvider({ children }) {
         const needsPasswordChange = finalResolved.requires_password_change === true;
         resolvedRedirect = needsPasswordChange ? '/profile?first_login=true&change_password_required=true' : '/dosen/dashboard';
       } else if (finalResolved.role === 'mahasiswa') {
-        const profileDone = (finalResolved.is_profile_completed === true ||
-          (foundCredential !== null && foundCredential.isProfileCompleted === true) ||
-          Boolean(finalResolved.no_hp && isValidNonDummyPhone(finalResolved.no_hp))) &&
-          !finalResolved.requires_password_change;
-        resolvedRedirect = !profileDone ? '/profile?first_login=true' : '/dashboard';
+        const postMhs = resolveMahasiswaPostLogin(finalResolved, foundCredential);
+        finalResolved = postMhs.resolvedObj;
+        resolvedRedirect = postMhs.redirectPath;
       }
       return await finalizeAuthenticatedLogin(finalResolved, term, inputPass, resolvedRedirect);
     }
@@ -8238,8 +8162,10 @@ export function AuthProvider({ children }) {
       accountMap.forEach((existing, nim) => {
         const cred = getCachedStudentCredential(nim);
         const normalizedExistingKelas = normalizeStudentAngkatan(existing.kelas);
-        const isCredActivated = Boolean(cred && (cred.hasPassword === true || cred.isProfileCompleted === true));
         const isExplicitlyActivated = Boolean(existing.is_activated === true || existing.password_changed === true);
+        const isCredActivated = Boolean(
+          cred && (cred.hasPassword === true || (!cred.fromRpc && cred.isProfileCompleted === true && isExplicitlyActivated))
+        );
 
         const credStatus = normalizeStudentAccountStatus(cred?.accountStatus ?? cred?.status);
         const existingStatus = normalizeStudentAccountStatus(existing.status) || 'nonaktif';
@@ -8279,7 +8205,7 @@ export function AuthProvider({ children }) {
             no_hp: candidatePhone || (cred.isProfileCompleted === false ? '-' : existing.no_hp),
             kelas: verifiedKelas,
             prodi: cred.prodi || existing.prodi,
-            is_profile_completed: cred.isProfileCompleted === true || Boolean(candidatePhone)
+            is_profile_completed: Boolean(cred.hasPassword === true && cred.isProfileCompleted === true)
           });
         } else {
           accountMap.set(nim, {
@@ -9626,11 +9552,9 @@ export function AuthProvider({ children }) {
     if (userRole === 'mahasiswa') {
       const cred = getCachedStudentCredential(userNim);
       isActivated = Boolean(
-        u.is_activated === true ||
+        cred?.hasPassword === true ||
         u.password_changed === true ||
-        u.is_profile_completed === true ||
-        cred?.isProfileCompleted === true ||
-        cred?.hasPassword === true
+        (!cred?.fromRpc && u.is_activated === true)
       );
     } else {
       isActivated = Boolean(

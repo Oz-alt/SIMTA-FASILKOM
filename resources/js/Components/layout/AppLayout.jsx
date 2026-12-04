@@ -107,23 +107,23 @@ export default function AppLayout({ children }) {
     )
   );
 
-  const isPasswordChangeRequired = Boolean(
-    effectiveUser &&
-    !isPublicPath &&
-    !isMissingProtectedSession &&
-    !isUnauthorizedRole &&
-    effectiveUser.requires_password_change &&
-    !cleanPath.startsWith('/profile')
-  );
-
   const isProfileActivationRequired = Boolean(
     effectiveUser &&
     !isPublicPath &&
     !isMissingProtectedSession &&
     !isUnauthorizedRole &&
-    !isPasswordChangeRequired &&
     role === 'mahasiswa' &&
     !effectiveUser.is_profile_completed &&
+    !cleanPath.startsWith('/profile')
+  );
+
+  const isPasswordChangeRequired = Boolean(
+    effectiveUser &&
+    !isPublicPath &&
+    !isMissingProtectedSession &&
+    !isUnauthorizedRole &&
+    !isProfileActivationRequired &&
+    effectiveUser.requires_password_change &&
     !cleanPath.startsWith('/profile')
   );
 
@@ -157,15 +157,15 @@ export default function AppLayout({ children }) {
       return;
     }
 
-    // 3. Wajib ganti kata sandi sementara (pasca reset password oleh Admin)
-    if (isPasswordChangeRequired) {
-      router.visit('/profile?change_password_required=true', { replace: true });
+    // 3. Kunci aktivasi profil pertama kali login khusus Mahasiswa
+    if (isProfileActivationRequired) {
+      router.visit('/profile?first_login=true', { replace: true });
       return;
     }
 
-    // 4. Kunci aktivasi profil pertama kali login khusus Mahasiswa
-    if (isProfileActivationRequired) {
-      router.visit('/profile?first_login=true', { replace: true });
+    // 4. Wajib ganti kata sandi sementara (pasca reset password oleh Admin atau akun default)
+    if (isPasswordChangeRequired) {
+      router.visit('/profile?change_password_required=true', { replace: true });
     }
   }, [currentUser, effectiveUser, role, isPublicPath, isMissingProtectedSession, isUnauthorizedRole, isPasswordChangeRequired, isProfileActivationRequired, cleanPath, sessionConflict, serverSimtaUser]);
 

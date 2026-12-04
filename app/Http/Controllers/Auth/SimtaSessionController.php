@@ -73,6 +73,14 @@ class SimtaSessionController extends Controller
         }
 
         $sessionUser = $this->buildSessionPayload($resolvedUser);
+        if (
+            ($sessionUser['role'] ?? '') === 'mahasiswa'
+            && ($sessionUser['nim'] ?? '') !== ''
+            && strcasecmp($password, (string) $sessionUser['nim']) === 0
+        ) {
+            $sessionUser['is_profile_completed'] = false;
+            $sessionUser['requires_password_change'] = true;
+        }
 
         $request->session()->regenerate();
         $request->session()->put('simta_auth', $sessionUser);
@@ -265,30 +273,20 @@ class SimtaSessionController extends Controller
             }
         }
 
-        // 6. Mahasiswa lookup across profiles, student_advisors, and student_credentials
+        // 6. Mahasiswa lookup across profiles, student_advisors, student_credentials, and admin_cms
         if ($expectedRole === null || $expectedRole === 'mahasiswa') {
             $studentProfile = $this->findProfileByIdentifier($identifier, 'mahasiswa');
             $candidateNim = $this->extractStudentNim($identifier);
 
             if ($studentProfile !== null) {
                 $studentNim = trim((string) ($studentProfile['nim'] ?: $studentProfile['nip'] ?: $candidateNim));
-                $cred = $this->findStudentCredential($studentNim);
-                $sa = $this->findStudentAdvisor($studentNim);
 
-                return [
-                    'id' => $studentProfile['id'] ?? "user-mhs-{$studentNim}",
-                    'nama' => $cred['nama'] ?? $sa['student_nama'] ?? $studentProfile['nama'] ?? 'Mahasiswa UNSRI',
-                    'nim' => $studentNim,
-                    'nip' => $studentNim,
-                    'email' => $studentProfile['email'] ?? "{$studentNim}@student.unsri.ac.id",
-                    'role' => 'mahasiswa',
-                    'kelas' => $cred['kelas'] ?? $sa['kelas'] ?? $studentProfile['kelas'] ?? '2024',
-                    'prodi' => $cred['prodi'] ?? $sa['prodi'] ?? $studentProfile['prodi'] ?? 'D3 Manajemen Informatika',
-                    'no_hp' => $cred['no_hp'] ?? $sa['no_hp'] ?? $studentProfile['no_hp'] ?? '',
-                    'status' => $studentProfile['status'] ?? 'aktif',
-                    'is_profile_completed' => (bool) (($cred['is_profile_completed'] ?? false) || ($studentProfile['is_profile_completed'] ?? false)),
-                    'requires_password_change' => (bool) ($studentProfile['requires_password_change'] ?? false),
-                ];
+                return $this->buildMahasiswaRecord(
+                    $studentNim,
+                    $studentProfile,
+                    $this->findStudentAdvisor($studentNim),
+                    $this->findStudentCredential($studentNim)
+                );
             }
 
             if ($candidateNim !== '') {
@@ -296,20 +294,7 @@ class SimtaSessionController extends Controller
                 $cred = $this->findStudentCredential($candidateNim);
 
                 if ($sa !== null || $cred !== null) {
-                    return [
-                        'id' => "user-mhs-{$candidateNim}",
-                        'nama' => $cred['nama'] ?? $sa['student_nama'] ?? 'Mahasiswa UNSRI',
-                        'nim' => $candidateNim,
-                        'nip' => $candidateNim,
-                        'email' => "{$candidateNim}@student.unsri.ac.id",
-                        'role' => 'mahasiswa',
-                        'kelas' => $cred['kelas'] ?? $sa['kelas'] ?? '2024',
-                        'prodi' => $cred['prodi'] ?? $sa['prodi'] ?? 'D3 Manajemen Informatika',
-                        'no_hp' => $cred['no_hp'] ?? $sa['no_hp'] ?? '',
-                        'status' => 'aktif',
-                        'is_profile_completed' => (bool) ($cred['is_profile_completed'] ?? false),
-                        'requires_password_change' => false,
-                    ];
+                    return $this->buildMahasiswaRecord($candidateNim, null, $sa, $cred);
                 }
             }
         }
@@ -585,6 +570,97 @@ class SimtaSessionController extends Controller
     }
 
     /**
+     * Find student profile metadata row in `admin_cms` (`student-profile-{nim}`).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function findStudentProfileMeta(string $nim): ?array
+    {
+        try {
+            if (! Schema::hasTable('admin_cms') || $nim === '') {
+                return null;
+            }
+
+            $row = DB::table('admin_cms')->where('id', "student-profile-{$nim}")->first();
+
+            if ($row === null || empty($row->isi)) {
+                return null;
+            }
+
+            $parsed = is_string($row->isi) ? json_decode($row->isi, true) : (array) $row->isi;
+
+            return is_array($parsed) ? $parsed : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Build authoritative student session record requiring verified custom password before activation completion.
+     *
+     * @param  array<string, mixed>|null  $studentProfile
+     * @param  array<string, mixed>|null  $sa
+     * @param  array<string, mixed>|null  $cred
+     * @return array<string, mixed>
+     */
+    private function buildMahasiswaRecord(string $nim, ?array $studentProfile, ?array $sa, ?array $cred): array
+    {
+        $cmsMeta = $this->findStudentProfileMeta($nim);
+        $profileEmail = trim((string) ($studentProfile['email'] ?? ''));
+        $metaEmail = trim((string) ($cmsMeta['email'] ?? ''));
+
+        $credInfo = $this->findAdminCmsCredential([
+            'role' => 'mahasiswa',
+            'nim' => $nim,
+            'nip' => $nim,
+            'email' => $metaEmail !== '' ? $metaEmail : ($profileEmail !== '' ? $profileEmail : "{$nim}@student.unsri.ac.id"),
+        ]);
+
+        $hasCustomStudentCred = $cred !== null && (! empty($cred['has_password']) || ! empty($cred['password_hash']));
+        $hasCustomCmsCred = $credInfo !== null && $credInfo['requires_password_change'] !== true;
+        $hasCustomPassword = $hasCustomStudentCred || $hasCustomCmsCred;
+        $isResetTemp = $credInfo !== null && $credInfo['requires_password_change'] === true;
+
+        $isProfileEmailDummy = $profileEmail === '' || str_ends_with(strtolower($profileEmail), '@student.unsri.ac.id');
+        $isMetaEmailPersonal = $metaEmail !== '' && ! str_ends_with(strtolower($metaEmail), '@student.unsri.ac.id');
+        $resolvedEmail = ! $isProfileEmailDummy
+            ? $profileEmail
+            : ($isMetaEmailPersonal ? $metaEmail : ($profileEmail !== '' ? $profileEmail : "{$nim}@student.unsri.ac.id"));
+
+        $resolvedPhone = '';
+        foreach ([$cred['no_hp'] ?? null, $cmsMeta['noHp'] ?? null, $cmsMeta['no_hp'] ?? null, $sa['no_hp'] ?? null, $studentProfile['no_hp'] ?? null] as $candidatePhone) {
+            $phoneStr = trim((string) ($candidatePhone ?? ''));
+            if ($phoneStr !== '' && $phoneStr !== '-') {
+                $resolvedPhone = $phoneStr;
+                break;
+            }
+        }
+
+        $isCompleted = $hasCustomPassword
+            && ! $isResetTemp
+            && (bool) (($cred['is_profile_completed'] ?? false) || ($studentProfile['is_profile_completed'] ?? false) || ($cmsMeta['isProfileCompleted'] ?? false));
+
+        $rawAvatar = trim((string) ($cmsMeta['avatar_url'] ?? $cmsMeta['avatarUrl'] ?? $studentProfile['avatar_url'] ?? ''));
+        $safeSessionAvatar = strlen($rawAvatar) <= 512 ? $rawAvatar : '';
+
+        return [
+            'id' => $studentProfile['id'] ?? "user-mhs-{$nim}",
+            'nama' => $cred['nama'] ?? $cmsMeta['nama'] ?? $sa['student_nama'] ?? $studentProfile['nama'] ?? 'Mahasiswa UNSRI',
+            'nim' => $nim,
+            'nip' => $nim,
+            'email' => $resolvedEmail,
+            'role' => 'mahasiswa',
+            'kelas' => $cred['kelas'] ?? $cmsMeta['kelas'] ?? $sa['kelas'] ?? $studentProfile['kelas'] ?? '2024',
+            'prodi' => $cred['prodi'] ?? $cmsMeta['prodi'] ?? $sa['prodi'] ?? $studentProfile['prodi'] ?? 'D3 Manajemen Informatika',
+            'no_hp' => $resolvedPhone,
+            'avatar_url' => $safeSessionAvatar,
+            'status' => $studentProfile['status'] ?? $cmsMeta['accountStatus'] ?? $cmsMeta['status'] ?? 'aktif',
+            'is_profile_completed' => $isCompleted,
+            'requires_password_change' => $isResetTemp || ! $hasCustomPassword,
+        ];
+    }
+
+    /**
      * Lookup latest custom/reset password credential in `admin_cms`.
      *
      * @param  array<string, mixed>  $user
@@ -719,6 +795,7 @@ class SimtaSessionController extends Controller
             'no_hp' => (string) ($user['no_hp'] ?? ''),
             'jabatan_fungsional' => (string) ($user['jabatan_fungsional'] ?? ''),
             'link_wa_group' => (string) ($user['link_wa_group'] ?? ''),
+            'avatar_url' => strlen((string) ($user['avatar_url'] ?? '')) <= 512 ? (string) ($user['avatar_url'] ?? '') : '',
             'is_profile_completed' => (bool) ($user['is_profile_completed'] ?? false),
             'requires_password_change' => (bool) ($user['requires_password_change'] ?? false),
         ];

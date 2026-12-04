@@ -369,4 +369,112 @@ class SimtaMigrationSeederTest extends TestCase
             File::delete($tempPath);
         }
     }
+
+    /**
+     * Ensure selective backfill cleanup deletes unactivated metadata while keeping already-activated students untouched.
+     */
+    public function test_cleanup_unactivated_student_profile_backfill_migration_preserves_activated_accounts(): void
+    {
+        $activatedNim = '09010182428002';
+        $unactivatedNim = '09010182428015';
+        $originalHash = password_hash('SecretAktif#2026', PASSWORD_BCRYPT);
+
+        DB::table('student_credentials')->insert([
+            'nim' => $activatedNim,
+            'password_hash' => $originalHash,
+            'has_password' => true,
+            'is_profile_completed' => true,
+            'nama' => 'AULIA AZZAHRA',
+        ]);
+
+        DB::table('student_advisors')->insert([
+            [
+                'student_nim' => $activatedNim,
+                'id' => 'sa-'.$activatedNim,
+                'student_nama' => 'AULIA AZZAHRA',
+                'no_hp' => '088747905153',
+            ],
+            [
+                'student_nim' => $unactivatedNim,
+                'id' => 'sa-'.$unactivatedNim,
+                'student_nama' => 'AULIA NAZILA SALSABILA',
+                'no_hp' => '081200000099',
+            ],
+        ]);
+
+        DB::table('profiles')->insert([
+            [
+                'id' => 'mhs-aktif',
+                'nim' => $activatedNim,
+                'nip' => $activatedNim,
+                'nama' => 'AULIA AZZAHRA',
+                'role' => 'mahasiswa',
+                'is_profile_completed' => true,
+                'requires_password_change' => false,
+            ],
+            [
+                'id' => 'mhs-belum',
+                'nim' => $unactivatedNim,
+                'nip' => $unactivatedNim,
+                'nama' => 'AULIA NAZILA SALSABILA',
+                'role' => 'mahasiswa',
+                'is_profile_completed' => true,
+                'requires_password_change' => false,
+            ],
+        ]);
+
+        DB::table('admin_cms')->insert([
+            [
+                'id' => 'student-profile-'.$activatedNim,
+                'judul' => $activatedNim,
+                'kategori' => 'student_profile_meta',
+                'isi' => json_encode([
+                    'nim' => $activatedNim,
+                    'nama' => 'AULIA AZZAHRA',
+                    'noHp' => '088747905153',
+                    'no_hp' => '088747905153',
+                    'isProfileCompleted' => true,
+                ]),
+                'status' => 'aktif',
+                'penulis' => 'Student Profile Auto-Backfill',
+                'updated_at' => now(),
+            ],
+            [
+                'id' => 'student-profile-'.$unactivatedNim,
+                'judul' => $unactivatedNim,
+                'kategori' => 'student_profile_meta',
+                'isi' => json_encode([
+                    'nim' => $unactivatedNim,
+                    'nama' => 'AULIA NAZILA SALSABILA',
+                    'noHp' => '081200000099',
+                    'isProfileCompleted' => true,
+                ]),
+                'status' => 'aktif',
+                'penulis' => 'Student Profile Auto-Backfill',
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $migration = require base_path('database/migrations/2026_12_04_000001_cleanup_unactivated_student_profile_backfill.php');
+        $migration->up();
+
+        $this->assertNull(DB::table('admin_cms')->where('id', 'student-profile-'.$unactivatedNim)->first());
+        $unactivatedProfile = DB::table('profiles')->where('id', 'mhs-belum')->first();
+        $this->assertSame(0, (int) $unactivatedProfile->is_profile_completed);
+        $this->assertSame(1, (int) $unactivatedProfile->requires_password_change);
+        $this->assertNull(DB::table('student_advisors')->where('student_nim', $unactivatedNim)->value('no_hp'));
+
+        $activatedCms = DB::table('admin_cms')->where('id', 'student-profile-'.$activatedNim)->first();
+        $this->assertNotNull($activatedCms);
+        $decodedActivated = json_decode((string) $activatedCms->isi, true);
+        $this->assertSame('088747905153', $decodedActivated['noHp']);
+        $this->assertTrue($decodedActivated['hasPassword']);
+        $this->assertTrue($decodedActivated['isProfileCompleted']);
+
+        $activatedCred = DB::table('student_credentials')->where('nim', $activatedNim)->first();
+        $this->assertSame($originalHash, $activatedCred->password_hash);
+        $this->assertSame(1, (int) $activatedCred->has_password);
+        $this->assertSame(1, (int) $activatedCred->is_profile_completed);
+        $this->assertSame('088747905153', DB::table('student_advisors')->where('student_nim', $activatedNim)->value('no_hp'));
+    }
 }
