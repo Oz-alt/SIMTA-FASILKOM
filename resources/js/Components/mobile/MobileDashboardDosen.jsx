@@ -148,9 +148,9 @@ export default function MobileDashboardDosen({
 
       {/* Diagram 2: Aktivitas Bimbingan per Bulan vs Tren Aktivitas */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-            <BarChart3 className="w-4 h-4 text-blue-600" />
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5 min-w-0">
+            <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
             <span>Aktivitas Bimbingan per Bulan</span>
           </h2>
           <FilterDropdown

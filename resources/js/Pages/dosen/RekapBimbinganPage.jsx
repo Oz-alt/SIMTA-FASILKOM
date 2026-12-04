@@ -266,7 +266,7 @@ export default function RekapBimbinganPage() {
           <select
             value={filterAngkatan}
             onChange={(e) => setFilterAngkatan(e.target.value)}
-            className="flex-1 sm:flex-none sm:w-40 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
+            className="flex-1 min-w-0 sm:flex-none sm:w-40 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
           >
             <option value="all">Semua Angkatan</option>
             {availableAngkatan.map(ang => (
@@ -279,7 +279,7 @@ export default function RekapBimbinganPage() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="flex-1 sm:flex-none sm:w-52 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
+            className="flex-1 min-w-0 sm:flex-none sm:w-52 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
           >
             <option value="all">Semua Status</option>
             <option value="eligible">Disetujui</option>
@@ -290,19 +290,118 @@ export default function RekapBimbinganPage() {
         </div>
       </div>
 
-      {/* Table Rekapitulasi */}
+      {/* Table Rekapitulasi (Desktop) & Card List (Mobile) */}
       <div className="bg-white border border-slate-200/80 rounded-xl shadow-xs overflow-hidden">
-        <div className="w-full overflow-x-auto">
-          <table className="w-full min-w-[700px] table-fixed text-left border-collapse text-xs">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filteredRekap.length === 0 ? (
+            <div className="py-10 px-4 text-center text-slate-500 text-xs">
+              Tidak ada data yang sesuai.
+            </div>
+          ) : (
+            filteredRekap.map((item) => (
+              <div key={item.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-slate-900 text-xs leading-snug break-words">
+                      <StudentWhatsAppLink
+                        student={item}
+                        nim={item.student_nim}
+                        nama={item.student_nama}
+                        className="text-slate-900 font-semibold hover:text-emerald-700 text-xs leading-snug"
+                        showIcon={false}
+                      >
+                        {item.student_nama}
+                      </StudentWhatsAppLink>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[10.5px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/70">
+                        {item.student_nim}
+                      </span>
+                      <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px] border border-slate-200/80">
+                        {item.angkatan}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0">
+                    {item.isEligible ? (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 whitespace-nowrap">
+                        Disetujui
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 whitespace-nowrap">
+                        Belum Memenuhi
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-600 leading-relaxed break-words">
+                  {item.thesisTitle}
+                </p>
+
+                <div className="text-[10.5px]">
+                  {item.daysInactive === null ? (
+                    <span className="text-rose-600 font-medium">
+                      Belum pernah bimbingan
+                    </span>
+                  ) : (
+                    <span className="text-slate-500 font-normal">
+                      Terakhir: {item.lastDateFormatted} ({item.inactivityLabel})
+                    </span>
+                  )}
+                </div>
+
+                <div className="pt-1 flex items-center justify-between gap-3">
+                  <div className="flex-1 min-w-0 flex items-center gap-2">
+                    <div className="flex-1 max-w-[140px] h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          item.progressPercent >= 100 || item.isEligible
+                            ? 'bg-emerald-500'
+                            : item.progressPercent > 0
+                              ? 'bg-indigo-600'
+                              : 'bg-slate-200'
+                        }`}
+                        style={{ width: `${item.progressPercent > 0 ? Math.min(100, Math.max(4, item.progressPercent)) : 0}%` }}
+                      />
+                    </div>
+                    <span className={`font-mono text-[10.5px] font-semibold shrink-0 ${
+                      item.progressPercent >= 100 || item.isEligible
+                        ? 'text-emerald-700'
+                        : item.progressPercent > 0
+                          ? 'text-indigo-700'
+                          : 'text-slate-500'
+                    }`}>
+                      {item.progressPercent}%
+                    </span>
+                  </div>
+
+                  <Link
+                    href={`/dosen/validasi?nim=${item.student_nim}`}
+                    className="inline-flex items-center justify-center text-blue-700 hover:text-blue-900 font-semibold bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors text-[11px] whitespace-nowrap shadow-2xs shrink-0"
+                  >
+                    Catatan
+                  </Link>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block w-full overflow-x-auto">
+          <table className="w-full min-w-[880px] table-fixed text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 font-semibold text-slate-500 uppercase text-[10px] tracking-wider">
-                <th className="py-3.5 pl-6 pr-3 w-[13%]">NIM</th>
+                <th className="py-3.5 pl-6 pr-3 w-[15%]">NIM</th>
                 <th className="py-3.5 px-4 w-[22%]">Nama Mahasiswa</th>
-                <th className="py-3.5 px-3 text-center w-[9%]">Angkatan</th>
-                <th className="py-3.5 px-4 w-[22%]">Judul</th>
+                <th className="py-3.5 px-3 text-center w-[10%]">Angkatan</th>
+                <th className="py-3.5 px-4 w-[21%]">Judul</th>
                 <th className="py-3.5 px-3 w-[13%]">Kemajuan</th>
-                <th className="py-3.5 px-3 text-center w-[12%]">Status</th>
-                <th className="py-3.5 px-2 pr-6 text-center w-[9%]">Aksi</th>
+                <th className="py-3.5 px-3 text-center w-[11%]">Status</th>
+                <th className="py-3.5 px-2 pr-6 text-center w-[8%]">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -419,7 +518,7 @@ export default function RekapBimbinganPage() {
         </div>
 
         {/* Total Mahasiswa di Bawah Kiri */}
-        <div className="px-6 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
+        <div className="px-4 sm:px-6 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
           <p>Total Mahasiswa {filteredRekap.length}</p>
         </div>
       </div>

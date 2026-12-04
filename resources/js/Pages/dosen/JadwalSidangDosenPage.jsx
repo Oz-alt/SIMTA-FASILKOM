@@ -81,9 +81,9 @@ export default function JadwalSidangDosenPage() {
         subtitle="SISTEM MONITORING TUGAS AKHIR"
       />
 
-      {/* Tabel Jadwal Sidang */}
+      {/* Tabel Jadwal Sidang (Desktop) & Card List (Mobile) */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center space-x-2.5 flex-wrap gap-y-2">
             <CalendarDays className="w-5 h-5 text-indigo-600 shrink-0" />
             <h2 className="text-base font-bold text-slate-900 tracking-tight">
@@ -106,7 +106,70 @@ export default function JadwalSidangDosenPage() {
           </div>
         </div>
 
-        <div className="w-full overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filteredJadwal.length === 0 ? (
+            <div className="py-10 px-4 text-center text-slate-500 text-xs font-normal">
+              {jadwalSidang.length === 0
+                ? 'Tidak ada jadwal sidang terdekat.'
+                : 'Tidak ada jadwal sidang yang sesuai dengan pencarian.'}
+            </div>
+          ) : (
+            filteredJadwal.map((jadwal, idx) => (
+              <div key={jadwal.id || `${jadwal.mhs_nim}-${idx}`} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 text-xs uppercase leading-snug break-words">
+                      <StudentWhatsAppLink
+                        nim={jadwal.mhs_nim}
+                        nama={jadwal.mhs_nama}
+                        className="font-semibold text-slate-900 text-xs uppercase hover:text-emerald-700"
+                        showIcon={false}
+                      >
+                        {jadwal.mhs_nama}
+                      </StudentWhatsAppLink>
+                    </div>
+                    <p className="text-[10.5px] font-mono text-slate-500 mt-0.5">
+                      {jadwal.mhs_nim}
+                    </p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[10px] font-semibold shrink-0">
+                    #{idx + 1}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50/80 border border-slate-200/70 rounded-xl p-2.5">
+                  <div>
+                    <span className="block text-[9.5px] uppercase tracking-wider font-semibold text-slate-400">Tanggal</span>
+                    <span className="font-medium text-slate-800">{jadwal.tanggal}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[9.5px] uppercase tracking-wider font-semibold text-slate-400">Jam</span>
+                    <span className="font-mono text-[10.5px] font-medium text-slate-700">{jadwal.waktu}</span>
+                  </div>
+                  <div className="col-span-2 pt-1 border-t border-slate-200/60">
+                    <span className="block text-[9.5px] uppercase tracking-wider font-semibold text-slate-400">Tempat / Ruangan</span>
+                    <span className="font-medium text-slate-800">{jadwal.ruangan}</span>
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-slate-700 space-y-1 pt-0.5">
+                  <div>
+                    <span className="text-slate-400 font-medium">Penguji 1: </span>
+                    <span className="font-medium text-slate-800">{jadwal.penguji1}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 font-medium">Penguji 2: </span>
+                    <span className="font-medium text-slate-800">{jadwal.penguji2}</span>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block w-full overflow-x-auto">
           <table className="w-full min-w-[820px] text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 font-semibold text-slate-500 uppercase text-[10px] tracking-wider">
@@ -171,7 +234,7 @@ export default function JadwalSidangDosenPage() {
           </table>
         </div>
 
-        <div className="px-6 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
+        <div className="px-4 sm:px-6 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
           <p>Total Jadwal {filteredJadwal.length}</p>
         </div>
       </div>

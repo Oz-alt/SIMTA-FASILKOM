@@ -200,10 +200,70 @@ export default function DataLulusanPage() {
         </div>
       </div>
 
-      {/* Tabel Data Mahasiswa Lulus */}
+      {/* Tabel Data Mahasiswa Lulus (Desktop) & Card List (Mobile) */}
       <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filteredList.length === 0 ? (
+            <div className="py-12 px-4 text-center text-slate-400">
+              <div className="flex flex-col items-center justify-center space-y-2">
+                <GraduationCap className="w-9 h-9 text-slate-300 stroke-[1.5]" />
+                <p className="text-xs font-medium text-slate-600">
+                  Belum ada data mahasiswa bimbingan yang dinyatakan lulus.
+                </p>
+              </div>
+            </div>
+          ) : (
+            filteredList.map((item) => (
+              <div key={item.studentNim} className="p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-slate-900 text-xs leading-snug break-words">
+                      <StudentWhatsAppLink
+                        nim={item.studentNim}
+                        nama={item.studentNama}
+                        className="hover:text-blue-600 transition-colors font-semibold text-xs text-slate-900"
+                      >
+                        {item.studentNama}
+                      </StudentWhatsAppLink>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[10.5px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/70">
+                        {item.studentNim}
+                      </span>
+                      <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px] border border-slate-200/80">
+                        {item.angkatan}
+                      </span>
+                    </div>
+                  </div>
+
+                  <a
+                    href={item.reportUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition-all shadow-2xs border border-blue-200/70 shrink-0 cursor-pointer"
+                    title={`Buka Tautan Laporan (${item.studentNama})`}
+                  >
+                    <Eye className="w-4 h-4" />
+                  </a>
+                </div>
+
+                <p className="text-[11px] text-slate-700 font-normal leading-relaxed break-words">
+                  {item.thesisTitle}
+                </p>
+                {item.nilaiSidang && (
+                  <p className="text-[10.5px] text-slate-500 font-mono">
+                    Nilai Sidang: <span className="font-semibold text-slate-700">{item.nilaiSidang}</span>
+                  </p>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-200/80 bg-slate-50/75 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                 <th className="py-3 px-3 text-center w-12">No</th>
@@ -292,7 +352,7 @@ export default function DataLulusanPage() {
         </div>
 
         {/* Total Mahasiswa di Bawah Kiri */}
-        <div className="px-6 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
+        <div className="px-4 sm:px-6 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
           <p>Total Mahasiswa {filteredList.length}</p>
         </div>
       </div>

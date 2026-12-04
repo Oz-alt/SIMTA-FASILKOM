@@ -781,7 +781,7 @@ export default function BimbinganPage() {
             </div>
 
             {/* Mobile Card View */}
-            <div className="md:hidden divide-y divide-slate-100 p-4 space-y-4">
+            <div className="md:hidden p-3 sm:p-4 space-y-3">
               {studentConsultations.map((c, idx) => {
                 const sessionNum = idx + 1;
                 return (
@@ -839,8 +839,8 @@ export default function BimbinganPage() {
           >
             {/* Header Modal Detail (tanpa icon) */}
             <div className="px-5 sm:px-6 py-3 border-b border-slate-200/80 flex items-center justify-between bg-white">
-              <div>
-                <h3 className="text-xs text-slate-900 flex items-center space-x-1.5 font-medium">
+              <div className="min-w-0">
+                <h3 className="text-xs text-slate-900 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-medium">
                   <StudentWhatsAppLink
                     nim={currentStudent?.nim}
                     nama={currentStudent?.nama}
