@@ -36,7 +36,6 @@ export default function LoginPage({ status, publicInfo = null }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -287,18 +286,8 @@ export default function LoginPage({ status, publicInfo = null }) {
               </div>
             </div>
 
-            {/* Checkbox Remember & Forgot Link */}
-            <div className="flex items-center justify-between text-xs pt-1">
-              <label className="flex items-center space-x-2 text-slate-600 cursor-pointer select-none font-medium">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                />
-                <span>Ingat Saya</span>
-              </label>
-
+            {/* Forgot Password Link */}
+            <div className="flex items-center justify-end text-xs pt-1">
               <Link
                 href="/forgot-password"
                 className="text-blue-600 hover:text-blue-800 font-semibold transition-colors cursor-pointer"

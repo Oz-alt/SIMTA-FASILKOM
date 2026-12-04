@@ -1,0 +1,1 @@
+import m from"./BimbinganPage-BwBWgj5C.js";import"./vendor-core-RMwXe5Ji.js";import"./app-DoyLGKhq.js";import"./mock-data-CDZ7tEcl.js";import"./vendor-ui-_eeAHz_m.js";import"./DosenHeaderBanner-BSOKMUVH.js";import"./PencilLoader-BDflA0-p.js";export{m as default};
