@@ -16,7 +16,6 @@ import {
   CheckCircle2, 
   Loader2, 
   Lock,
-  Upload,
   MessageCircle,
   ExternalLink,
   Link2,
@@ -57,7 +56,6 @@ export default function ProfilePage() {
   const [isCompletedSuccess, setIsCompletedSuccess] = useState(false);
   const [needsPhoneResync, setNeedsPhoneResync] = useState(false);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
-  const fileInputRef = useRef(null);
 
   useEffect(() => {
     setAvatarLoadError(false);
@@ -538,43 +536,6 @@ export default function ProfilePage() {
     setIsPhotoModalOpen(true);
   };
 
-  const handleSelectPhotoFile = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setPhotoModalError('');
-    if (!file.type.startsWith('image/')) {
-      setPhotoModalError('Pilih file gambar yang valid (.jpg, .png, .webp).');
-      return;
-    }
-    setIsProcessingLink(true);
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = String(ev.target?.result || '');
-      const img = new Image();
-      img.onload = () => {
-        setNaturalImgSize({
-          width: img.naturalWidth || 300,
-          height: img.naturalHeight || 300
-        });
-        setCropZoom(1);
-        setCropOffset({ x: 0, y: 0 });
-        setProcessedPhotoUrl(dataUrl);
-        setIsProcessingLink(false);
-      };
-      img.onerror = () => {
-        setIsProcessingLink(false);
-        setPhotoModalError('Gagal membaca file gambar tersebut.');
-      };
-      img.src = dataUrl;
-    };
-    reader.onerror = () => {
-      setIsProcessingLink(false);
-      setPhotoModalError('Gagal membaca file dari perangkat.');
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
-  };
-
   const handleProcessPhotoLink = (e) => {
     if (e) e.preventDefault();
     setPhotoModalError('');
@@ -618,7 +579,7 @@ export default function ProfilePage() {
     testImg.onerror = () => {
       if (isGoogleDriveUrl) {
         setIsProcessingLink(false);
-        setPhotoModalError('Link Google Drive ini masih bersifat Privat / Dibatasi (hanya tampil di akun Google pemilik). Ubah akses di Google Drive menjadi "Siapa saja yang memiliki link", atau gunakan tombol "Pilih File dari Perangkat" di bawah agar foto tampil di semua perangkat.');
+        setPhotoModalError('Link Google Drive ini masih bersifat Privat / Dibatasi (hanya tampil di akun Google pemilik). Ubah akses di Google Drive menjadi "Siapa saja yang memiliki link" agar foto tampil di semua perangkat.');
         return;
       }
       // Fallback untuk link non-Google Drive: coba load URL asli secara langsung jika proxy gagal
@@ -633,7 +594,7 @@ export default function ProfilePage() {
       };
       directImg.onerror = () => {
         setIsProcessingLink(false);
-        setPhotoModalError('Gagal memuat gambar dari link tersebut. Pastikan link foto bersifat publik atau gunakan tombol Pilih File dari Perangkat.');
+        setPhotoModalError('Gagal memuat gambar dari link tersebut. Pastikan link foto bersifat publik dan dapat diakses langsung.');
       };
       directImg.src = normalized;
     };
@@ -1483,12 +1444,9 @@ export default function ProfilePage() {
               ) : (
                 /* Kartu Tautan Tersimpan Saat Ini */
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px]">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-bold uppercase tracking-wider text-slate-500">
                       Tautan Tersimpan Saat Ini
-                    </span>
-                    <span className="text-slate-500">
-                      Terhubung ke akun: <strong className="text-slate-800 font-semibold">{currentUser?.nama}</strong> (NIP: {currentUser?.nip || currentUser?.nim || '-'})
                     </span>
                   </div>
 
@@ -1632,23 +1590,6 @@ export default function ProfilePage() {
                 <p className="text-[10px] text-slate-400">
                   Mendukung link gambar langsung (.jpg, .png, .webp), Imgur, Postimages, maupun link Google Drive (akses publik).
                 </p>
-                <div className="pt-1 flex items-center justify-between gap-2">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleSelectPhotoFile}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="w-full py-2 px-3 rounded-xl border border-dashed border-blue-300 bg-blue-50/60 hover:bg-blue-100/70 text-blue-700 font-bold text-xs transition-all cursor-pointer flex items-center justify-center space-x-2"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Atau Pilih File Foto Langsung dari Perangkat (Pasti Sinkron)</span>
-                  </button>
-                </div>
               </form>
 
               {/* Step 2: Area Preview & Interactive Crop */}
