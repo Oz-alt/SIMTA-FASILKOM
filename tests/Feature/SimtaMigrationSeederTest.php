@@ -477,4 +477,81 @@ class SimtaMigrationSeederTest extends TestCase
         $this->assertSame(1, (int) $activatedCred->is_profile_completed);
         $this->assertSame('088747905153', DB::table('student_advisors')->where('student_nim', $activatedNim)->value('no_hp'));
     }
+
+    /**
+     * Ensure Dr. Abdiansah consultation cleanup deletes only his consultations and events while keeping other lecturers untouched.
+     */
+    public function test_delete_abdiansah_consultations_migration_preserves_other_lecturers_and_advisors(): void
+    {
+        $abdiNip = '198410012009121005';
+        $otherNip = '198712032022031006';
+
+        DB::table('student_advisors')->insert([
+            'student_nim' => '09010282428031',
+            'id' => 'sa-09010282428031',
+            'student_nama' => 'MUHAMMAD RIZKY ELPARIZA',
+            'dospem1_nip' => $abdiNip,
+            'dospem2_nip' => '199306042024062006',
+        ]);
+
+        DB::table('thesis_consultations')->insert([
+            [
+                'id' => 'cons-abdi-1',
+                'mhs_nim' => '09010282428031',
+                'mhs_nama' => 'MUHAMMAD RIZKY ELPARIZA',
+                'pembimbing' => 'Pembimbing 1',
+                'dosen_nip' => $abdiNip,
+                'dosen_nama' => 'Dr. Abdiansah, S.Kom., M.Cs.',
+                'status' => 'perlu_revisi',
+            ],
+            [
+                'id' => 'cons-abdi-2',
+                'mhs_nim' => '09010182428002',
+                'mhs_nama' => 'AULIA AZZAHRA',
+                'pembimbing' => 'Pembimbing 1',
+                'dosen_nip' => $abdiNip,
+                'dosen_nama' => 'Dr. Abdiansah, S.Kom., M.Cs.',
+                'status' => 'menunggu_tanggapan',
+            ],
+            [
+                'id' => 'cons-other-1',
+                'mhs_nim' => '09010582428059',
+                'mhs_nama' => 'NAUFAL RIZKY MEIDEYAN',
+                'pembimbing' => 'Pembimbing 1',
+                'dosen_nip' => $otherNip,
+                'dosen_nama' => 'M. Qurhanul Rizkie, Ph.D',
+                'status' => 'perlu_revisi',
+            ],
+        ]);
+
+        DB::table('simta_realtime_events')->insert([
+            [
+                'event_id' => 'evt-abdi-1',
+                'type' => 'BIMBINGAN_ENTRY_SUBMITTED',
+                'payload' => json_encode(['consultation' => ['id' => 'cons-abdi-1', 'dosen_nip' => $abdiNip]]),
+                'created_at_ms' => 1796693000000,
+            ],
+            [
+                'event_id' => 'evt-other-1',
+                'type' => 'BIMBINGAN_ENTRY_SUBMITTED',
+                'payload' => json_encode(['consultation' => ['id' => 'cons-other-1', 'dosen_nip' => $otherNip]]),
+                'created_at_ms' => 1796693000100,
+            ],
+        ]);
+
+        $migration = require base_path('database/migrations/2026_12_09_000001_delete_abdiansah_consultations.php');
+        $migration->up();
+
+        $this->assertNull(DB::table('thesis_consultations')->where('id', 'cons-abdi-1')->first());
+        $this->assertNull(DB::table('thesis_consultations')->where('id', 'cons-abdi-2')->first());
+        $this->assertNotNull(DB::table('thesis_consultations')->where('id', 'cons-other-1')->first());
+        $this->assertSame(1, DB::table('thesis_consultations')->count());
+
+        $this->assertNull(DB::table('simta_realtime_events')->where('event_id', 'evt-abdi-1')->first());
+        $this->assertNotNull(DB::table('simta_realtime_events')->where('event_id', 'evt-other-1')->first());
+
+        $sa = DB::table('student_advisors')->where('student_nim', '09010282428031')->first();
+        $this->assertNotNull($sa);
+        $this->assertSame($abdiNip, $sa->dospem1_nip);
+    }
 }

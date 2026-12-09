@@ -33,10 +33,12 @@ const AuthContext = createContext();
 const runCleanDeploymentMigration = () => {
   const FLAG_V2 = 'simta_clean_deploy_reset_v2';
   const FLAG_V3 = 'simta_clean_deploy_reset_v3';
+  const FLAG_V4 = 'simta_clean_deploy_reset_v4';
   try {
-    if (typeof window === 'undefined' || localStorage.getItem(FLAG_V3)) return;
+    if (typeof window === 'undefined' || localStorage.getItem(FLAG_V4)) return;
 
     const isFreshFromPreLaunch = !localStorage.getItem(FLAG_V2);
+    const isFreshFromV3 = !localStorage.getItem(FLAG_V3);
     const keysToClear = isFreshFromPreLaunch
       ? [
           'simta_thesis_titles',
@@ -61,13 +63,20 @@ const runCleanDeploymentMigration = () => {
           'simta_advisors',
           'simta_student_advisors'
         ]
-      : [
-          'simta_admin_cms',
-          'simta_student_credentials_v1',
-          'simta_registered_users',
-          'simta_advisors',
-          'simta_student_advisors'
-        ];
+      : (isFreshFromV3
+          ? [
+              'simta_admin_cms',
+              'simta_student_credentials_v1',
+              'simta_registered_users',
+              'simta_advisors',
+              'simta_student_advisors',
+              'simta_consultations',
+              'simta_notifications'
+            ]
+          : [
+              'simta_consultations',
+              'simta_notifications'
+            ]);
 
     keysToClear.forEach(k => {
       try { localStorage.removeItem(k); } catch {}
@@ -85,18 +94,21 @@ const runCleanDeploymentMigration = () => {
     }
 
     // Hanya putus sesi cache mahasiswa jika belum terverifikasi selesai aktivasi agar akun yang sudah aktivasi tidak terganggu
-    try {
-      const activeRaw = localStorage.getItem('simta_active_user');
-      if (activeRaw) {
-        const parsedUser = JSON.parse(activeRaw);
-        if (String(parsedUser?.role || '').toLowerCase() === 'mahasiswa' && !parsedUser?.is_profile_completed) {
-          localStorage.removeItem('simta_active_user');
+    if (isFreshFromV3) {
+      try {
+        const activeRaw = localStorage.getItem('simta_active_user');
+        if (activeRaw) {
+          const parsedUser = JSON.parse(activeRaw);
+          if (String(parsedUser?.role || '').toLowerCase() === 'mahasiswa' && !parsedUser?.is_profile_completed) {
+            localStorage.removeItem('simta_active_user');
+          }
         }
-      }
-    } catch {}
+      } catch {}
+    }
 
     localStorage.setItem(FLAG_V2, '1');
     localStorage.setItem(FLAG_V3, '1');
+    localStorage.setItem(FLAG_V4, '1');
   } catch {}
 };
 
@@ -3744,6 +3756,27 @@ export function AuthProvider({ children }) {
           }
         });
     }
+    const pruneOrphanedConsultationNotifications = (validConsultations) => {
+      const validIds = new Set((validConsultations || []).map(item => String(item.id)));
+      setNotifications(currNotifs => {
+        const filtered = currNotifs.filter(n => {
+          const type = String(n?.related_type || '');
+          if (type !== 'bimbingan_masuk' && type !== 'bimbingan_status' && type !== 'consultation') {
+            return true;
+          }
+          if (!n?.consultation_id) {
+            return validIds.size > 0;
+          }
+          return validIds.has(String(n.consultation_id));
+        });
+        if (filtered.length === currNotifs.length) {
+          return currNotifs;
+        }
+        try { localStorage.setItem('simta_notifications', JSON.stringify(filtered)); } catch { }
+        return filtered;
+      });
+    };
+
     if (shouldLoadTable('thesis_consultations')) {
       resolveMountDataset(
         mountBootstrapPromise,
@@ -3755,21 +3788,14 @@ export function AuthProvider({ children }) {
             if (data.length === 0) {
               setConsultations([]);
               try { localStorage.setItem('simta_consultations', JSON.stringify([])); } catch { }
-              setNotifications(currNotifs => {
-                const cleaned = currNotifs.filter(n =>
-                  n.related_type !== 'bimbingan_masuk' &&
-                  n.related_type !== 'bimbingan_status' &&
-                  n.related_type !== 'consultation'
-                );
-                try { localStorage.setItem('simta_notifications', JSON.stringify(cleaned)); } catch { }
-                return cleaned;
-              });
+              pruneOrphanedConsultationNotifications([]);
               setConsultationsHydrated(true);
               return;
             }
             const parsedList = data.map(remoteItem => parseConsultationItem(remoteItem));
             setConsultations(parsedList);
             try { localStorage.setItem('simta_consultations', JSON.stringify(parsedList)); } catch { }
+            pruneOrphanedConsultationNotifications(parsedList);
 
             // Reconcile notifications for responded consultations so they appear in student notification bell
             const activeUser = currentUserRef.current;
@@ -3950,10 +3976,16 @@ export function AuthProvider({ children }) {
             }
             if (Array.isArray(consData)) {
               const parsedList = consData.map(remoteItem => parseConsultationItem(remoteItem));
-              setConsultations(prev => {
-                const nowMs = Date.now();
-                const remoteMap = new Map(parsedList.map(item => [String(item.id), item]));
+              const nowMs = Date.now();
+              const prevSnapshot = Array.isArray(consultationsRef.current) ? consultationsRef.current : [];
+              const remoteMap = new Map(parsedList.map(item => [String(item.id), item]));
+              const recentLocalOnlySnapshot = prevSnapshot.filter(item => {
+                if (remoteMap.has(String(item.id))) return false;
+                const createdMs = item._localUpdatedAt || (item.created_at ? Date.parse(item.created_at) : 0);
+                return createdMs > 0 && (nowMs - createdMs) < 15000;
+              });
 
+              setConsultations(prev => {
                 const reconciledRemote = parsedList.map(remoteItem => {
                   const localMatch = prev.find(p => String(p.id) === String(remoteItem.id));
                   if (!localMatch) return remoteItem;
@@ -3984,6 +4016,8 @@ export function AuthProvider({ children }) {
                 try { localStorage.setItem('simta_consultations', JSON.stringify(merged)); } catch { }
                 return merged;
               });
+
+              pruneOrphanedConsultationNotifications([...recentLocalOnlySnapshot, ...parsedList]);
             }
 
             const nowTick = Date.now();
