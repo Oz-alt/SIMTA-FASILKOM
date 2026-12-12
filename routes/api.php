@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\SimtaQueryController;
 use App\Http\Controllers\Api\SimtaRealtimeController;
 use App\Http\Controllers\Api\SimtaRpcController;
 use App\Http\Controllers\Api\SimtaStorageController;
+use App\Http\Controllers\ConsultationEmailNotificationController;
 use App\Http\Controllers\DefenseScheduleNotificationController;
 use App\Http\Controllers\PasswordResetProtocolController;
 use App\Models\User;
@@ -19,6 +20,9 @@ Route::post('/password-reset/complete', [PasswordResetProtocolController::class,
 
 // SIMONITA Defense Schedule Email Notification Endpoint
 Route::post('/defense-schedules/send-email', [DefenseScheduleNotificationController::class, 'sendScheduleEmail']);
+
+// SIMONITA Consultation Email Notification Endpoint (Entry -> Dosen & Response -> Mahasiswa)
+Route::post('/consultations/send-email', [ConsultationEmailNotificationController::class, 'sendEmail']);
 
 // SIMONITA MySQL/Laravel Backend API (Menggantikan Supabase PostgREST, RPC, Storage & Realtime)
 Route::prefix('simta')->group(function (): void {

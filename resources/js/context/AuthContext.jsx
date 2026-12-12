@@ -7571,6 +7571,25 @@ export function AuthProvider({ children }) {
     });
   };
 
+  const dispatchConsultationEmailNotification = (consultationId, eventType) => {
+    if (typeof window === 'undefined' || !consultationId) return;
+    try {
+      fetch('/api/consultations/send-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        keepalive: true,
+        body: JSON.stringify({
+          consultation_id: String(consultationId),
+          event_type: eventType,
+        }),
+      }).catch(() => {});
+    } catch {}
+  };
+
   // Add new consultation / revision submission (Mahasiswa)
   const addConsultation = async (consData) => {
     // 1. Resolve student data
@@ -7728,6 +7747,7 @@ export function AuthProvider({ children }) {
     // Broadcast in real-time across tabs and devices SETELAH database tersimpan
     broadcastBimbinganSubmission(newEntry, notifDosen);
     broadcastRealtimeNotification('BIMBINGAN_ENTRY_SUBMITTED', { consultation: newEntry, notif: notifDosen });
+    dispatchConsultationEmailNotification(newEntry.id, 'entry');
 
     return newEntry;
   };
@@ -7962,6 +7982,10 @@ export function AuthProvider({ children }) {
           bab_topik: targetCons.bab_topik || ''
         }, buildBimbinganStatusDedupKey(targetCons.id, status, resolvedJenisRevisi, targetCons.masukan_dosen));
       }
+    }
+
+    if (status && status !== 'menunggu_tanggapan') {
+      dispatchConsultationEmailNotification(targetCons?.id || consultationId, 'response');
     }
   };
 
