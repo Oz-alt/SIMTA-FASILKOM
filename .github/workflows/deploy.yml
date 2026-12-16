@@ -51,24 +51,127 @@ jobs:
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          MAIL_MAILER_SECRET: ${{ secrets.MAIL_MAILER }}
+          MAIL_HOST_SECRET: ${{ secrets.MAIL_HOST }}
+          MAIL_PORT_SECRET: ${{ secrets.MAIL_PORT }}
+          MAIL_ENCRYPTION_SECRET: ${{ secrets.MAIL_ENCRYPTION }}
+          MAIL_USERNAME_SECRET: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD_SECRET: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM_ADDRESS_SECRET: ${{ secrets.MAIL_FROM_ADDRESS }}
         run: |
+          MAIL_ENV_B64="$(python3 - << 'PY' | base64 -w0
+          import json, os, re
+
+          raw_password = os.environ.get("MAIL_PASSWORD_SECRET", "").strip()
+          if re.fullmatch(r"[A-Za-z]{4}(?:\s+[A-Za-z]{4}){3}", raw_password):
+              raw_password = re.sub(r"\s+", "", raw_password)
+
+          mapping = {
+              "MAIL_MAILER": os.environ.get("MAIL_MAILER_SECRET", "").strip(),
+              "MAIL_HOST": os.environ.get("MAIL_HOST_SECRET", "").strip(),
+              "MAIL_PORT": os.environ.get("MAIL_PORT_SECRET", "").strip(),
+              "MAIL_ENCRYPTION": os.environ.get("MAIL_ENCRYPTION_SECRET", "").strip(),
+              "MAIL_USERNAME": os.environ.get("MAIL_USERNAME_SECRET", "").strip(),
+              "MAIL_PASSWORD": raw_password,
+              "MAIL_FROM_ADDRESS": os.environ.get("MAIL_FROM_ADDRESS_SECRET", "").strip(),
+          }
+          payload = {k: v for k, v in mapping.items() if v}
+          if payload:
+              print(json.dumps(payload), end="")
+          PY
+          )"
+
+          DEPLOY_SCRIPT_BODY="$(cat << 'REMOTE_EOF'
+          set -euo pipefail
+          cd ~/simonita
+          git fetch origin main < /dev/null
+          git pull --ff-only origin main < /dev/null
+
+          if [ -n "${MAIL_ENV_B64:-}" ] && [ -f .env ]; then
+            export MAIL_ENV_B64
+            php << 'PHP_EOF'
+          <?php
+          $raw = getenv('MAIL_ENV_B64') ?: '';
+          $payload = json_decode(base64_decode($raw, true) ?: '', true);
+          if (! is_array($payload) || $payload === []) {
+              exit(0);
+          }
+
+          $envPath = '.env';
+          $original = file_get_contents($envPath);
+          if ($original === false) {
+              fwrite(STDERR, "Failed reading .env\n");
+              exit(1);
+          }
+
+          $newline = str_contains($original, "\r\n") ? "\r\n" : "\n";
+          $lines = preg_split("/\r\n|\n|\r/", rtrim($original, "\r\n"));
+          $updatedKeys = [];
+          $outputLines = [];
+
+          $formatEnvValue = static function (string $value): string {
+              if (preg_match('/[\s#\'"\\\\$]/', $value)) {
+                  return '"'.str_replace(['\\', '"'], ['\\\\', '\\"'], $value).'"';
+              }
+
+              return $value;
+          };
+
+          foreach ($lines as $line) {
+              $matchedKey = null;
+              foreach ($payload as $key => $value) {
+                  if (preg_match('/^\s*(?:export\s+)?'.preg_quote((string) $key, '/').'\s*=/', $line)) {
+                      $matchedKey = (string) $key;
+                      break;
+                  }
+              }
+
+              if ($matchedKey !== null) {
+                  $outputLines[] = $matchedKey.'='.$formatEnvValue((string) $payload[$matchedKey]);
+                  $updatedKeys[] = $matchedKey;
+                  unset($payload[$matchedKey]);
+              } else {
+                  $outputLines[] = $line;
+              }
+          }
+
+          foreach ($payload as $key => $value) {
+              $keyStr = (string) $key;
+              $outputLines[] = $keyStr.'='.$formatEnvValue((string) $value);
+              $updatedKeys[] = $keyStr;
+          }
+
+          $next = implode($newline, $outputLines).$newline;
+          if ($next !== $original) {
+              if (file_put_contents($envPath, $next) === false) {
+                  fwrite(STDERR, "Failed writing .env\n");
+                  exit(1);
+              }
+          }
+
+          echo 'Synced mail env keys: '.implode(', ', $updatedKeys).PHP_EOL;
+          PHP_EOF
+            unset MAIL_ENV_B64
+          fi
+
+          php artisan migrate --force < /dev/null
+          php artisan optimize:clear < /dev/null
+          php artisan optimize < /dev/null
+          REMOTE_EOF
+          )"
+
           for attempt in 1 2 3; do
             set +e
-            ssh -4 -i ~/.ssh/deploy_key \
+            {
+              printf 'MAIL_ENV_B64=%s\n' "${MAIL_ENV_B64}"
+              printf '%s\n' "${DEPLOY_SCRIPT_BODY}"
+            } | ssh -4 -i ~/.ssh/deploy_key \
               -p "$SSH_PORT" \
               -o BatchMode=yes \
               -o ConnectTimeout=20 \
               -o UserKnownHostsFile=~/.ssh/known_hosts \
               -o "StrictHostKeyChecking=${SSH_STRICT_MODE:-accept-new}" \
-              "$DEPLOY_USER@$DEPLOY_HOST" << 'EOF'
-                set -euo pipefail
-                cd ~/simonita
-                git fetch origin main
-                git pull --ff-only origin main
-                php artisan migrate --force
-                php artisan optimize:clear
-                php artisan optimize
-          EOF
+              "$DEPLOY_USER@$DEPLOY_HOST" bash -s
             status=$?
             set -e
 
